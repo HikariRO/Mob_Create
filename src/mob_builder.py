@@ -202,6 +202,16 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
         temp_out_spr.unlink(missing_ok=True)
         temp_out_act.unlink(missing_ok=True)
 
+    from animation_validator import analyze_pair
+    animation_validation = analyze_pair(spr_path, act_path)
+    animation_complete = (
+        not animation_meta["missing_action_groups"]
+        and not animation_meta["direction_fallbacks"]
+        and not animation_validation["static_actions"]
+        and not animation_validation["empty_actions"]
+        and not animation_validation["invalid_sprite_references"]
+        and not animation_validation["repeated_action_sequences"]
+    )
     report = {
         "new_mob": name,
         "created_without_template": True,
@@ -215,7 +225,8 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
         "output_spr": str(spr_path),
         "output_act": str(act_path),
         **animation_meta,
-        "animation_complete": not animation_meta["missing_action_groups"] and not animation_meta["direction_fallbacks"],
+        "animation_validation": animation_validation,
+        "animation_complete": animation_complete,
         "note": "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática.",
     }
     validation_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
