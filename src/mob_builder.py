@@ -49,7 +49,7 @@ def _build_act(frame_count: int, actions: int = DEFAULT_ACTIONS) -> bytes:
 
 
 def create_from_pngs(frames_dir, root, output_name, progress=None):
-    """Genera SPR RGBA y ACT 2.3 autónomos, sin requerir plantilla."""
+    """Genera SPR indexado con imágenes visibles y ACT 2.3, sin plantilla."""
     frames_dir = Path(frames_dir).resolve()
     root = Path(root).resolve()
     name = safe_name(output_name)
@@ -70,7 +70,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
             image = opened.convert("RGBA")
         if image.width < 1 or image.height < 1 or image.width > 2048 or image.height > 2048:
             raise ValueError(f"{path.name}: dimensiones no válidas (máximo 2048x2048).")
-        images.append((image.width, image.height, image.tobytes()))
+        images.append(image)
 
     output = root / "RESULTADOS"
     output.mkdir(parents=True, exist_ok=True)
