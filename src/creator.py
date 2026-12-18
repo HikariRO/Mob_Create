@@ -7,7 +7,7 @@ from PIL import Image, ImageOps, ImageFilter, ImageDraw
 
 API='https://pokeapi.co/api/v2/pokemon/{}/'
 SPECIES='https://pokeapi.co/api/v2/pokemon-species/{}/'
-UA='HikariRO-Automatic-Mob-Creator/6.1 (reference downloader)'
+UA='HikariRO-Automatic-Mob-Creator/6.2 (reference downloader)'
 
 def get_json(url):
     req=urllib.request.Request(url,headers={'User-Agent':UA})
