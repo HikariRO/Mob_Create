@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions
+from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames
 from PIL import Image
 
 
@@ -37,6 +37,26 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue(native_file.is_file())
             self.assertEqual(len(list((root / "attack" / "0").glob("*.png"))), 4)
             self.assertEqual(len(list((root / "death" / "7").glob("*.png"))), 4)
+
+    def test_new_mob_preparation_builds_png_animation_folders_from_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            refs = root / "refs"
+            refs.mkdir()
+            image_path = refs / "reference.png"
+            image = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+            for x in range(12, 36):
+                for y in range(8, 40):
+                    image.putpixel((x, y), (220, 80, 40, 255))
+            image.save(image_path)
+            result = _prepare_new_mob_frames(
+                {"reference_folder": str(refs), "references": [{"file": "reference.png"}]},
+                root / "ANIMACIONES")
+            self.assertEqual(result["idle_direction_frames"], 8)
+            for direction in range(8):
+                self.assertTrue((root / "ANIMACIONES" / "idle" / str(direction) / "reference_idle_000.png").is_file())
+                self.assertTrue(any((root / "ANIMACIONES" / "walk" / str(direction)).glob("*.png")))
+                self.assertTrue(any((root / "ANIMACIONES" / "attack" / str(direction)).glob("*.png")))
 
 
 if __name__ == "__main__":
