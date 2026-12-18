@@ -308,6 +308,9 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "prepared_png_folder": str(source),
         "reference_preparation": prepared,
         "generation_method": "reference_based_no_template_no_original_animation",
+        "new_spr": built["output_spr"],
+        "extraction": {"extracted_frames": prepared["idle_direction_frames"]},
+        "procedural_action_count": len(prepared["procedural_actions"]),
         "source_original_animation_used": False,
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
