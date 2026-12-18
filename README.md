@@ -70,7 +70,7 @@ Los archivos se guardan en `RESULTADOS/<nombre>.spr` y `RESULTADOS/<nombre>.act`
 
 ## Mob existente
 
-En **MOB EXISTENTE**, selecciona un mob y pulsa **ANALIZAR ANIMACIÓN** para revisar el ACT/SPR sin modificarlo. Al procesar un mob, el diagnóstico también se añade al resultado. Detecta:
+En **MOB EXISTENTE**, selecciona un mob y pulsa **ANALIZAR ANIMACIÓN** para revisar el ACT/SPR sin modificarlo. También puedes pulsar **GENERAR NUEVO SPR/ACT DESDE PNG** para crear un par independiente a partir de secuencias organizadas; el archivo original no se utiliza como plantilla ni se sobrescribe. Al procesar un mob, el diagnóstico también se añade al resultado. Detecta:
 - Acciones sin frames o sin capas que referencien SPR.
 - Acciones que solo muestran una imagen visual.
 - Secuencias idénticas reutilizadas por varias acciones.
