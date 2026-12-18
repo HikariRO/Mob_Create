@@ -8,7 +8,7 @@ import struct
 from pathlib import Path
 from PIL import Image
 
-from hikariro_toolkit import write_spr, read_spr, parse_act
+from hikariro_toolkit import write_spr, read_spr, parse_act, _build_palette, _to_indices
 
 DEFAULT_ACTIONS = 40
 DEFAULT_INTERVAL = 4.0
@@ -84,16 +84,21 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
     if project.exists():
         raise FileExistsError(f"Ya existe el proyecto {project}. Elige otro nombre.")
     project.mkdir(parents=True)
-    empty_palette = bytes(1024)
+    # Exportar como sprites indexados: evita el formato RGBA-only que dejaba
+    # capas ACT sin referencias visibles en clientes RO que esperan índices SPR.
+    palette = _build_palette(images)
+    indexed_frames = [(im.width, im.height, _to_indices(im, palette)) for im in images]
     temp_spr = project / f"{name}.spr"
-    write_spr(temp_spr, 0x0200, [], images, empty_palette)
+    write_spr(temp_spr, 0x0200, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
     temp_act.write_bytes(_build_act(len(images)))
 
     version, indexed, rgba, _ = read_spr(temp_spr)
     _, act_info = parse_act(temp_act)
-    if version != 0x0200 or indexed or len(rgba) != len(images):
-        raise RuntimeError("La validación del SPR generado ha fallado.")
+    if version != 0x0200 or len(indexed) != len(images) or rgba:
+        raise RuntimeError("La validación del SPR generado ha fallado: cantidad de imágenes indexadas incorrecta.")
+    if any(not any(pixels) for _, _, pixels in indexed):
+        raise RuntimeError("El SPR contiene uno o más frames completamente vacíos.")
     if act_info["actions"] != DEFAULT_ACTIONS or len(act_info["frames"]) != DEFAULT_ACTIONS * len(images):
         raise RuntimeError("La validación del ACT generado ha fallado.")
 
@@ -114,7 +119,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
         "new_mob": name,
         "created_without_template": True,
         "spr_version": f"0x{version:04X}",
-        "indexed_sprites": 0,
+        "indexed_sprites": len(indexed),
         "rgba_sprites": len(rgba),
         "source_pngs": [p.name for p in pngs],
         "act_version": f"0x{act_info['version']:04X}",
@@ -122,7 +127,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
         "act_frames": len(act_info["frames"]),
         "output_spr": str(spr_path),
         "output_act": str(act_path),
-        "note": "ACT genérico: las 40 acciones reproducen la secuencia PNG aportada. Para movimientos específicos, preparar secuencias por acción y dirección."
+        "note": "SPR indexado con paleta compartida y transparencia reservada; ACT genérico: las 40 acciones reproducen la secuencia PNG aportada. Para movimientos específicos, preparar secuencias por acción y dirección."
     }
     validation_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
