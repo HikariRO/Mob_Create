@@ -24,6 +24,17 @@ class BulkProcessorTests(unittest.TestCase):
             sizes = {Image.open(path).size for path in (Path(tmp) / "ANIMACIONES").glob("action_*/*.png")}
             self.assertEqual(len(sizes), 1)
 
+    def test_poporing_template_keeps_all_72_actions(self):
+        spr = ROOT / "PLANTILLAS" / "poporing.spr"
+        act = ROOT / "PLANTILLAS" / "poporing.act"
+        with tempfile.TemporaryDirectory() as tmp:
+            report = _extract_act_sequences(spr, act, Path(tmp) / "ANIMACIONES")
+            self.assertEqual(report["source_actions"], 72)
+            self.assertEqual(len(report["frames_by_action"]), 72)
+            self.assertGreater(report["extracted_frames"], 0)
+            self.assertEqual(len(report["action_intervals"]), 72)
+            self.assertTrue((Path(tmp) / "ANIMACIONES" / "action_071").is_dir())
+
     def test_missing_actions_are_not_fabricated_with_2d_transforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "ANIMACIONES"
