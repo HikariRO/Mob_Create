@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import traceback
+import struct
 from pathlib import Path
 from PIL import Image
 
@@ -99,6 +100,7 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None):
         "spr_version": f"0x{version:04X}",
         "act_version": f"0x{info['version']:04X}",
         "source_actions": info["actions"],
+        "action_intervals": [struct.unpack_from("<f", act_data, info["intervals_off"] + index * 4)[0] for index in range(info["actions"])],
         "extracted_frames": len(frame_map),
         "frames_by_action": counts,
         "empty_actions": empty_actions,
@@ -399,7 +401,7 @@ def process_all_mobs(mobs, root, progress=None):
             extraction = _extract_act_sequences(spr, act, source, progress=progress)
             if progress:
                 progress(f"[{index}/{total}] {name}: reconstruyendo SPR/ACT con {extraction['source_actions']} acciones...")
-            report = create_from_pngs(source, root, name, progress=progress, overwrite=True)
+            report = create_from_pngs(source, root, name, progress=progress, overwrite=True, action_intervals=extraction["action_intervals"])
             report["mob"] = name
             report["original_spr"] = str(spr)
             report["original_act"] = str(act)
