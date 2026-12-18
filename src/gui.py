@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys, threading, queue, subprocess, re
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, simpledialog
 from PIL import Image
 from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
@@ -66,8 +66,23 @@ class App:
   if not name:
    messagebox.showinfo('Nombre necesario','Escribe el nombre del mob o personaje.')
    return
+  base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
+  collision=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act')) or (OUT_DIR/f'{base}_VALIDACION.json').exists()
+  overwrite=False; output_name=None
+  if collision:
+   choice=messagebox.askyesnocancel('La salida ya existe',f'Ya existe {base}.spr/.act en RESULTADOS.\n\nSí: sobrescribir los archivos existentes.\nNo: elegir otro nombre.\nCancelar: no generar.')
+   if choice is None: return
+   if choice:
+    overwrite=True
+   else:
+    output_name=simpledialog.askstring('Nuevo nombre','Indica el nombre alternativo para los archivos SPR/ACT:',initialvalue=base+'_2',parent=self.root)
+    if not output_name or not output_name.strip(): return
+    output_name=output_name.strip()
+    if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
+     messagebox.showwarning('Nombre ocupado','Ese nombre también existe en RESULTADOS. Vuelve a intentarlo con otro nombre.')
+     return
   self.start(f'Procesando {name}: buscando referencias, preparando PNG y generando SPR + ACT...',
-    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m))))
+    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,output_name=output_name))
 
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
