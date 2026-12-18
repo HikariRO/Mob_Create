@@ -33,7 +33,8 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             act = output / "TEST_NEW_MOB.act"
             self.assertTrue(spr.is_file())
             self.assertTrue(act.is_file())
-            self.assertTrue((output / "TEST_NEW_MOB_VALIDACION.json").is_file())
+            self.assertEqual(sorted(path.suffix.lower() for path in output.iterdir()), [".act", ".spr"])
+            self.assertTrue((root / "PROYECTOS" / "CREAR_TEST_NEW_MOB" / "VALIDACION_GENERACION.json").is_file())
             self.assertTrue(result["created_without_template"])
             version, indexed, rgba, _ = read_spr(spr)
             self.assertEqual(version, 0x0200)
