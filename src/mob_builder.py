@@ -160,7 +160,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
     return images, sequences, meta
 
 
-def create_from_pngs(frames_dir, root, output_name, progress=None):
+def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=False):
     """Genera SPR/ACT autónomos a partir de secuencias PNG organizadas por acción."""
     frames_dir = Path(frames_dir).resolve()
     root = Path(root).resolve()
@@ -178,14 +178,49 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
     spr_path = output / f"{name}.spr"
     act_path = output / f"{name}.act"
     validation_path = output / f"{name}_VALIDACION.json"
-    if spr_path.exists() or act_path.exists() or validation_path.exists():
-        raise FileExistsError(f"Ya existe una salida llamada {name} en RESULTADOS. Elige otro nombre.")
     project = root / "PROYECTOS" / f"CREAR_{name}"
-    if project.exists():
+    if not overwrite and (spr_path.exists() or act_path.exists() or validation_path.exists()):
+        raise FileExistsError(f"Ya existe una salida llamada {name} en RESULTADOS. Elige otro nombre.")
+    if not overwrite and project.exists():
         raise FileExistsError(f"Ya existe el proyecto {project}. Elige otro nombre.")
+    if overwrite:
+        import shutil
+        # Solo se sustituyen los artefactos generados con este nombre en RESULTADOS
+        # y la carpeta de trabajo propia de esta generación.
+        for path in (spr_path, act_path, validation_path):
+            path.unlink(missing_ok=True)
+        if project.exists():
+            shutil.rmtree(project)
     project.mkdir(parents=True)
     palette = _build_palette(images)
-    indexed_frames = [(im.width, im.height, _to_indices(im, palette)) for im in images]
+    indexed_frames = []
+    palette_data = bytearray(palette)
+    for frame_number, im in enumerate(images):
+        pixels = bytearray(_to_indices(im, bytes(palette_data)))
+        if not any(pixels):
+            # Protección adicional frente a cuantizadores que asignen todos los
+            # colores opacos al índice reservado para transparencia (0).
+            alpha = im.getchannel("A")
+            visible = alpha.point(lambda value: 255 if value >= 128 else 0).getbbox()
+            if visible is None:
+                raise ValueError(f"El PNG {frame_number + 1} no contiene píxeles visibles; se cancela antes de crear el SPR.")
+            used = {value for _, _, data in indexed_frames for value in data if value}
+            replacement = next((idx for idx in range(1, 256) if idx not in used), 1)
+            x0, y0, x1, y1 = visible
+            rgba_pixels = im.convert("RGBA").load()
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    if rgba_pixels[x, y][3] >= 128:
+                        pixels[y * im.width + x] = replacement
+            r, g, b, _ = rgba_pixels[x0, y0]
+            offset = replacement * 4
+            palette_data[offset:offset + 4] = bytes((r, g, b, 255))
+            if not any(pixels):
+                raise RuntimeError(f"No se pudo recuperar el frame visible {frame_number + 1} ({im.width}x{im.height}).")
+            if progress:
+                progress(f"Reparado mapeo de color del frame {frame_number + 1} para evitar un frame SPR vacío.")
+        indexed_frames.append((im.width, im.height, bytes(pixels)))
+    palette = bytes(palette_data)
     temp_spr = project / f"{name}.spr"
     write_spr(temp_spr, 0x0200, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
@@ -197,7 +232,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
     if version != 0x0200 or len(indexed) != len(images) or rgba:
         raise RuntimeError("La validación del SPR generado ha fallado.")
     if any(not any(pixels) for _, _, pixels in indexed):
-        raise RuntimeError("El SPR contiene uno o más frames completamente vacíos.")
+        raise RuntimeError("El SPR contiene un frame vacío incluso después de reparar la cuantización. Revisa las referencias PNG; no se publicará una salida inválida.")
     if act_info["actions"] != DEFAULT_ACTIONS or len(act_info["frames"]) != expected_act_frames:
         raise RuntimeError("La validación del ACT generado ha fallado.")
     for frame in act_info["frames"]:
@@ -211,7 +246,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
     try:
         temp_out_spr.write_bytes(temp_spr.read_bytes())
         temp_out_act.write_bytes(temp_act.read_bytes())
-        if spr_path.exists() or act_path.exists():
+        if not overwrite and (spr_path.exists() or act_path.exists()):
             raise FileExistsError(f"La salida {name} ya existe.")
         temp_out_spr.replace(spr_path)
         temp_out_act.replace(act_path)
