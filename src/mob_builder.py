@@ -88,6 +88,14 @@ def _load_animation_sources(frames_dir: Path, progress=None):
                 image = opened.convert("RGBA")
             if not 1 <= image.width <= 2048 or not 1 <= image.height <= 2048:
                 raise ValueError(f"{path.name}: dimensiones no válidas (máximo 2048x2048).")
+            # No empaquetar PNG totalmente transparente: produciría un frame SPR vacío.
+            visible = image.getchannel("A").point(lambda value: 255 if value >= 128 else 0).getbbox()
+            if visible is None:
+                if progress:
+                    progress(f"Descartando frame transparente/vacío: {path}")
+                continue
+            # Recortar márgenes transparentes evita sprites gigantes con un píxel aislado.
+            image = image.crop(visible)
             indexes.append(len(images))
             images.append(image)
         return indexes
