@@ -4,7 +4,7 @@
 ### 6.15.2
 - La creación desde PNG exporta SPR 0x0201 con compresión RLE, en lugar de SPR 0x0200 sin compresión.
 - La creación desde PNG exporta ACT 0x0205 con capas de 44 bytes y tabla de anclajes por frame.
-- El lector ACT corrige el tamaño de capa de ACT 2.4 a 36 bytes; ACT 2.5 conserva 44 bytes.
+- El lector ACT admite las dos variantes ACT 2.4 observadas: capas de 40 bytes sin anclajes y capas de 36 bytes con tabla de anclajes; ACT 2.5 usa capas de 44 bytes con tabla de anclajes.
 - Se incorporan pruebas de lectura de las parejas oficiales de PLANTILLAS y de los nuevos formatos de salida.
 
 
@@ -80,7 +80,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.15.0
+## Versión 6.15.2
 
 - Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
