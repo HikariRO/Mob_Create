@@ -93,7 +93,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.15.2
+## Versión 6.16.0
 
 - Procesamiento de mobs existentes SPR/ACT conservando todos los índices de acción y fotogramas originales, sin alterar los originales.
 - Procesamiento masivo reconstruye pares SPR/ACT a partir de las capas de animación reales del ACT original.
@@ -117,7 +117,7 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 - **PROCESAR MOB SELECCIONADO**
 - **PROCESAR TODOS LOS MOBS**
 
-Cada proceso utiliza el nombre del mob para buscar referencias online y prepara los PNG a partir de los fotogramas reales encontrados. Las acciones o direcciones ausentes quedan como fallbacks explícitos y el resultado se marca incompleto. **No reutiliza los frames, acciones, direcciones ni patrones del SPR/ACT original**: esos archivos solo sirven para identificar el nombre del mob y nunca se sobrescriben.
+Este modo utiliza el SPR/ACT original como fuente de animación. Extrae todas las acciones y fotogramas definidos por el ACT, sin limitarse a 40 acciones o cinco grupos, y reconstruye el par manteniendo un lienzo común y los intervalos de cada acción. El SPR/ACT original nunca se sobrescribe; el nuevo par se guarda en `RESULTADOS` con el mismo nombre base. Las acciones sin fotogramas visibles se informan como incompletas.
 
 ### Catálogo de The Spriters Resource
 Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
