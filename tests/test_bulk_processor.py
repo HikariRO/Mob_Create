@@ -73,9 +73,9 @@ class BulkProcessorTests(unittest.TestCase):
                 "reference_count": 3,
                 "new_spr": "new.spr",
             }
-            with patch("bulk_processor._process_from_references", return_value=generated) as build, \\
-                 patch("bulk_processor._extract_act_sequences", side_effect=AssertionError("must not use source ACT")):
-                result = process_all_mobs([(spr, act)], Path(tmp))
+            with patch("bulk_processor._process_from_references", return_value=generated) as build:
+                with patch("bulk_processor._extract_act_sequences", side_effect=AssertionError("must not use source ACT")):
+                    result = process_all_mobs([(spr, act)], Path(tmp))
             self.assertEqual(result["processed"], 1)
             self.assertEqual(result["results"][0]["mob"], "Poke_004_Salameche")
             self.assertEqual(build.call_args.args[0], "Poke_004_Salameche")
