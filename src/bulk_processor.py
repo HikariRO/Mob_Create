@@ -39,7 +39,10 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None):
         layers = []
         for offset in frame["layers"]:
             sprite_index = int.from_bytes(act_data[offset + 8:offset + 12], "little", signed=True)
-            sprite_type = int.from_bytes(act_data[offset + 12:offset + 16], "little")
+            # En ACT 2.4/2.5 el tipo de sprite está después de escala y rotación;
+            # offset + 12 son flags, no el tipo SPR.
+            sprite_type_offset = 32 if info["layer_size"] >= 36 else 0
+            sprite_type = int.from_bytes(act_data[offset + sprite_type_offset:offset + sprite_type_offset + 4], "little") if sprite_type_offset else 0
             if sprite_index < 0:
                 continue
             absolute = sprite_index if sprite_type == 0 else len(indexed) + sprite_index
