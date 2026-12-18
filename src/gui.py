@@ -5,7 +5,7 @@ import sys, threading, queue, subprocess, re
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-from PIL import Image, ImageTk
+from PIL import Image
 from hikariro_toolkit import process_pair
 from creator import fetch_pokemon
 from mob_builder import create_from_pngs
@@ -74,7 +74,6 @@ class App:
   self.btn(row4,'CREAR SPR + ACT',self.build_new,GREEN).pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=20,pady=10)
   self.lab(warn,'IMPORTANTE: no se necesita plantilla. Los PNG aportados determinan el aspecto; el ACT generado es una animación genérica inicial.',9,'#f1d59a').pack(anchor='w',padx=14,pady=10)
-  self.refresh_templates()
  def choose_frames(self):
   folder=filedialog.askdirectory(title='Selecciona la carpeta que contiene los frames PNG')
   if folder:
