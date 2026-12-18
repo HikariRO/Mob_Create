@@ -116,60 +116,109 @@ def make_pixel_concept(source,dest,max_height=112):
 
 COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 
-def search_web_references(name, root, limit=10, progress=None):
-    """Descarga referencias raster de Wikimedia Commons para un mob existente."""
+def _reference_queries(name):
+    """Genera variantes de búsqueda sin depender del nombre exacto del archivo."""
+    raw = str(name).strip()
+    spaced = re.sub(r'[_-]+', ' ', raw)
+    spaced = re.sub(r'\s+', ' ', spaced).strip()
+    variants = []
+    for value in (spaced, f'{spaced} Ragnarok Online', f'{spaced} MMORPG monster'):
+        value = value.strip()
+        if value and value.casefold() not in {x.casefold() for x in variants}:
+            variants.append(value)
+    return variants
+
+
+def search_web_references(name, root, limit=20, progress=None):
+    """Busca y descarga referencias usando varias consultas y combina resultados."""
     query = str(name).strip()
     if not query:
         raise ValueError('El mob no tiene un nombre válido para buscar referencias.')
-    limit = max(1, min(int(limit), 20))
-    params = {'action': 'query', 'generator': 'search',
-              'gsrsearch': f'filetype:bitmap "{query}"', 'gsrnamespace': 6,
-              'gsrlimit': limit, 'prop': 'imageinfo',
-              'iiprop': 'url|mime|extmetadata', 'iiurlwidth': 1200,
-              'format': 'json', 'formatversion': 2}
-    url = COMMONS_API + '?' + urlencode(params)
-    if progress:
-        progress(f'Buscando referencias de "{query}" en Wikimedia Commons...')
-    payload = get_json(url)
-    pages = payload.get('query', {}).get('pages', [])
+    limit = max(1, min(int(limit), 30))
     folder = Path(root) / 'PROYECTOS' / slug(query) / 'REFERENCIAS_WEB'
     folder.mkdir(parents=True, exist_ok=True)
-    records = []
+    records, seen = [], set()
     allowed = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
-    for index, page in enumerate(pages, 1):
-        info_list = page.get('imageinfo') or []
-        if not info_list:
-            continue
-        info = info_list[0]
-        mime = info.get('mime', '')
-        if mime not in allowed:
-            continue
-        image_url = info.get('thumburl') or info.get('url')
-        if not image_url:
-            continue
-        title = page.get('title', f'referencia_{index}')
-        base = re.sub(r'[^A-Za-z0-9_-]+', '_', Path(title).stem).strip('_') or f'referencia_{index}'
-        suffix = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp'}[mime]
-        dest = folder / f'{index:02d}_{base}{suffix}'
+    searches = _reference_queries(query)
+    for search_index, search_term in enumerate(searches, 1):
+        if len(records) >= limit:
+            break
+        params = {'action': 'query', 'generator': 'search',
+                  'gsrsearch': f'filetype:bitmap {search_term}', 'gsrnamespace': 6,
+                  'gsrlimit': min(50, max(10, limit * 2)), 'prop': 'imageinfo',
+                  'iiprop': 'url|mime|extmetadata', 'iiurlwidth': 1200,
+                  'format': 'json', 'formatversion': 2}
+        url = COMMONS_API + '?' + urlencode(params)
+        if progress:
+            progress(f'Búsqueda {search_index}/{len(searches)}: {search_term}')
         try:
+            payload = get_json(url)
+        except Exception as exc:
             if progress:
-                progress(f'Descargando referencia {index}/{len(pages)}: {title}')
-            download(image_url, dest)
-            with Image.open(dest) as im:
-                im.verify()
-            ext = info.get('extmetadata', {})
-            records.append({'title': title, 'file': dest.name, 'mime': mime,
-                            'source_url': info.get('descriptionurl'), 'image_url': info.get('url'),
-                            'license': (ext.get('LicenseShortName') or {}).get('value', ''),
-                            'artist': (ext.get('Artist') or {}).get('value', ''),
-                            'credit': (ext.get('Credit') or {}).get('value', '')})
-        except Exception:
-            dest.unlink(missing_ok=True)
-    manifest = {'query': query, 'source': 'Wikimedia Commons', 'api_url': url,
-                'reference_count': len(records), 'references': records,
-                'important': 'Referencias visuales; no son necesariamente sprites de juego ni contienen animaciones utilizables.'}
+                progress(f'No se pudo consultar "{search_term}": {exc}')
+            continue
+        pages = payload.get('query', {}).get('pages', [])
+        for page in pages:
+            if len(records) >= limit:
+                break
+            info_list = page.get('imageinfo') or []
+            if not info_list:
+                continue
+            info = info_list[0]
+            mime = info.get('mime', '')
+            if mime not in allowed:
+                continue
+            image_url = info.get('thumburl') or info.get('url')
+            source_url = info.get('descriptionurl')
+            identity = source_url or image_url
+            if not image_url or identity in seen:
+                continue
+            seen.add(identity)
+            title = page.get('title', 'referencia')
+            base = re.sub(r'[^A-Za-z0-9_-]+', '_', Path(title).stem).strip('_') or f'referencia_{len(records)+1}'
+            suffix = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp'}[mime]
+            dest = folder / f'{len(records)+1:02d}_{base}{suffix}'
+            try:
+                if progress:
+                    progress(f'Descargando {len(records)+1}: {title}')
+                download(image_url, dest)
+                with Image.open(dest) as im:
+                    im.verify()
+                ext = info.get('extmetadata', {})
+                records.append({'title': title, 'file': dest.name, 'mime': mime,
+                                'search_term': search_term, 'source_url': source_url,
+                                'image_url': info.get('url'),
+                                'license': (ext.get('LicenseShortName') or {}).get('value', ''),
+                                'artist': (ext.get('Artist') or {}).get('value', ''),
+                                'credit': (ext.get('Credit') or {}).get('value', '')})
+            except Exception:
+                dest.unlink(missing_ok=True)
+    manifest = {'query': query, 'search_variants': searches,
+                'source': 'Wikimedia Commons', 'reference_count': len(records),
+                'references': records,
+                'important': 'Resultados de búsqueda visual; pueden no corresponder al mob y no son necesariamente sprites de juego ni animaciones utilizables.'}
     (folder / 'REFERENCIAS.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
-    if not records:
-        raise RuntimeError(f'No se encontraron imágenes raster descargables para "{query}". Prueba con el nombre completo del personaje o una variante.')
     return {'name': query, 'reference_folder': str(folder), 'reference_count': len(records),
-            'references': records, 'manifest': str(folder / 'REFERENCIAS.json')}
+            'references': records, 'manifest': str(folder / 'REFERENCIAS.json'),
+            'search_variants': searches}
+
+
+def search_all_mob_references(mobs, root, limit_per_mob=12, progress=None):
+    """Busca referencias para todos los mobs; un fallo individual no detiene el lote."""
+    results, errors = [], []
+    total = len(mobs)
+    for index, mob_name in enumerate(mobs, 1):
+        if progress:
+            progress(f'[{index}/{total}] Buscando referencias de {mob_name}...')
+        try:
+            result = search_web_references(mob_name, root, limit=limit_per_mob, progress=progress)
+            results.append(result)
+        except Exception as exc:
+            errors.append({'name': str(mob_name), 'error': str(exc)})
+        if progress:
+            count = results[-1]['reference_count'] if results and results[-1]['name'] == str(mob_name) else 0
+            progress(f'[{index}/{total}] {mob_name}: {count} referencia(s).')
+    return {'searched': total, 'successful': sum(1 for x in results if x['reference_count']),
+            'empty': sum(1 for x in results if not x['reference_count']),
+            'references': sum(x['reference_count'] for x in results),
+            'results': results, 'errors': errors}
