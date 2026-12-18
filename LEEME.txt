@@ -1,123 +1,69 @@
-HIKARIRO AUTOMATIC MOB CREATOR 6.1
-==================================
+HIKARIRO AUTOMATIC MOB CREATOR 6.16.0
+======================================
 
-CAMBIOS PRINCIPALES
--------------------
-- El procesamiento de mobs existentes aplica automáticamente el escalado 2x.
-  No hay que elegir multiplicadores en la interfaz.
-- Se conserva el factor 2x como referencia porque fue el resultado visual
-  preferido en las pruebas anteriores.
-- Los archivos finales se guardan directamente en RESULTADOS, sin subcarpetas
-  por Pokémon:
-      RESULTADOS/
-        Poke_001_Bulbizarre.spr
-        Poke_001_Bulbizarre.act
-        VALIDACION.json
-- Al volver a procesar un Pokémon, sus SPR y ACT se sobrescriben.
-- VALIDACION.json mantiene un registro de validación por cada mob procesado.
-- La interfaz muestra el Pokémon y la fase de procesamiento en el registro.
+OBJETIVO
+--------
+Aplicación de escritorio para crear y reconstruir sprites de mobs de
+Ragnarok Online (rAthena), generando parejas SPR + ACT.
 
 DOS MODOS
 ---------
-1. MOB EXISTENTE: detecta pares SPR + ACT en ENTRADA y permite procesar uno o
-   todos. El escalado 2x se aplica automáticamente.
-2. CREAR DESDE CERO: introduce el nombre de un Pokémon. Descarga mediante
-   conexión a Internet referencias de PokéAPI: ilustración oficial, sprite
-   de videojuego cuando existe, altura, peso y tipos. Genera DATOS.json y un
-   CONCEPTO_PIXEL_ART.png como boceto de referencia.
+1. MOB EXISTENTE
+   - Detecta parejas SPR + ACT en ENTRADA.
+   - Reconstruye el mob a partir de sus propios fotogramas y capas ACT.
+   - Conserva todos los índices de acción del ACT: no limita el archivo a
+     40 acciones ni presupone que solo existan cinco grupos.
+   - Mantiene los intervalos de animación de cada acción.
+   - Compone los fotogramas sobre un lienzo común para evitar que el punto
+     de apoyo cambie de posición entre poses.
+   - Respeta espejo, tinte, escala y rotación de las capas ACT.
+   - No modifica los archivos originales de ENTRADA.
+   - Guarda en RESULTADOS el nuevo SPR y ACT con el mismo nombre base.
 
-LIMITACIONES IMPORTANTES Y TRANSPARENTES
-----------------------------------------
-El escalado 2x amplía los píxeles y las coordenadas del ACT; no inventa detalles
-artísticos nuevos ni convierte automáticamente una ilustración en un mob
-animado. Para mejorar el dibujo de forma artística hay que editar los PNG del
-proyecto PROYECTOS/<nombre_del_mob>/EDITAR_2X y reconstruirlos con las
-herramientas correspondientes. La validación es estructural: siempre hay que
-probar el resultado en el cliente Ragnarok Online antes de distribuirlo.
+2. CREAR DESDE CERO
+   - Escribe el nombre del mob/personaje.
+   - El programa busca referencias visuales y prepara los PNG disponibles.
+   - Construye un SPR + ACT sin exigir una plantilla.
+   - Una imagen estática no permite deducir movimientos reales, direcciones
+     ni poses de ataque, daño o muerte. El programa no simula esas acciones
+     deformando una única imagen: las partes que falten se marcan como
+     incompletas.
 
-Un PNG estático no contiene las animaciones, direcciones, frames, capas ni
-tiempos que requiere Ragnarok Online. Tampoco se puede reconstruir con
-fiabilidad anatomía o detalles ausentes mediante algoritmos clásicos sin IA.
+ACCIONES ACT
+------------
+En MOB EXISTENTE cada índice de acción del ACT original se conserva como una
+secuencia independiente. Esto permite manejar plantillas de 40, 72 o cualquier
+otro número de acciones soportado por el formato ACT. Las acciones sin capas
+visibles se mantienen como slots vacíos y se informan en la validación; nunca
+se sustituyen silenciosamente por la animación de reposo.
 
-La integración de datos usa PokéAPI (altura en decímetros convertida a metros;
-peso en hectogramos convertido a kg). Estos datos no se convierten directamente
-a píxeles: para eso hace falta calibrar una escala visual con mobs originales
-de HikariRO.
+Los intervalos por acción se copian desde el ACT original. Los frames se
+componen sobre un lienzo de tamaño común para conservar los desplazamientos
+relativos y reducir saltos de anclaje al caminar, atacar o morir.
 
 CARPETAS
 --------
-ENTRADA       SPR + ACT originales.
-RESULTADOS    SPR + ACT finales y VALIDACION.json.
-PROYECTOS     Archivos de trabajo editables, separados por mob.
-REFERENCIAS   Datos e imágenes descargados, organizados por Pokémon.
-ERRORES       Reservada para incidencias.
+ENTRADA       SPR + ACT originales que se van a reconstruir.
+RESULTADOS    Exclusivamente los SPR + ACT finales.
+PROYECTOS     PNG extraídos, informes y datos auxiliares de cada proceso.
+PLANTILLAS    SPR + ACT de referencia y pruebas del formato.
 
 INICIO
 ------
-Windows 10/11, Python 3.10+ y conexión a Internet para crear referencias.
-Ejecuta INICIAR.bat. La aplicación instala Pillow si es necesario.
-Los archivos originales de ENTRADA nunca se modifican.
+Windows 10/11, Python 3.10+.
+Ejecuta INICIAR.bat. La aplicación instala las dependencias necesarias.
 
+PRUEBAS
+-------
+Desde la carpeta del proyecto:
+    python -m pip install -r requirements.txt
+    python -m unittest discover -s tests -v
 
-NUEVO EN 6.2 — CREAR MOB DESDE UNA PLANTILLA
--------------------------------------------
-La pestaña CREAR DESDE CERO ahora permite:
-1. Descargar referencias de PokéAPI (opcional).
-2. Seleccionar una plantilla SPR + ACT encontrada en PLANTILLAS/ o ENTRADA/.
-3. Elegir una carpeta con PNG del nuevo personaje.
-4. Si solo tienes el sprite descargado, pulsa PREPARAR BASE CON SPRITE DESCARGADO.
-5. Asignar un nombre independiente y generar el nuevo SPR + ACT.
+La validación automática comprueba estructura, referencias SPR y variedad de
+fotogramas. Antes de distribuir un sprite, hay que probarlo también dentro del
+cliente Ragnarok Online utilizado por el servidor: la validación estructural
+no sustituye la comprobación visual en el juego.
 
-FRAMES PNG
+RESULTADOS
 ----------
-La carpeta debe contener exactamente un PNG por cada imagen del SPR de la
-plantilla. Los archivos se ordenan alfabéticamente:
-- Primero, tantos PNG como frames indexados tenga el SPR.
-- Después, tantos PNG como frames RGBA tenga el SPR.
-Se recomienda nombrarlos frame_000.png, frame_001.png, etc. Los PNG se
-ajustan proporcionalmente y se centran en el tamaño de cada frame de plantilla.
-La transparencia del PNG se conserva.
-
-PLANTILLAS Y SEGURIDAD
-----------------------
-Coloca plantillas adicionales (pares .spr + .act) en PLANTILLAS/. También se
-pueden seleccionar los pares existentes en ENTRADA/. Los archivos originales
-se leen, pero no se modifican. Los proyectos de creación quedan en
-PROYECTOS/CREAR_<nombre>/ y los resultados independientes en RESULTADOS/.
-
-No se sobrescribe una salida con el mismo nombre: elige otro nombre si ya
-existe. La validación comprueba la estructura SPR/ACT, pero siempre hay que
-probar el resultado en el cliente Ragnarok Online.
-
-IMPORTANTE SOBRE LAS ANIMACIONES
---------------------------------
-El ACT de la plantilla conserva las acciones, tiempos y referencias de frames.
-Para que el nuevo personaje se vea correctamente en cada movimiento, debes
-aportar los frames correspondientes. Una sola ilustración estática no genera
-por sí misma animaciones de caminar, atacar, recibir daño o morir.
-
-FLUJO ASISTIDO DE REFERENCIAS
------------------------------
-La pestaña CREAR DESDE CERO tiene desplazamiento vertical. Tras descargar las
-referencias, selecciona una plantilla SPR + ACT y pulsa PREPARAR BASE CON
-SPRITE DESCARGADO. El programa crea un PNG por cada imagen del SPR usando el
-sprite descargado como base, para que puedas probar la exportación completa.
-Esta base repite la misma pose en todos los frames: es un prototipo estático,
-no una animación real. Para conseguir movimiento, sustituye los PNG por poses
-reales del nuevo personaje antes de exportar.
-
-
-NUEVO EN 6.3 — CREACIÓN SIN PLANTILLA
-------------------------------------
-La pestaña CREAR DESDE CERO ya no necesita ningún mob existente ni par SPR/ACT.
-Puedes descargar referencias y preparar un PNG base, o seleccionar directamente
-una carpeta con una secuencia de PNG ordenada alfabéticamente.
-
-El programa crea un SPR 0x0200 con sprites RGBA y un ACT 2.3 autónomo con 40
-acciones genéricas. Cada acción reproduce la secuencia PNG completa. Los
-resultados se guardan como RESULTADOS/<nombre>.spr y RESULTADOS/<nombre>.act.
-
-IMPORTANTE: las 40 acciones iniciales son genéricas y reproducen la misma
-secuencia. Esto genera un par SPR/ACT autónomo, pero no define todavía
-animaciones distintas de caminar, atacar, daño, muerte ni las ocho direcciones.
-Para esas animaciones se añadirá un editor de secuencias por acción/dirección.
+Copia únicamente los archivos .spr y .act de RESULTADOS al servidor.
