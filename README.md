@@ -3,6 +3,13 @@
 
 ## Historial de cambios
 
+### 6.11.0
+- MOB EXISTENTE ya no extrae ni reutiliza frames, acciones o direcciones del SPR/ACT de ENTRADA: usa el nombre del mob para buscar referencias y crear un sprite nuevo desde cero.
+- MOB EXISTENTE y CREAR DESDE CERO comparten el mismo generador basado en referencias visuales; solo cambia el nombre/sufijo de salida.
+- Búsqueda Wikimedia ampliada: se elimina el filtro restrictivo `filetype:bitmap`, se admiten respuestas de búsqueda con distintas estructuras y se registran los errores/consultas realizadas.
+- Las salidas repetidas reciben un sufijo incremental para evitar que una ejecución anterior bloquee el siguiente proceso.
+- Los informes distinguen explícitamente que el SPR/ACT original no se ha usado como plantilla ni como fuente de animación.
+
 ### 6.10.0
 - Simplificación de la interfaz: MOB EXISTENTE muestra únicamente PROCESAR MOB SELECCIONADO y PROCESAR TODOS LOS MOBS; CREAR DESDE CERO muestra únicamente PROCESAR MOB.
 - Ambos modos ejecutan un flujo único: búsqueda online de referencias, preparación de PNG de animación y generación de SPR/ACT nuevos.
@@ -48,7 +55,7 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 - **PROCESAR MOB SELECCIONADO**
 - **PROCESAR TODOS LOS MOBS**
 
-Cada proceso busca referencias online, compone PNGs a partir de las capas de los ACT originales, completa acciones/direcciones ausentes con ciclos 2D procedurales y genera un SPR/ACT nuevo. Los originales nunca se sobrescriben.
+Cada proceso utiliza el nombre del mob para buscar referencias online y genera los PNG de animación a partir de esas referencias, completando las poses ausentes mediante ciclos 2D procedurales. **No reutiliza los frames, acciones, direcciones ni patrones del SPR/ACT original**: esos archivos solo sirven para identificar el nombre del mob y nunca se sobrescriben.
 
 ### CREAR DESDE CERO
 Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. La aplicación busca referencias en Wikimedia Commons, prepara los PNG de animación, genera las secuencias procedurales y construye el SPR/ACT.
