@@ -164,7 +164,10 @@ class App:
     if isinstance(res,dict) and res.get('new_mob'):
      missing=res.get('missing_action_groups',[])
      fallback_count=len(res.get('direction_fallbacks',[]))
-     animation_msg=('Animaciones configuradas.' if not missing and not fallback_count else f"ANIMACIÓN INCOMPLETA · faltan acciones: {', '.join(missing) or 'ninguna'} · direcciones con fallback: {fallback_count}.")
+     validation=res.get('animation_validation',{})
+     static_count=len(validation.get('static_actions',[]))
+     repeated_count=len(validation.get('repeated_action_sequences',[]))
+     animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan acciones: {', '.join(missing) or 'ninguna'} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
