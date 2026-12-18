@@ -326,10 +326,10 @@ def process_new_mob(name, root, progress=None):
     return _process_from_references(name, Path(root).resolve(), "_NEW", "PREPARACION", progress)
 
 def process_all_mobs(mobs, root, progress=None):
-    """Busca referencias, extrae frames PNG y genera un par SPR/ACT nuevo por mob.
+    """Procesa mobs existentes usando su nombre para buscar referencias nuevas.
 
-    Los frames originales se recomponen desde las capas ACT. Los huecos se completan
-    con secuencias procedurales 2D y quedan identificados en el informe.
+    El SPR/ACT de ENTRADA solo identifica el mob; no se extraen ni reutilizan
+    sus poses, frames, acciones o direcciones para construir el resultado.
     """
     root = Path(root).resolve()
     results, errors = [], []
@@ -337,54 +337,32 @@ def process_all_mobs(mobs, root, progress=None):
     for index, (spr, act) in enumerate(mobs, 1):
         name = Path(spr).stem
         if progress:
-            progress(f"[{index}/{total}] Buscando referencias y extrayendo animación: {name}")
-        project = root / "PROYECTOS" / _safe_folder(name) / "RECONSTRUCCION_LOCAL"
-        source = project / "ANIMACIONES"
-        project.mkdir(parents=True, exist_ok=True)
+            progress(f"[{index}/{total}] {name}: buscando referencias y creando animación desde cero...")
         try:
-            refs = search_web_references(name, root, limit=12, progress=progress)
-            extraction = _extract_act_sequences(spr, act, source, progress)
-            if extraction["extracted_frames"] == 0:
-                raise RuntimeError("El SPR/ACT original no contiene frames con capas SPR válidas; no es posible reconstruir movimiento real.")
-            procedural = _create_procedural_missing_actions(source, progress)
-            if progress:
-                progress(f"[{index}/{total}] Construyendo SPR/ACT nuevos de {name}...")
-            output_name = _safe_folder(name) + "_REBUILD"
-            built = create_from_pngs(source, root, output_name, progress=progress)
-            report = {
-                "mob": name,
-                "mode": "offline_rebuild_from_real_act_frames",
-                "original_spr": str(spr),
-                "original_act": str(act),
-                "reference_count": refs["reference_count"],
-                "reference_manifest": refs["manifest"],
-                "procedural_actions": procedural,
-                "procedural_action_count": len(procedural),
-                "animation_quality": "MIXED_NATIVE_AND_PROCEDURAL" if procedural else "NATIVE_REBUILT",
-                "extraction": {k: v for k, v in extraction.items() if k != "frame_map"},
-                "source_frame_map": extraction["frame_map"],
-                "new_spr": built["output_spr"],
-                "new_act": built["output_act"],
-                "animation_complete": built["animation_complete"],
-                "missing_action_groups": built["missing_action_groups"],
-                "direction_fallbacks": built["direction_fallbacks"],
-                "animation_validation": built["animation_validation"],
-                "limitations": [
-                    "No se utiliza IA ni API generativa.",
-                    "Las referencias web se guardan como material de consulta y no se convierten en animaciones automáticamente.",
-                    "Las acciones ausentes se rellenan con ciclos 2D procedurales (rotación, escala, desplazamiento y tinte) a partir de la primera pose idle de cada dirección disponible.",
-                    "Las transformaciones 2D no reconstruyen anatomía ni sustituyen fotogramas dibujados a mano; su procedencia queda marcada en el informe."
-                ]
-            }
-            report_path = project / "PROCESAMIENTO_MASIVO.json"
-            report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            if not Path(spr).is_file():
+                raise FileNotFoundError(f"No se encuentra el SPR de entrada: {spr}")
+            if not Path(act).is_file():
+                raise FileNotFoundError(f"No se encuentra el ACT de entrada: {act}")
+            report = _process_from_references(
+                name, root, "_REBUILD", "RECONSTRUCCION_LOCAL",
+                progress=(lambda message, i=index, n=total: progress(f"[{i}/{n}] {message}")) if progress else None
+            )
+            report["mob"] = name
+            report["original_spr"] = str(spr)
+            report["original_act"] = str(act)
+            report["animation_quality"] = "REFERENCE_BASED_WITH_PROCEDURAL_POSES"
             results.append(report)
             if progress:
-                progress(f"[{index}/{total}] {name}: {extraction['extracted_frames']} frames recuperados; {refs['reference_count']} referencias.")
+                progress(f"[{index}/{total}] {name}: creado desde {report['reference_count']} referencias; no se reutilizaron animaciones originales.")
         except Exception as exc:
             errors.append({"mob": name, "error": str(exc), "traceback": traceback.format_exc()})
             if progress:
                 progress(f"[{index}/{total}] ERROR {name}: {exc}")
-    return {"processed": len(results), "total": total, "results": results, "errors": errors,
-            "animation_complete": sum(1 for x in results if x["animation_complete"]),
-            "incomplete": sum(1 for x in results if not x["animation_complete"])}
+    return {
+        "processed": len(results),
+        "total": total,
+        "results": results,
+        "errors": errors,
+        "animation_complete": sum(1 for item in results if item.get("animation_complete")),
+        "incomplete": sum(1 for item in results if not item.get("animation_complete")),
+    }
