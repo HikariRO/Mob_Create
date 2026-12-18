@@ -123,8 +123,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
             sequence = source["directions"].get(direction) or source["common"]
             if not sequence:
                 sequence = idle_dirs.get(direction) or idle_common
-            if action != "idle" and (action not in action_data or
-                    not (action_data[action]["directions"].get(direction) or action_data[action]["common"])):
+            if not (source["directions"].get(direction) if source else None):
                 direction_fallbacks.append({"action": action, "direction": int(direction)})
             sequences.append(list(sequence))
 
