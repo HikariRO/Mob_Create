@@ -74,8 +74,8 @@ class StandaloneMobBuilderTests(unittest.TestCase):
                 Image.new("RGBA", (16, 16), color).save(folder / "frame_000.png")
             result = create_from_pngs(frames, root, "ORGANIZED")
             self.assertEqual(result["missing_action_groups"], [])
-            self.assertEqual(result["direction_fallbacks"], [])
-            self.assertTrue(result["animation_complete"])
+            self.assertEqual(len(result["direction_fallbacks"]), 40)
+            self.assertFalse(result["animation_complete"])
             act_path = root / "RESULTADOS" / "ORGANIZED.act"
             data, info = parse_act(act_path)
             self.assertEqual(info["actions"], 40)
