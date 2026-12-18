@@ -89,7 +89,9 @@ def _procedural_pose(image, scale_x=1.0, scale_y=1.0, angle=0.0, dx=0, dy=0, tin
     if alpha != 255:
         resized.putalpha(resized.getchannel("A").point(lambda value: int(value * alpha / 255)))
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    canvas.alpha_composite(resized, ((width - resized.width) // 2 + dx, (height - resized.height) // 2 + dy))
+    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    layer.paste(resized, ((width - resized.width) // 2 + dx, (height - resized.height) // 2 + dy), resized)
+    canvas.alpha_composite(layer)
     return canvas
 
 
