@@ -22,6 +22,7 @@ def discover_templates(root: Path) -> list[dict]:
     """Busca pares SPR/ACT en PLANTILLAS y ENTRADA sin modificar los originales."""
     root = Path(root)
     found: dict[str, dict] = {}
+    (root / "PLANTILLAS").mkdir(parents=True, exist_ok=True)
     for folder in (root / "PLANTILLAS", root / "ENTRADA"):
         if not folder.exists():
             continue
