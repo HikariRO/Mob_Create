@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""HikariRO Automatic Mob Creator 6.1 - escalado SPR/ACT automatico.
+"""HikariRO Automatic Mob Creator 6.2 - escalado SPR/ACT automatico.
 
 Crea proyectos de sprites a 2x/3x, permite redibujar manualmente los PNG ampliados
 con cualquier editor pixel-art y reconstruye SPR + ACT escalando coordenadas ACT.
@@ -10,7 +10,7 @@ import argparse, json, os, struct, shutil, hashlib, sys, urllib.request
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-VERSION='6.1.0'
+VERSION='6.2.0'
 
 # ---------- SPR ----------
 def decode_rle(raw, expected):
@@ -299,7 +299,7 @@ def download_refs(pokemon_id,name,root):
     return done
 
 def main():
-    ap=argparse.ArgumentParser(description='HikariRO Toolkit 5.0 sin IA')
+    ap=argparse.ArgumentParser(description='HikariRO Toolkit 6.2 sin IA')
     sub=ap.add_subparsers(dest='cmd',required=True)
     p=sub.add_parser('preparar'); p.add_argument('--spr',required=True); p.add_argument('--act',required=True); p.add_argument('--proyecto',required=True); p.add_argument('--factor',type=int,choices=(2,3),default=2)
     p=sub.add_parser('reconstruir'); p.add_argument('--proyecto',required=True); p.add_argument('--salida',required=True); p.add_argument('--factor',type=int,choices=(2,3),default=2)
