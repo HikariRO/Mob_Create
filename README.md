@@ -2,9 +2,11 @@
 
 Aplicación de escritorio para trabajar con sprites de mobs de Ragnarok Online (rAthena).
 
-## Versión 6.4
+## Versión 6.5
 
 - Procesamiento y escalado de mobs existentes SPR/ACT.
+- Búsqueda y descarga de referencias visuales por nombre desde Wikimedia Commons en la pestaña MOB EXISTENTE; guarda origen y licencia cuando está disponible.
+- La búsqueda no modifica ni sustituye los SPR/ACT originales y no confunde ilustraciones estáticas con animaciones utilizables.
 - Descarga de referencias de personajes mediante PokéAPI.
 - Extracción automática de frames PNG desde el sprite animado cuando está disponible; si no, usa el sprite frontal como frame único.
 - Carga automática de los frames descargados en la pestaña de creación, sin seleccionar manualmente una carpeta.
