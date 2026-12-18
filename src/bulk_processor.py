@@ -258,18 +258,38 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
             "source_image": str(Path(reference_result["reference_folder"]) / chosen_name)}
 
 
-def process_new_mob(name, root, progress=None):
-    """Flujo único de creación: buscar referencias, preparar PNGs y construir SPR/ACT."""
-    root = Path(root).resolve()
+def _unique_output_name(root, base):
+    """Evita que una ejecución anterior bloquee una nueva generación."""
+    output = Path(root) / "RESULTADOS"
+    candidate = base
+    index = 2
+    while (output / f"{candidate}.spr").exists() or (output / f"{candidate}.act").exists() or (Path(root) / "PROYECTOS" / f"CREAR_{candidate}").exists():
+        candidate = f"{base}_{index:02d}"
+        index += 1
+    return candidate
+
+
+def _process_from_references(name, root, output_suffix, project_folder, progress=None):
+    """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
     clean_name = str(name).strip()
     if not clean_name:
         raise ValueError("Escribe el nombre del mob antes de procesarlo.")
     if progress:
-        progress(f"Buscando información y referencias online de {clean_name}...")
-    refs = search_web_references(clean_name, root, limit=20, progress=progress)
-    if not refs["reference_count"]:
-        raise RuntimeError(f"No se encontraron referencias visuales para {clean_name}. Prueba otro nombre o alias.")
-    project = root / "PROYECTOS" / _safe_folder(clean_name) / "PREPARACION"
+        progress(f"Buscando referencias visuales online de {clean_name}...")
+    refs = search_web_references(clean_name, root, limit=24, progress=progress)
+    if not refs.get("reference_count"):
+        attempts = ", ".join(refs.get("search_variants", []))
+        errors = refs.get("search_errors", [])
+        detail = f" Consultas realizadas: {attempts}." if attempts else ""
+        if errors:
+            detail += f" Errores de búsqueda: {'; '.join(errors[:3])}."
+        raise RuntimeError(
+            f"No se encontraron imágenes utilizables para «{clean_name}». "
+            "No se ha generado un sprite genérico ni se han reutilizado las poses del mob original."
+            + detail
+        )
+
+    project = Path(root) / "PROYECTOS" / _safe_folder(clean_name) / project_folder
     source = project / "ANIMACIONES"
     if source.exists():
         import shutil
@@ -277,8 +297,8 @@ def process_new_mob(name, root, progress=None):
     source.mkdir(parents=True, exist_ok=True)
     prepared = _prepare_new_mob_frames(refs, source, progress)
     if progress:
-        progress(f"PNG preparados para {clean_name}. Generando SPR y ACT...")
-    output_name = _safe_folder(clean_name) + "_NEW"
+        progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
+    output_name = _unique_output_name(root, _safe_folder(clean_name) + output_suffix)
     built = create_from_pngs(source, root, output_name, progress=progress)
     report = {
         **built,
@@ -287,17 +307,23 @@ def process_new_mob(name, root, progress=None):
         "reference_manifest": refs["manifest"],
         "prepared_png_folder": str(source),
         "reference_preparation": prepared,
-        "generation_method": "offline_reference_image_and_procedural_2d",
+        "generation_method": "reference_based_no_template_no_original_animation",
+        "source_original_animation_used": False,
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
-            "La búsqueda de referencias es online; la preparación PNG y la construcción SPR/ACT son locales.",
-            "Una imagen de referencia no contiene vistas ni poses auténticas; las ocho direcciones y acciones ausentes se aproximan mediante transformaciones 2D."
+            "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
+            "Las imágenes estáticas no contienen poses reales. Las ocho direcciones y acciones ausentes se aproximan mediante transformaciones 2D.",
+            "El SPR/ACT original no se utiliza como plantilla ni como fuente de movimiento."
         ]
     }
-    report_path = project / "PROCESAMIENTO_NUEVO.json"
+    report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
 
+
+def process_new_mob(name, root, progress=None):
+    """Creación desde cero basada únicamente en referencias web."""
+    return _process_from_references(name, Path(root).resolve(), "_NEW", "PREPARACION", progress)
 
 def process_all_mobs(mobs, root, progress=None):
     """Busca referencias, extrae frames PNG y genera un par SPR/ACT nuevo por mob.
