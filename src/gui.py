@@ -10,6 +10,7 @@ from hikariro_toolkit import process_pair
 from creator import fetch_pokemon, search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
+from bulk_processor import process_all_mobs
 
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; REF_DIR=ROOT/'REFERENCIAS'
@@ -128,23 +129,24 @@ class App:
   if not item[2]: messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente.'); return
   self.start(f'Procesando {item[1].stem} con escalado automático 2x...',lambda:self.process_with_diagnostics(item[1],item[2]))
  def all(self):
-  valid=[x for x in self.items if x[2]]
-  if not valid: messagebox.showinfo('Sin mobs','No hay pares SPR + ACT completos en ENTRADA.'); return
-  if not messagebox.askyesno('Procesar todos',f'¿Procesar {len(valid)} mobs con escalado automático 2x? Los resultados se guardarán directamente en RESULTADOS y se sobrescribirán si ya existen.'): return
+  mobs=[(spr,act) for _,spr,act in self.items]
+  if not mobs: messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.'); return
+  missing=[spr.name for spr,act in mobs if not act]
+  details=(f'\\n\\n{len(missing)} mob(s) no tienen ACT y quedarán registrados como error.' if missing else '')
+  if not messagebox.askyesno('Reconstruir todos los mobs',
+      f'¿Buscar referencias online y reconstruir desde cero los {len(mobs)} mobs?\\n\\n'
+      'Se extraerán los fotogramas reales de los ACT originales y se compondrán de nuevo los SPR/ACT. '
+      'Los originales no se modifican. Las acciones ausentes se marcarán como fallback; no se inventarán movimientos falsos.'
+      + details):
+   return
+  valid=[(spr,act) for spr,act in mobs if act]
   def job():
-   done=0; errors=[]; animation_reports=[]
-   for _,spr,act in valid:
-    try:
-     result=self.process_with_diagnostics(spr,act); done+=1
-     report=result.get('animation_validation',{})
-     animation_reports.append({'file':spr.name,'status':report.get('animation_status'),
-       'static_actions':len(report.get('static_actions',[])),
-       'empty_actions':len(report.get('empty_actions',[])),
-       'invalid_references':len(report.get('invalid_sprite_references',[]))})
-     self.q.put(('progress',f'Completado: {spr.stem} ({done}/{len(valid)})'))
-    except Exception as e: errors.append({'file':spr.name,'error':str(e)})
-   return {'processed':done,'errors':errors,'animation_reports':animation_reports}
-  self.start(f'Procesando {len(valid)} mobs con escalado automático 2x...',job)
+   missing_errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
+   result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
+   result['errors']=missing_errors+result.get('errors',[])
+   result['total']=len(mobs)
+   return result
+  self.start(f'Buscando referencias y reconstruyendo {len(mobs)} mobs sin IA...',job)
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
@@ -178,6 +180,22 @@ class App:
      for action in report['actions']:
       self._log(f"  Acción {action['action']:02d}: {action['frames']} frames, {action['unique_visual_frames']} visuales distintos" + (" · ESTÁTICA" if action['visually_static'] else "") + (" · VACÍA" if action['empty'] else ""))
      messagebox.showinfo('Diagnóstico de animación',msg+'\\n\\nNo se han modificado los archivos.')
+    elif isinstance(res,dict) and res.get('total') is not None and res.get('results') is not None:
+     msg=(f"Reconstrucción masiva terminada: {res['processed']}/{res['total']} mobs; "
+          f"{res.get('animation_complete',0)} completos; {res.get('incomplete',0)} incompletos; "
+          f"{len(res.get('errors',[]))} errores.")
+     self.status.configure(text=msg); self._log(msg)
+     for item in res.get('results',[]):
+      ex=item.get('extraction',{})
+      self._log(f"  {item['mob']}: {ex.get('extracted_frames',0)} frames reales · "
+                f"{item.get('reference_count',0)} referencias · "
+                f"{'COMPLETO' if item.get('animation_complete') else 'INCOMPLETO'} · {item.get('new_spr','')}")
+      missing=', '.join(item.get('missing_action_groups',[]))
+      if missing: self._log(f"    Acciones ausentes: {missing}")
+      if item.get('direction_fallbacks'): self._log(f"    Direcciones con fallback: {len(item['direction_fallbacks'])}")
+     for err in res.get('errors',[]): self._log(f"  ERROR {err.get('mob',err.get('file','?'))}: {err['error']}")
+     messagebox.showinfo('Reconstrucción masiva',msg+'\\n\\nConsulta PROYECTOS/<mob>/RECONSTRUCCION_LOCAL/PROCESAMIENTO_MASIVO.json para el detalle.')
+     self.refresh()
     elif isinstance(res,dict) and res.get('searched') is not None:
      msg=(f"Lote terminado: {res['searched']} mobs revisados; {res['successful']} con referencias; "
           f"{res['empty']} sin resultados; {res['references']} imágenes descargadas; "
