@@ -10,9 +10,6 @@
 - El informe de cada mob incluye las coincidencias del catálogo y la advertencia de uso/licencia.
 
 
-
-## Historial de cambios
-
 ### 6.14.2
 - Se limita a cuatro el número de fotogramas seleccionados de GIFs de referencia largos, distribuidos a lo largo del ciclo y eliminando duplicados consecutivos.
 - Se reducen los ciclos procedurales por dirección a 3 frames de caminar, 3 de ataque, 2 de daño y 3 de muerte.
