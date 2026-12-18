@@ -25,10 +25,15 @@ class App:
  def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
  def ui(self):
   h=tk.Frame(self.root,bg='#123d52',height=104); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(15,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.10  •  CREACIÓN SPR/ACT SIN PLANTILLA',10,'#b9dce4',True).pack(anchor='w',padx=29)
-  body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=18)
+  body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=(18,8))
   tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
   self.existing_ui(); self.new_ui()
-  foot=tk.Frame(body,bg=BG); foot.pack(fill='x',pady=(12,0)); self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(anchor='w'); self.progress=ttk.Progressbar(foot,mode='indeterminate'); self.progress.pack(fill='x',pady=6); self.log=tk.Text(foot,height=5,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x'); self.log.insert('end','Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\n'); self.log.configure(state='disabled')
+  # Panel fijo inferior, separado del contenido de las pestañas.
+  foot=tk.Frame(self.root,bg=BG); foot.pack(side='bottom',fill='x',padx=22,pady=(0,12))
+  self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(anchor='w')
+  self.progress=ttk.Progressbar(foot,mode='indeterminate'); self.progress.pack(fill='x',pady=(6,8))
+  self.log=tk.Text(foot,height=5,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x')
+  self.log.insert('end','Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n'); self.log.configure(state='disabled')
  def existing_ui(self):
   p=self.tab_existing
   top=tk.Frame(p,bg=BG); top.pack(fill='x',pady=(15,10))
