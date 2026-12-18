@@ -174,35 +174,51 @@ def _reference_queries(name):
     return queries
 
 def search_web_references(name, root, limit=20, progress=None):
-    """Busca y descarga referencias usando varias consultas y combina resultados."""
+    """Busca imágenes en Wikimedia Commons con consultas amplias y registra los fallos."""
     query = str(name).strip()
     if not query:
         raise ValueError('El mob no tiene un nombre válido para buscar referencias.')
     limit = max(1, min(int(limit), 30))
     folder = Path(root) / 'PROYECTOS' / slug(query) / 'REFERENCIAS_WEB'
     folder.mkdir(parents=True, exist_ok=True)
-    records, seen = [], set()
+    records, seen, errors = [], set(), []
     allowed = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
     clean_name = _clean_mob_name(query) or query
     searches = _reference_queries(query)
     for search_index, search_term in enumerate(searches, 1):
         if len(records) >= limit:
             break
-        params = {'action': 'query', 'generator': 'search',
-                  'gsrsearch': f'filetype:bitmap {search_term}', 'gsrnamespace': 6,
-                  'gsrlimit': min(50, max(10, limit * 2)), 'prop': 'imageinfo',
-                  'iiprop': 'url|mime|extmetadata', 'iiurlwidth': 1200,
-                  'format': 'json', 'formatversion': 2}
+        # No se fuerza filetype:bitmap: ese operador puede excluir imágenes válidas
+        # de Commons aunque estén correctamente indexadas en el espacio de archivos.
+        params = {
+            'action': 'query',
+            'generator': 'search',
+            'gsrsearch': search_term,
+            'gsrnamespace': 6,
+            'gsrlimit': min(50, max(20, limit * 3)),
+            'gsrwhat': 'text',
+            'prop': 'imageinfo',
+            'iiprop': 'url|mime|extmetadata',
+            'iiurlwidth': 1200,
+            'format': 'json',
+            'formatversion': 2,
+        }
         url = COMMONS_API + '?' + urlencode(params)
         if progress:
             progress(f'Búsqueda {search_index}/{len(searches)}: {search_term}')
         try:
             payload = get_json(url)
+            if payload.get('errors'):
+                errors.append(f"{search_term}: {payload['errors'][0].get('text', 'error de Wikimedia')}")
+                continue
         except Exception as exc:
+            errors.append(f'{search_term}: {exc}')
             if progress:
                 progress(f'No se pudo consultar "{search_term}": {exc}')
             continue
         pages = payload.get('query', {}).get('pages', [])
+        if isinstance(pages, dict):
+            pages = list(pages.values())
         for page in pages:
             if len(records) >= limit:
                 break
@@ -230,23 +246,41 @@ def search_web_references(name, root, limit=20, progress=None):
                 with Image.open(dest) as im:
                     im.verify()
                 ext = info.get('extmetadata', {})
-                records.append({'title': title, 'file': dest.name, 'mime': mime,
-                                'search_term': search_term, 'source_url': source_url,
-                                'image_url': info.get('url'),
-                                'license': (ext.get('LicenseShortName') or {}).get('value', ''),
-                                'artist': (ext.get('Artist') or {}).get('value', ''),
-                                'credit': (ext.get('Credit') or {}).get('value', '')})
-            except Exception:
+                records.append({
+                    'title': title,
+                    'file': dest.name,
+                    'mime': mime,
+                    'search_term': search_term,
+                    'source_url': source_url,
+                    'image_url': info.get('url'),
+                    'license': (ext.get('LicenseShortName') or {}).get('value', ''),
+                    'artist': (ext.get('Artist') or {}).get('value', ''),
+                    'credit': (ext.get('Credit') or {}).get('value', ''),
+                })
+            except Exception as exc:
+                errors.append(f'{title}: descarga/imagen no válida ({exc})')
                 dest.unlink(missing_ok=True)
-    manifest = {'query': query, 'clean_name': clean_name, 'search_variants': searches,
-                'source': 'Wikimedia Commons', 'reference_count': len(records),
-                'references': records,
-                'important': 'Resultados de búsqueda visual; pueden no corresponder al mob y no son necesariamente sprites de juego ni animaciones utilizables.'}
+    manifest = {
+        'query': query,
+        'clean_name': clean_name,
+        'search_variants': searches,
+        'source': 'Wikimedia Commons',
+        'reference_count': len(records),
+        'references': records,
+        'search_errors': errors,
+        'important': 'Resultados de búsqueda visual; pueden no corresponder al mob y no son necesariamente sprites de juego ni animaciones utilizables.',
+    }
     (folder / 'REFERENCIAS.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
-    return {'name': query, 'clean_name': clean_name, 'reference_folder': str(folder), 'reference_count': len(records),
-            'references': records, 'manifest': str(folder / 'REFERENCIAS.json'),
-            'search_variants': searches}
-
+    return {
+        'name': query,
+        'clean_name': clean_name,
+        'reference_folder': str(folder),
+        'reference_count': len(records),
+        'references': records,
+        'manifest': str(folder / 'REFERENCIAS.json'),
+        'search_variants': searches,
+        'search_errors': errors,
+    }
 
 def search_all_mob_references(mobs, root, limit_per_mob=12, progress=None):
     """Busca referencias para todos los mobs; un fallo individual no detiene el lote."""
