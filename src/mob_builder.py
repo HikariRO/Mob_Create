@@ -59,7 +59,7 @@ def _build_act(
             # sprite type (0 = indexed), width and height.
             data += struct.pack(
                 "<iiiI4Bffiiii",
-                0, 0, sprite_index, 0,
+                0, -(height // 2), sprite_index, 0,
                 255, 255, 255, 255,
                 1.0, 1.0, 0, 0, width, height,
             )
