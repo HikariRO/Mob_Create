@@ -177,9 +177,8 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
     output.mkdir(parents=True, exist_ok=True)
     spr_path = output / f"{name}.spr"
     act_path = output / f"{name}.act"
-    validation_path = output / f"{name}_VALIDACION.json"
     project = root / "PROYECTOS" / f"CREAR_{name}"
-    if not overwrite and (spr_path.exists() or act_path.exists() or validation_path.exists()):
+    if not overwrite and (spr_path.exists() or act_path.exists()):
         raise FileExistsError(f"Ya existe una salida llamada {name} en RESULTADOS. Elige otro nombre.")
     if not overwrite and project.exists():
         raise FileExistsError(f"Ya existe el proyecto {project}. Elige otro nombre.")
@@ -187,7 +186,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
         import shutil
         # Solo se sustituyen los artefactos generados con este nombre en RESULTADOS
         # y la carpeta de trabajo propia de esta generación.
-        for path in (spr_path, act_path, validation_path):
+        for path in (spr_path, act_path):
             path.unlink(missing_ok=True)
         if project.exists():
             shutil.rmtree(project)
@@ -286,7 +285,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
         "animation_complete": animation_complete,
         "note": "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática.",
     }
-    validation_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    (project / "VALIDACION_GENERACION.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
 
 
