@@ -163,6 +163,15 @@ class BulkProcessorTests(unittest.TestCase):
         self.assertEqual(pokemon_asset_identity("Poke_004_Salameche"), (4, "charmander"))
         self.assertEqual(pokemon_asset_identity("Salameche"), (4, "charmander"))
 
+    def test_spriters_resource_parser_extracts_asset_names_and_absolute_links(self):
+        from creator import _SpritersAssetParser
+        parser = _SpritersAssetParser()
+        parser.feed('<a href="/pc_computer/ragnarokonline/asset/127208/"><span>Flora</span></a>')
+        self.assertEqual(len(parser.assets), 1)
+        self.assertEqual(parser.assets[0]["name"], "Flora")
+        self.assertEqual(parser.assets[0]["url"],
+                         "https://www.spriters-resource.com/pc_computer/ragnarokonline/asset/127208/")
+
     def test_spriters_resource_catalogue_matches_exact_ro_mob_names_only(self):
         from creator import rank_spriters_resource_assets
         assets = [
