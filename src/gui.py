@@ -99,6 +99,7 @@ class App:
   if not item: return
   folder=filedialog.askdirectory(title='Selecciona las secuencias PNG organizadas por acción y dirección')
   if not folder: return
+  output_name=re.sub(r'[^A-Za-z0-9_-]+','_',item[1].stem).strip('_')+'_ANIMADO'
   output_collision=any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')) or (OUT_DIR/f'{output_name}_VALIDACION.json').exists()
   overwrite=False
   if output_collision:
@@ -109,6 +110,9 @@ class App:
     alternate=simpledialog.askstring('Nuevo nombre','Nombre alternativo para SPR/ACT:',initialvalue=output_name+'_2',parent=self.root)
     if not alternate or not alternate.strip(): return
     output_name=alternate.strip()
+    if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
+     messagebox.showwarning('Nombre ocupado','Ese nombre ya existe en RESULTADOS. Elige otro nombre.')
+     return
   self.start(f'Generando {output_name} desde secuencias PNG, sin usar el SPR/ACT como plantilla...',
     lambda:create_from_pngs(folder,ROOT,output_name,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite))
  def analyze_selected(self):
