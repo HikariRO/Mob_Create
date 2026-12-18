@@ -137,20 +137,32 @@ class App:
   threading.Thread(target=work,daemon=True).start()
  def poll(self):
   try:
-   typ,res=self.q.get_nowait(); self.busy=False; self.progress.stop()
+   typ,res=self.q.get_nowait()
    if typ=='progress':
     self.status.configure(text=res); self._log(res)
-   elif typ=='error': self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res); messagebox.showerror('Error',res)
+   elif typ=='error':
+    self.busy=False; self.progress.stop(); self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res); messagebox.showerror('Error',res)
    elif isinstance(res,tuple):
-    folder,meta=res; msg=f"Referencias descargadas: {meta['name']} · altura {meta['height_m']} m · {folder}"; self.status.configure(text='Referencias listas.'); self._log(msg); messagebox.showinfo('Referencias preparadas',msg+'\n\nSe ha creado CONCEPTO_PIXEL_ART.png. Aún no es un SPR/ACT animado.')
+    self.busy=False; self.progress.stop()
+    folder,meta=res
+    msg=f"Referencias descargadas: {meta['name']} · altura {meta['height_m']} m · {folder}"
+    self.status.configure(text='Referencias listas.'); self._log(msg)
+    messagebox.showinfo('Referencias preparadas',msg+'\n\nSe ha creado CONCEPTO_PIXEL_ART.png. Aún no es un SPR/ACT animado.')
    else:
-    msg=f"Lote: {res['processed']} procesados, {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
-    self.status.configure(text=msg); self._log(msg)
-    if isinstance(res,dict) and res.get('errors'):
-     for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
-    elif isinstance(res,dict) and res.get('factor'):
-     self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
-    self.refresh()
+    self.busy=False; self.progress.stop()
+    if isinstance(res,dict) and res.get('new_mob'):
+     msg=f"Mob {res['new_mob']} creado desde {res['template']}. Salida: {res['output_spr']} y {res['output_act']}"
+     self.status.configure(text='Mob nuevo exportado y validado.'); self._log(msg)
+     messagebox.showinfo('Mob creado',msg+'\n\nLa validación es estructural. Prueba los archivos en el cliente Ragnarok Online antes de distribuirlos.')
+    else:
+     msg=f"Lote: {res['processed']} procesados, {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
+     self.status.configure(text=msg); self._log(msg)
+     if isinstance(res,dict) and res.get('errors'):
+      for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
+     elif isinstance(res,dict) and res.get('factor'):
+      self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
+     self.refresh()
+    self.refresh_templates()
   except queue.Empty: pass
   self.root.after(120,self.poll)
  def _log(self,msg):
