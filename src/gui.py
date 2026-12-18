@@ -37,16 +37,25 @@ class App:
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(42,8))
-  self.lab(p,'Escribe el nombre del Pokémon. Mob_Create descargará las referencias, extraerá todos los frames PNG disponibles y generará el SPR + ACT en un único proceso.',10,MUTED).pack(anchor='w',padx=28,pady=(0,22))
+  self.lab(p,'Crea cualquier mob o personaje. Puedes descargar un Pokémon o importar secuencias PNG propias organizadas por acción y dirección.',10,MUTED).pack(anchor='w',padx=28,pady=(0,22))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=8)
   self.lab(panel,'NOMBRE DEL PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(18,7))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,18))
   self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=30)
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'bulbasaur')
-  self.create_button=self.btn(row,'CREAR PERSONAJE',self.create_new,GREEN)
-  self.create_button.pack(side='left')
+  self.create_button=self.btn(row,'CREAR DESDE POKÉAPI',self.create_new,GREEN)
+  self.create_button.pack(side='left',padx=(0,8))
+  self.frames_button=self.btn(row,'ELEGIR CARPETA DE ANIMACIONES PNG',self.create_from_folder,'#52657a')
+  self.frames_button.pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=14)
-  self.lab(warn,'El proceso crea automáticamente las referencias, los frames y los archivos SPR + ACT. No tendrás que elegir carpetas ni pulsar botones adicionales.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+  self.lab(warn,'Organiza PNG en carpetas idle, walk, attack, damage y death; opcionalmente usa subcarpetas 0–7 para direcciones. Si faltan secuencias, se indicará y se usará reposo como fallback. No se inventan movimientos desde una imagen estática.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+ def create_from_folder(self):
+  name=self.name.get().strip()
+  if not name:
+   messagebox.showinfo('Nombre necesario','Escribe el nombre del mob o personaje.'); return
+  folder=filedialog.askdirectory(title='Selecciona la carpeta con las secuencias PNG')
+  if not folder: return
+  self.start(f'Generando {name} desde secuencias PNG...',lambda:create_from_pngs(folder,ROOT,name,progress=lambda m:self.q.put(('progress',m))))
  def create_new(self):
   name=self.name.get().strip()
   if not name:
@@ -138,7 +147,7 @@ class App:
     self.busy=False; self.progress.stop()
     if isinstance(res,dict) and res.get('new_mob'):
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', 0)}.\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
-     self.status.configure(text='Creación automática completada: SPR + ACT generados y verificados.'); self._log(msg)
+     self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
     elif isinstance(res,dict) and res.get('animation_analysis'):
      report=res['report']
