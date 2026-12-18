@@ -27,11 +27,16 @@ def discover_templates(root: Path) -> list[dict]:
 
 
 def _build_act(sequences: list[list[int]], actions: int = DEFAULT_ACTIONS) -> bytes:
-    """ACT 2.3 con una secuencia SPR explícita por cada acción."""
+    """ACT 2.5 compatible con la estructura observada en mobs oficiales.
+
+    Cada frame contiene cabecera de 32 bytes, capas de 44 bytes, evento y
+    tabla de anclajes (vacía cuando no se necesitan). El índice SPR permanece
+    en el desplazamiento +8 de cada capa.
+    """
     if len(sequences) != actions:
         raise ValueError("Se necesita una secuencia definida para cada acción ACT.")
     data = bytearray(b"AC")
-    data += struct.pack("<HH", 0x0203, actions)
+    data += struct.pack("<HH", 0x0205, actions)
     data += bytes(10)
     for sequence in sequences:
         data += struct.pack("<I", len(sequence))
@@ -41,11 +46,12 @@ def _build_act(sequences: list[list[int]], actions: int = DEFAULT_ACTIONS) -> by
             data += bytes(32)
             data += struct.pack("<I", 1)
             data += struct.pack("<iiiI4Bfii", 0, 0, sprite_index, 0, 255, 255, 255, 255, 1.0, 0, 1)
+            data += bytes(12)
             data += struct.pack("<i", -1)
+            data += struct.pack("<I", 0)
     data += struct.pack("<i", 0)
     data += struct.pack("<" + "f" * actions, *([DEFAULT_INTERVAL] * actions))
     return bytes(data)
-
 
 _ACTION_ALIASES = {
     "idle": ("idle", "stand", "standing", "reposo", "quieto"),
@@ -226,17 +232,19 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
         indexed_frames.append((im.width, im.height, bytes(pixels)))
     palette = bytes(palette_data)
     temp_spr = project / f"{name}.spr"
-    write_spr(temp_spr, 0x0200, indexed_frames, [], palette)
+    write_spr(temp_spr, 0x0201, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
     temp_act.write_bytes(_build_act(action_sequences))
 
     version, indexed, rgba, _ = read_spr(temp_spr)
     act_bytes, act_info = parse_act(temp_act)
     expected_act_frames = sum(len(seq) for seq in action_sequences)
-    if version != 0x0200 or len(indexed) != len(images) or rgba:
+    if version != 0x0201 or len(indexed) != len(images) or rgba:
         raise RuntimeError("La validación del SPR generado ha fallado.")
     if any(not any(pixels) for _, _, pixels in indexed):
         raise RuntimeError("El SPR contiene un frame vacío incluso después de reparar la cuantización. Revisa las referencias PNG; no se publicará una salida inválida.")
+    if act_info["version"] != 0x0205 or not act_info["anchors_present"]:
+        raise RuntimeError("El ACT generado no coincide con la estructura oficial ACT 2.5.")
     if act_info["actions"] != DEFAULT_ACTIONS or len(act_info["frames"]) != expected_act_frames:
         raise RuntimeError("La validación del ACT generado ha fallado.")
     for frame in act_info["frames"]:
