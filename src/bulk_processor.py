@@ -6,6 +6,7 @@ import json
 import re
 import traceback
 import struct
+import math
 from pathlib import Path
 from PIL import Image
 
@@ -51,7 +52,34 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None):
                 continue
             x = int.from_bytes(act_data[offset:offset + 4], "little", signed=True)
             y = int.from_bytes(act_data[offset + 4:offset + 8], "little", signed=True)
-            layers.append((images[absolute], x, y))
+            layer_image = images[absolute].convert("RGBA")
+            original_width, original_height = layer_image.size
+            flags = int.from_bytes(act_data[offset + 12:offset + 16], "little")
+            if flags & 1:
+                layer_image = layer_image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            tint = tuple(act_data[offset + 16:offset + 20])
+            if len(tint) == 4 and tint != (255, 255, 255, 255):
+                pixels = bytearray(layer_image.tobytes())
+                for pixel in range(0, len(pixels), 4):
+                    for channel in range(4):
+                        pixels[pixel + channel] = (pixels[pixel + channel] * tint[channel]) // 255
+                layer_image = Image.frombytes("RGBA", layer_image.size, bytes(pixels))
+            scale_x, scale_y = struct.unpack_from("<ff", act_data, offset + 20)
+            if not math.isfinite(scale_x) or scale_x <= 0:
+                scale_x = 1.0
+            if not math.isfinite(scale_y) or scale_y <= 0:
+                scale_y = 1.0
+            scaled_width = max(1, round(original_width * scale_x))
+            scaled_height = max(1, round(original_height * scale_y))
+            if (scaled_width, scaled_height) != layer_image.size:
+                layer_image = layer_image.resize((scaled_width, scaled_height), Image.Resampling.BICUBIC)
+            rotation = int.from_bytes(act_data[offset + 28:offset + 32], "little", signed=True)
+            if rotation:
+                layer_image = layer_image.rotate(-rotation, resample=Image.Resampling.BICUBIC, expand=True)
+            # Mantener el centro de la capa en su coordenada ACT al aplicar escala/rotación.
+            x -= (layer_image.width - original_width) // 2
+            y -= (layer_image.height - original_height) // 2
+            layers.append((layer_image, x, y))
         if not layers:
             composed.append((frame, []))
             continue
