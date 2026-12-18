@@ -4,9 +4,10 @@ from __future__ import annotations
 import sys, threading, queue, subprocess
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from hikariro_toolkit import process_pair
 from creator import fetch_pokemon
+from mob_builder import discover_templates, create_from_template
 
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; REF_DIR=ROOT/'REFERENCIAS'
@@ -14,7 +15,7 @@ BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa';
 class App:
  def __init__(self,root):
   self.root=root; root.title('HikariRO | Automatic Mob Creator 6.1'); root.geometry('1040x760'); root.minsize(900,680); root.configure(bg=BG)
-  self.q=queue.Queue(); self.items=[]; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
+  self.q=queue.Queue(); self.items=[]; self.template_items=[]; self.frames_dir=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=29,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=10)
@@ -32,11 +33,70 @@ class App:
   self.tree.pack(fill='both',expand=True,padx=8,pady=8)
   row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left'); self.lab(p,'Escalado automático 2x: conserva la mejora visual de la prueba. Los SPR, ACT y VALIDACION.json se guardan directamente en RESULTADOS.',9,MUTED).pack(anchor='w')
  def new_ui(self):
-  p=self.tab_new; self.lab(p,'Crear un mob a partir de referencias de Internet',18,'white',True).pack(anchor='w',padx=20,pady=(24,8)); self.lab(p,'Introduce el nombre de un Pokémon (por ejemplo: bulbasaur, pikachu o charizard).',10,MUTED).pack(anchor='w',padx=20)
-  row=tk.Frame(p,bg=BG); row.pack(fill='x',padx=20,pady=18); self.name=tk.Entry(row,bg=PANEL,fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',13),width=34); self.name.pack(side='left',ipady=10,padx=(0,10)); self.name.insert(0,'bulbasaur'); self.btn(row,'BUSCAR Y CREAR REFERENCIAS',self.create_new).pack(side='left')
-  info=tk.Frame(p,bg=PANEL,highlightthickness=1,highlightbackground='#294257'); info.pack(fill='x',padx=20,pady=5); self.lab(info,'EL PROGRAMA DESCARGARÁ AUTOMÁTICAMENTE',11,'#75cbd0',True).pack(anchor='w',padx=16,pady=(14,6));
-  for line in ['• Ilustración oficial y sprite de videojuego cuando estén disponibles.','• Altura, peso, tipos y datos de Pokédex desde PokéAPI.','• Boceto pixelado de referencia y ficha DATOS.json.','• Caché local en REFERENCIAS para no repetir descargas.'] : self.lab(info,line,10,TEXT).pack(anchor='w',padx=18,pady=3)
-  tk.Frame(info,bg=PANEL,height=10).pack(); warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=20,pady=16); self.lab(warn,'IMPORTANTE: esta función prepara referencias y un concepto visual. No inventa animaciones ni exporta todavía un SPR/ACT jugable desde una única ilustración.',10,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+  p=self.tab_new
+  self.lab(p,'Crear un mob nuevo usando una plantilla de animación',18,'white',True).pack(anchor='w',padx=20,pady=(20,6))
+  self.lab(p,'La plantilla aporta acciones, tiempos y estructura ACT. Tú aportas los PNG del nuevo personaje.',10,MUTED).pack(anchor='w',padx=20)
+  refs=tk.Frame(p,bg=PANEL); refs.pack(fill='x',padx=20,pady=(14,8))
+  self.lab(refs,'1. REFERENCIAS DEL PERSONAJE (OPCIONAL)',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,4))
+  row=tk.Frame(refs,bg=PANEL); row.pack(fill='x',padx=14,pady=(0,10))
+  self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',11),width=25)
+  self.name.pack(side='left',ipady=8,padx=(0,8)); self.name.insert(0,'bulbasaur')
+  self.btn(row,'DESCARGAR REFERENCIAS',self.create_new,'#30495d').pack(side='left')
+  self.lab(refs,'Descarga ilustración, sprite y datos desde PokéAPI. Las referencias no se convierten automáticamente en animaciones.',9,MUTED).pack(anchor='w',padx=14,pady=(0,10))
+  tpl=tk.Frame(p,bg=PANEL); tpl.pack(fill='x',padx=20,pady=8)
+  self.lab(tpl,'2. SELECCIONAR PLANTILLA SPR + ACT',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
+  row2=tk.Frame(tpl,bg=PANEL); row2.pack(fill='x',padx=14,pady=(0,8))
+  self.template_var=tk.StringVar()
+  self.template_combo=ttk.Combobox(row2,textvariable=self.template_var,state='readonly',width=55)
+  self.template_combo.pack(side='left',fill='x',expand=True,padx=(0,8))
+  self.btn(row2,'BUSCAR',self.refresh_templates,'#30495d').pack(side='left')
+  self.template_info=self.lab(tpl,'Plantillas buscadas en PLANTILLAS/ y ENTRADA/.',9,MUTED)
+  self.template_info.pack(anchor='w',padx=14,pady=(0,10))
+  frames=tk.Frame(p,bg=PANEL); frames.pack(fill='x',padx=20,pady=8)
+  self.lab(frames,'3. FRAMES PNG DEL NUEVO PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
+  row3=tk.Frame(frames,bg=PANEL); row3.pack(fill='x',padx=14,pady=(0,8))
+  self.frames_label=self.lab(row3,'Ninguna carpeta seleccionada',9,MUTED)
+  self.frames_label.pack(side='left',fill='x',expand=True)
+  self.btn(row3,'ELEGIR CARPETA PNG',self.choose_frames,'#30495d').pack(side='right')
+  self.lab(frames,'Debe contener exactamente un PNG por cada imagen SPR de la plantilla. Orden alfabético: primero frames indexados y después RGBA.',9,MUTED).pack(anchor='w',padx=14,pady=(0,10))
+  out=tk.Frame(p,bg=PANEL); out.pack(fill='x',padx=20,pady=8)
+  self.lab(out,'4. NOMBRE DEL MOB Y EXPORTACIÓN',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
+  row4=tk.Frame(out,bg=PANEL); row4.pack(fill='x',padx=14,pady=(0,10))
+  self.output_name=tk.Entry(row4,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',11),width=28)
+  self.output_name.pack(side='left',ipady=8,padx=(0,10)); self.output_name.insert(0,'MOB_NUEVO')
+  self.btn(row4,'CREAR SPR + ACT',self.build_new,GREEN).pack(side='left')
+  warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=20,pady=10)
+  self.lab(warn,'IMPORTANTE: no se generan dibujos ni movimientos ausentes de los PNG aportados. Los originales de la plantilla permanecen intactos.',9,'#f1d59a').pack(anchor='w',padx=14,pady=10)
+  self.refresh_templates()
+ def refresh_templates(self):
+  self.template_items=discover_templates(ROOT)
+  labels=[f"{item['name']} — {item['spr'].parent}" for item in self.template_items]
+  self.template_combo['values']=labels
+  if labels:
+   if self.template_var.get() not in labels: self.template_var.set(labels[0])
+   self.template_info.configure(text=f"{len(labels)} plantillas disponibles. Los originales se leen sin modificarse.")
+  else:
+   self.template_var.set('')
+   self.template_info.configure(text='No se encontraron pares SPR + ACT. Añádelos a PLANTILLAS/ o ENTRADA/.')
+ def choose_frames(self):
+  folder=filedialog.askdirectory(title='Selecciona la carpeta que contiene los frames PNG')
+  if folder:
+   self.frames_dir=Path(folder)
+   count=len(list(self.frames_dir.glob('*.png')))
+   self.frames_label.configure(text=f'{self.frames_dir} ({count} PNG)')
+ def build_new(self):
+  index=self.template_combo.current()
+  if index<0 or index>=len(self.template_items):
+   messagebox.showinfo('Plantilla necesaria','Selecciona una plantilla SPR + ACT.'); return
+  if not self.frames_dir or not self.frames_dir.is_dir():
+   messagebox.showinfo('Frames necesarios','Selecciona la carpeta con los PNG del nuevo personaje.'); return
+  name=self.output_name.get().strip()
+  if not name:
+   messagebox.showinfo('Nombre necesario','Escribe el nombre del mob nuevo.'); return
+  item=self.template_items[index]
+  self.start(f"Creando {name} desde la plantilla {item['name']}...",lambda:create_from_template(
+   item['spr'],item['act'],self.frames_dir,ROOT,name,
+   progress=lambda m:self.q.put(('progress',m))))
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True); REF_DIR.mkdir(exist_ok=True)
   if not hasattr(self,'tree'): return
