@@ -55,6 +55,10 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             width, height = struct.unpack_from("<ii", act_data, first_layer + 36)
             self.assertEqual((scale_x, scale_y), (1.0, 1.0))
             self.assertEqual((width, height), indexed[0][:2])
+            # Center the cropped PNG around the ground anchor so its lower
+            # half is not hidden below the map plane in the RO client.
+            layer_y = struct.unpack_from("<i", act_data, first_layer + 4)[0]
+            self.assertEqual(layer_y, -(height // 2))
 
     def test_single_reference_image_creates_valid_standalone_pair(self):
         with tempfile.TemporaryDirectory() as tmp:
