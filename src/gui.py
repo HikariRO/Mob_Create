@@ -67,7 +67,7 @@ class App:
    messagebox.showinfo('Nombre necesario','Escribe el nombre del mob o personaje.')
    return
   base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
-  collision=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act')) or (OUT_DIR/f'{base}_VALIDACION.json').exists()
+  collision=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act'))
   overwrite=False; output_name=None
   if collision:
    choice=messagebox.askyesnocancel('La salida ya existe',f'Ya existe {base}.spr/.act en RESULTADOS.\n\nSí: sobrescribir los archivos existentes.\nNo: elegir otro nombre.\nCancelar: no generar.')
@@ -100,7 +100,7 @@ class App:
   folder=filedialog.askdirectory(title='Selecciona las secuencias PNG organizadas por acción y dirección')
   if not folder: return
   output_name=re.sub(r'[^A-Za-z0-9_-]+','_',item[1].stem).strip('_')+'_ANIMADO'
-  output_collision=any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')) or (OUT_DIR/f'{output_name}_VALIDACION.json').exists()
+  output_collision=any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act'))
   overwrite=False
   if output_collision:
    choice=messagebox.askyesnocancel('La salida ya existe',f'Ya existe {output_name}. ¿Sobrescribirla?\nSí: sobrescribir. No: elegir otro nombre. Cancelar: detener.')
