@@ -160,6 +160,140 @@ def _create_procedural_missing_actions(destination, progress=None):
     return generated
 
 
+def _remove_flat_background(image):
+    """Elimina un fondo uniforme conectado a los bordes, sin segmentación inteligente."""
+    image = image.convert("RGBA")
+    pixels = image.load()
+    width, height = image.size
+    samples = [pixels[0, 0], pixels[width - 1, 0], pixels[0, height - 1], pixels[width - 1, height - 1]]
+    background = tuple(sorted(s[i] for s in samples)[len(samples) // 2] for i in range(3))
+    tolerance = 34
+    from collections import deque
+    queue = deque()
+    seen = bytearray(width * height)
+    for x in range(width):
+        queue.append((x, 0)); queue.append((x, height - 1))
+    for y in range(height):
+        queue.append((0, y)); queue.append((width - 1, y))
+    while queue:
+        x, y = queue.popleft()
+        pos = y * width + x
+        if seen[pos]:
+            continue
+        seen[pos] = 1
+        r, g, b, a = pixels[x, y]
+        if max(abs(r-background[0]), abs(g-background[1]), abs(b-background[2])) > tolerance:
+            continue
+        pixels[x, y] = (r, g, b, 0)
+        if x: queue.append((x-1, y))
+        if x+1 < width: queue.append((x+1, y))
+        if y: queue.append((x, y-1))
+        if y+1 < height: queue.append((x, y+1))
+    return image
+
+
+def _prepare_new_mob_frames(reference_result, destination, progress=None):
+    """Prepara PNGs desde una referencia descargada y crea las ocho poses base."""
+    destination = Path(destination)
+    candidates = []
+    for record in reference_result.get("references", []):
+        path = Path(reference_result["reference_folder"]) / record["file"]
+        if not path.is_file():
+            continue
+        try:
+            with Image.open(path) as source:
+                is_animated = bool(getattr(source, "is_animated", False))
+                frames = []
+                if is_animated:
+                    for frame in source.seek(0) or []:
+                        pass
+                if is_animated:
+                    for index in range(min(getattr(source, "n_frames", 1), 32)):
+                        source.seek(index)
+                        frames.append(source.convert("RGBA"))
+                else:
+                    frames.append(source.convert("RGBA"))
+                if frames:
+                    # Preferir una imagen con transparencia real y dimensiones razonables.
+                    transparent = sum(1 for im in frames[:1] if im.getchannel("A").getextrema()[0] < 255)
+                    candidates.append((transparent, min(frames[0].width * frames[0].height, 4000000), path.name, frames))
+        except Exception:
+            continue
+    if not candidates:
+        raise RuntimeError("Se encontraron referencias, pero ninguna se pudo abrir como imagen utilizable.")
+    candidates.sort(key=lambda item: (-item[0], abs(item[1] - 65536)))
+    _, _, chosen_name, frames = candidates[0]
+    idle_base = frames[0]
+    if idle_base.getchannel("A").getextrema()[0] == 255:
+        idle_base = _remove_flat_background(idle_base)
+    bbox = idle_base.getchannel("A").getbbox()
+    if bbox:
+        idle_base = idle_base.crop(bbox)
+    else:
+        raise RuntimeError("La referencia elegida no contiene un sujeto visible después de preparar la transparencia.")
+    idle_base.thumbnail((112, 112), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    canvas.alpha_composite(idle_base, ((128-idle_base.width)//2, (128-idle_base.height)//2 + 8))
+    # Una sola vista de origen no permite deducir ocho vistas auténticas.
+    # Se crean slots espejados/ligeramente inclinados y quedan documentados como aproximaciones.
+    idle_frames = []
+    for direction in range(8):
+        pose = canvas.copy()
+        if direction in (3, 4, 5):
+            pose = pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        if direction in (1, 2, 6, 7):
+            pose = pose.rotate(3 if direction in (1, 2) else -3, resample=Image.Resampling.BICUBIC)
+        folder = destination / "idle" / str(direction)
+        folder.mkdir(parents=True, exist_ok=True)
+        pose.save(folder / "reference_idle_000.png")
+        idle_frames.append(str(folder / "reference_idle_000.png"))
+    procedural = _create_procedural_missing_actions(destination, progress)
+    return {"selected_reference": chosen_name, "source_animation_frames": len(frames),
+            "idle_direction_frames": len(idle_frames), "procedural_actions": procedural,
+            "source_image": str(Path(reference_result["reference_folder"]) / chosen_name)}
+
+
+def process_new_mob(name, root, progress=None):
+    """Flujo único de creación: buscar referencias, preparar PNGs y construir SPR/ACT."""
+    root = Path(root).resolve()
+    clean_name = str(name).strip()
+    if not clean_name:
+        raise ValueError("Escribe el nombre del mob antes de procesarlo.")
+    if progress:
+        progress(f"Buscando información y referencias online de {clean_name}...")
+    refs = search_web_references(clean_name, root, limit=20, progress=progress)
+    if not refs["reference_count"]:
+        raise RuntimeError(f"No se encontraron referencias visuales para {clean_name}. Prueba otro nombre o alias.")
+    project = root / "PROYECTOS" / _safe_folder(clean_name) / "PREPARACION"
+    source = project / "ANIMACIONES"
+    if source.exists():
+        import shutil
+        shutil.rmtree(source)
+    source.mkdir(parents=True, exist_ok=True)
+    prepared = _prepare_new_mob_frames(refs, source, progress)
+    if progress:
+        progress(f"PNG preparados para {clean_name}. Generando SPR y ACT...")
+    output_name = _safe_folder(clean_name) + "_NEW"
+    built = create_from_pngs(source, root, output_name, progress=progress)
+    report = {
+        **built,
+        "reference_count": refs["reference_count"],
+        "reference_folder": refs["reference_folder"],
+        "reference_manifest": refs["manifest"],
+        "prepared_png_folder": str(source),
+        "reference_preparation": prepared,
+        "generation_method": "offline_reference_image_and_procedural_2d",
+        "limitations": [
+            "No se utiliza IA generativa ni un servicio de generación externo.",
+            "La búsqueda de referencias es online; la preparación PNG y la construcción SPR/ACT son locales.",
+            "Una imagen de referencia no contiene vistas ni poses auténticas; las ocho direcciones y acciones ausentes se aproximan mediante transformaciones 2D."
+        ]
+    }
+    report_path = project / "PROCESAMIENTO_NUEVO.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return report
+
+
 def process_all_mobs(mobs, root, progress=None):
     """Busca referencias y reconstruye pares SPR/ACT sin usar el par original como plantilla.
 
