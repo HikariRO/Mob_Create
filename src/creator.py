@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Herramientas de referencia online y preparación de concepto pixel-art."""
 from __future__ import annotations
-import json, re, urllib.request, urllib.error
+import json, re, unicodedata, urllib.request, urllib.error
 from urllib.parse import urlencode
 from pathlib import Path
 from PIL import Image, ImageOps, ImageFilter, ImageDraw, ImageSequence
@@ -116,18 +116,60 @@ def make_pixel_concept(source,dest,max_height=112):
 
 COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 
-def _reference_queries(name):
-    """Genera variantes de búsqueda sin depender del nombre exacto del archivo."""
-    raw = str(name).strip()
-    spaced = re.sub(r'[_-]+', ' ', raw)
-    spaced = re.sub(r'\s+', ' ', spaced).strip()
-    variants = []
-    for value in (spaced, f'{spaced} Ragnarok Online', f'{spaced} MMORPG monster'):
-        value = value.strip()
-        if value and value.casefold() not in {x.casefold() for x in variants}:
-            variants.append(value)
-    return variants
+# Nombres localizados frecuentes de Pokémon: permiten buscar el nombre de la
+# criatura aunque el archivo SPR use una denominación francesa u otra variante.
+_POKEMON_ALIASES = {
+    'salameche': 'charmander', 'reptincel': 'charmeleon', 'dracaufeu': 'charizard',
+    'carapuce': 'squirtle', 'carabaffe': 'wartortle', 'tortank': 'blastoise',
+    'bulbizarre': 'bulbasaur', 'herbizarre': 'ivysaur', 'florizarre': 'venusaur',
+    'chenipan': 'caterpie', 'chrysacier': 'metapod', 'papilusion': 'butterfree',
+    'rattata': 'rattata', 'roucool': 'pidgey', 'piafabec': 'spearow',
+    'abo': 'ekans', 'pikachu': 'pikachu', 'rondoudou': 'jigglypuff',
+    'miaouss': 'meowth', 'caninos': 'growlithe', 'ponyta': 'ponyta',
+    'ramoloss': 'slowpoke', 'magicarpe': 'magikarp', 'lokhlass': 'lapras',
+}
 
+
+def _plain_text(value):
+    value = unicodedata.normalize('NFKD', str(value))
+    return ''.join(ch for ch in value if not unicodedata.combining(ch))
+
+
+def _clean_mob_name(name):
+    """Quita prefijos técnicos, IDs y separadores de los nombres de SPR."""
+    value = Path(str(name).strip()).stem
+    value = re.sub(r'([a-z])([A-Z])', r'\1 \2', value)
+    value = re.sub(r'[_\-]+', ' ', value)
+    value = re.sub(r'\s+', ' ', value).strip()
+    # Prefijos de exportación habituales: Poke_004_X, Mob_001_Poring, etc.
+    value = re.sub(r'^(?:poke(?:mon)?|mob|monster|monstre)\s*\d*\s*', '', value, flags=re.I)
+    # Elimina IDs numéricos aislados sin tocar números integrados en palabras.
+    value = re.sub(r'\b\d{1,6}\b', ' ', value)
+    value = re.sub(r'\s+', ' ', value).strip()
+    return value
+
+
+def _reference_queries(name):
+    """Devuelve búsquedas ordenadas: nombre limpio, alias y contexto del juego."""
+    clean = _clean_mob_name(name)
+    if not clean:
+        clean = str(name).strip()
+    plain = _plain_text(clean).strip()
+    key = re.sub(r'[^a-z0-9]+', '', plain.casefold())
+    alias = _POKEMON_ALIASES.get(key)
+    names = []
+    for value in (clean, plain, alias, f'{clean} Pokemon' if alias else None,
+                  f'{alias} Pokemon' if alias else None):
+        if value:
+            value = re.sub(r'\s+', ' ', value).strip()
+            if value.casefold() not in {x.casefold() for x in names}:
+                names.append(value)
+    queries = []
+    for value in names:
+        for term in (value, f'{value} Ragnarok Online', f'{value} sprite'):
+            if term.casefold() not in {x.casefold() for x in queries}:
+                queries.append(term)
+    return queries
 
 def search_web_references(name, root, limit=20, progress=None):
     """Busca y descarga referencias usando varias consultas y combina resultados."""
@@ -139,6 +181,7 @@ def search_web_references(name, root, limit=20, progress=None):
     folder.mkdir(parents=True, exist_ok=True)
     records, seen = [], set()
     allowed = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
+    clean_name = _clean_mob_name(query) or query
     searches = _reference_queries(query)
     for search_index, search_term in enumerate(searches, 1):
         if len(records) >= limit:
@@ -193,12 +236,12 @@ def search_web_references(name, root, limit=20, progress=None):
                                 'credit': (ext.get('Credit') or {}).get('value', '')})
             except Exception:
                 dest.unlink(missing_ok=True)
-    manifest = {'query': query, 'search_variants': searches,
+    manifest = {'query': query, 'clean_name': clean_name, 'search_variants': searches,
                 'source': 'Wikimedia Commons', 'reference_count': len(records),
                 'references': records,
                 'important': 'Resultados de búsqueda visual; pueden no corresponder al mob y no son necesariamente sprites de juego ni animaciones utilizables.'}
     (folder / 'REFERENCIAS.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
-    return {'name': query, 'reference_folder': str(folder), 'reference_count': len(records),
+    return {'name': query, 'clean_name': clean_name, 'reference_folder': str(folder), 'reference_count': len(records),
             'references': records, 'manifest': str(folder / 'REFERENCIAS.json'),
             'search_variants': searches}
 
