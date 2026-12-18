@@ -212,7 +212,12 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
                 for x in range(x0, x1):
                     if rgba_pixels[x, y][3] >= 128:
                         pixels[y * im.width + x] = replacement
-            r, g, b, _ = rgba_pixels[x0, y0]
+            first_visible = next(((x, y, rgba_pixels[x, y])
+                                  for y in range(y0, y1) for x in range(x0, x1)
+                                  if rgba_pixels[x, y][3] >= 128), None)
+            if first_visible is None:
+                raise ValueError(f"El PNG {frame_number + 1} no contiene píxeles opacos suficientes.")
+            r, g, b, _ = first_visible[2]
             offset = replacement * 4
             palette_data[offset:offset + 4] = bytes((r, g, b, 255))
             if not any(pixels):
