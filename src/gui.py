@@ -7,7 +7,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image
 from hikariro_toolkit import process_pair
-from creator import fetch_pokemon
+from creator import fetch_pokemon, search_web_references
 from mob_builder import create_from_pngs
 
 ROOT=Path(__file__).resolve().parent.parent
@@ -32,7 +32,7 @@ class App:
   box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True); self.tree=ttk.Treeview(box,columns=('name','spr','act','state'),show='headings');
   for c,t,w in [('name','MOB / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]: self.tree.heading(c,text=t); self.tree.column(c,width=w,anchor='w')
   self.tree.pack(fill='both',expand=True,padx=8,pady=8)
-  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left'); self.lab(p,'Escalado automático 2x: conserva la mejora visual de la prueba. Los SPR, ACT y VALIDACION.json se guardan directamente en RESULTADOS.',9,MUTED).pack(anchor='w')
+  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS ONLINE',self.search_selected_refs,'#725b36').pack(side='left'); self.lab(p,'El procesamiento actual escala los gráficos. La búsqueda online descarga referencias visuales del mob seleccionado, sin alterar los originales.',9,MUTED).pack(anchor='w')
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(42,8))
@@ -71,6 +71,17 @@ class App:
    if spr.suffix.lower()!='.spr': continue
    act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT')); self.items.append((iid,spr,act))
   self._log(f'Escaneo: {len(self.items)} SPR detectados.')
+ def search_selected_refs(self):
+  sel=self.tree.selection()
+  if not sel:
+   messagebox.showinfo('Selecciona un mob','Selecciona un mob para buscar referencias por su nombre.')
+   return
+  item=next((x for x in self.items if x[0]==sel[0]),None)
+  if not item:
+   messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.')
+   return
+  name=item[1].stem
+  self.start(f'Buscando referencias online de {name}...',lambda:search_web_references(name,ROOT,progress=lambda m:self.q.put(('progress',m))))
  def one(self):
   sel=self.tree.selection()
   if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob de la lista.'); return
@@ -110,8 +121,14 @@ class App:
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', 0)}.\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='Creación automática completada: SPR + ACT generados y verificados.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
+    elif isinstance(res,dict) and res.get('reference_count') is not None:
+     msg=f"Referencias encontradas para {res['name']}: {res['reference_count']} imagen(es).\\nCarpeta: {res['reference_folder']}\\nÍndice: {res['manifest']}\\n\\nSon referencias visuales; no se han sustituido los sprites ni modificado los archivos originales."
+     self.status.configure(text=f"Referencias online descargadas: {res['reference_count']}."); self._log(msg)
+     for ref in res.get('references',[]):
+      self._log(f"  {ref['file']} · {ref.get('license') or 'licencia no indicada'} · {ref.get('source_url') or ''}")
+     messagebox.showinfo('Búsqueda completada',msg)
     else:
-     msg=f"Lote: {res['processed']} procesados, {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
+     msg=f"Lote: {res['processed']} procesados", {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
      self.status.configure(text=msg); self._log(msg)
      if isinstance(res,dict) and res.get('errors'):
       for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
