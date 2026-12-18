@@ -56,6 +56,35 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertEqual(info["actions"], 40)
             self.assertEqual(len(info["frames"]), 40)
 
+
+    def test_action_folders_build_distinct_act_sequences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = root / "organized"
+            colors = {
+                "idle": (220, 30, 30, 255),
+                "walk": (30, 220, 30, 255),
+                "attack": (30, 30, 220, 255),
+                "damage": (220, 220, 30, 255),
+                "death": (220, 30, 220, 255),
+            }
+            for action, color in colors.items():
+                folder = frames / action
+                folder.mkdir(parents=True)
+                Image.new("RGBA", (16, 16), color).save(folder / "frame_000.png")
+            result = create_from_pngs(frames, root, "ORGANIZED")
+            self.assertEqual(result["missing_action_groups"], [])
+            self.assertEqual(result["direction_fallbacks"], [])
+            self.assertTrue(result["animation_complete"])
+            act_path = root / "RESULTADOS" / "ORGANIZED.act"
+            data, info = parse_act(act_path)
+            self.assertEqual(info["actions"], 40)
+            first_refs = []
+            for action in (0, 8, 16, 24, 32):
+                layer = info["frames"][action]["layers"][0]
+                first_refs.append(int.from_bytes(data[layer + 8:layer + 12], "little", signed=True))
+            self.assertEqual(first_refs, [0, 1, 2, 3, 4])
+
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
