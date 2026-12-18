@@ -30,6 +30,7 @@ def _build_act(
     sequences: list[list[int]],
     sprite_dimensions: list[tuple[int, int]],
     actions: int | None = None,
+    intervals: list[float] | None = None,
 ) -> bytes:
     """Construye ACT 2.5 con capas completas de 44 bytes.
 
@@ -67,7 +68,11 @@ def _build_act(
             data += struct.pack("<i", -1)
             data += struct.pack("<I", 0)
     data += struct.pack("<i", 0)
-    data += struct.pack("<" + "f" * actions, *([DEFAULT_INTERVAL] * actions))
+    if intervals is None:
+        intervals = [DEFAULT_INTERVAL] * actions
+    if len(intervals) != actions:
+        raise ValueError("Se necesita un intervalo ACT por cada acción.")
+    data += struct.pack("<" + "f" * actions, *intervals)
     return bytes(data)
 
 _ACTION_ALIASES = {
@@ -219,7 +224,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
     return images, sequences, meta
 
 
-def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=False):
+def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=False, action_intervals=None):
     """Genera SPR/ACT autónomos a partir de secuencias PNG organizadas por acción."""
     frames_dir = Path(frames_dir).resolve()
     root = Path(root).resolve()
@@ -287,7 +292,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
     temp_spr = project / f"{name}.spr"
     write_spr(temp_spr, 0x0201, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
-    temp_act.write_bytes(_build_act(action_sequences, [(im.width, im.height) for im in images], actions=len(action_sequences)))
+    temp_act.write_bytes(_build_act(action_sequences, [(im.width, im.height) for im in images], actions=len(action_sequences), intervals=action_intervals))
 
     version, indexed, rgba, _ = read_spr(temp_spr)
     act_bytes, act_info = parse_act(temp_act)
