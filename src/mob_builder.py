@@ -29,7 +29,7 @@ def discover_templates(root: Path) -> list[dict]:
 def _build_act(
     sequences: list[list[int]],
     sprite_dimensions: list[tuple[int, int]],
-    actions: int = DEFAULT_ACTIONS,
+    actions: int | None = None,
 ) -> bytes:
     """Construye ACT 2.5 con capas completas de 44 bytes.
 
@@ -38,6 +38,7 @@ def _build_act(
     apunta la capa; dejarlas a cero provoca que algunos clientes aplasten o
     no dibujen correctamente el sprite.
     """
+    actions = len(sequences) if actions is None else actions
     if len(sequences) != actions:
         raise ValueError("Se necesita una secuencia definida para cada acción ACT.")
     if not sprite_dimensions:
@@ -89,19 +90,16 @@ def _frame_sort_key(path: Path):
 
 
 def _load_animation_sources(frames_dir: Path, progress=None):
-    """Carga PNGs planos como reposo y subcarpetas nombradas como acciones/direcciones.
-
-    Ejemplo: idle/*.png, walk/*.png, attack/0/*.png ... attack/7/*.png,
-    damage/*.png y death/*.png. Las direcciones son slots numéricos 0..7.
-    """
+    """Carga acciones ACT numeradas o, para creación manual, grupos semánticos."""
     images = []
-    action_dirs = {}
-    for canonical, aliases in _ACTION_ALIASES.items():
-        folder = next((frames_dir / name for name in aliases if (frames_dir / name).is_dir()), None)
-        if folder:
-            action_dirs[canonical] = folder
+    numeric_dirs = {}
+    for folder in frames_dir.iterdir():
+        if folder.is_dir():
+            match = re.fullmatch(r"action_(\d+)", folder.name, re.IGNORECASE)
+            if match:
+                numeric_dirs[int(match.group(1))] = folder
 
-    def load_files(files, label):
+    def load_files(files, label, preserve_canvas=False):
         indexes = []
         for path in sorted(files, key=_frame_sort_key):
             if progress:
@@ -110,17 +108,53 @@ def _load_animation_sources(frames_dir: Path, progress=None):
                 image = opened.convert("RGBA")
             if not 1 <= image.width <= 2048 or not 1 <= image.height <= 2048:
                 raise ValueError(f"{path.name}: dimensiones no válidas (máximo 2048x2048).")
-            # No empaquetar PNG totalmente transparente: produciría un frame SPR vacío.
             visible = image.getchannel("A").point(lambda value: 255 if value >= 128 else 0).getbbox()
             if visible is None:
                 if progress:
                     progress(f"Descartando frame transparente/vacío: {path}")
                 continue
-            # Recortar márgenes transparentes evita sprites gigantes con un píxel aislado.
-            image = image.crop(visible)
+            # En acciones extraídas de ACT se conserva el lienzo completo:
+            # recortar cada pose por separado destruye el anclaje y provoca saltos.
+            if not preserve_canvas:
+                image = image.crop(visible)
             indexes.append(len(images))
             images.append(image)
         return indexes
+
+    if numeric_dirs:
+        max_action = max(numeric_dirs)
+        sequences = []
+        missing = []
+        for action_index in range(max_action + 1):
+            folder = numeric_dirs.get(action_index)
+            if folder is None:
+                sequences.append([])
+                missing.append(action_index)
+                continue
+            sequence = load_files(_png_files(folder), f"action_{action_index:03d}", preserve_canvas=True)
+            sequences.append(sequence)
+            if not sequence:
+                missing.append(action_index)
+        if not any(sequences):
+            raise ValueError("Las carpetas action_NNN no contienen fotogramas visibles.")
+        meta = {
+            "action_sources": {str(index): {"available": bool(sequence), "frames": len(sequence)}
+                               for index, sequence in enumerate(sequences)},
+            "missing_action_groups": [],
+            "missing_action_slots": missing,
+            "direction_fallbacks": [],
+            "action_slot_order": list(range(len(sequences))),
+            "directions_per_group": None,
+            "source_action_layout": "one_sequence_per_original_ACT_action",
+            "preserved_canvas": True,
+        }
+        return images, sequences, meta
+
+    action_dirs = {}
+    for canonical, aliases in _ACTION_ALIASES.items():
+        folder = next((frames_dir / name for name in aliases if (frames_dir / name).is_dir()), None)
+        if folder:
+            action_dirs[canonical] = folder
 
     idle_folder = action_dirs.get("idle")
     idle_common = load_files(_png_files(idle_folder), "idle") if idle_folder else load_files(list(frames_dir.glob("*.png")), "idle")
@@ -162,7 +196,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
             sequence = source["directions"].get(direction) or source["common"]
             if not sequence:
                 sequence = idle_dirs.get(direction) or idle_common
-            if not (source["directions"].get(direction) if source else None):
+            if not source["directions"].get(direction):
                 direction_fallbacks.append({"action": action, "direction": int(direction)})
             sequences.append(list(sequence))
 
@@ -175,9 +209,12 @@ def _load_animation_sources(frames_dir: Path, progress=None):
             } for action in _ACTION_ALIASES
         },
         "missing_action_groups": missing_groups,
+        "missing_action_slots": [],
         "direction_fallbacks": direction_fallbacks,
         "action_slot_order": ["idle", "walk", "attack", "damage", "death"],
         "directions_per_group": 8,
+        "source_action_layout": "semantic_groups",
+        "preserved_canvas": False,
     }
     return images, sequences, meta
 
@@ -250,7 +287,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
     temp_spr = project / f"{name}.spr"
     write_spr(temp_spr, 0x0201, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
-    temp_act.write_bytes(_build_act(action_sequences, [(im.width, im.height) for im in images]))
+    temp_act.write_bytes(_build_act(action_sequences, [(im.width, im.height) for im in images], actions=len(action_sequences)))
 
     version, indexed, rgba, _ = read_spr(temp_spr)
     act_bytes, act_info = parse_act(temp_act)
@@ -261,7 +298,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
         raise RuntimeError("El SPR contiene un frame vacío incluso después de reparar la cuantización. Revisa las referencias PNG; no se publicará una salida inválida.")
     if act_info["version"] != 0x0205 or not act_info["anchors_present"]:
         raise RuntimeError("El ACT generado no coincide con la estructura oficial ACT 2.5.")
-    if act_info["actions"] != DEFAULT_ACTIONS or len(act_info["frames"]) != expected_act_frames:
+    if act_info["actions"] != len(action_sequences) or len(act_info["frames"]) != expected_act_frames:
         raise RuntimeError("La validación del ACT generado ha fallado.")
     for frame in act_info["frames"]:
         for layer_offset in frame["layers"]:
@@ -294,6 +331,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
     animation_complete = (
         not animation_meta["missing_action_groups"]
         and not animation_meta["direction_fallbacks"]
+        and not animation_meta.get("missing_action_slots", [])
         and not animation_validation["static_actions"]
         and not animation_validation["empty_actions"]
         and not animation_validation["invalid_sprite_references"]
@@ -314,7 +352,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
         **animation_meta,
         "animation_validation": animation_validation,
         "animation_complete": animation_complete,
-        "note": "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática.",
+        "note": ("Se conserva una secuencia por índice ACT original y un lienzo estable." if animation_meta.get("preserved_canvas") else "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática."),
     }
     (project / "VALIDACION_GENERACION.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
