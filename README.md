@@ -1,32 +1,86 @@
 # HikariRO Automatic Mob Creator
 
-Aplicación de escritorio para trabajar con sprites de mobs de Ragnarok Online (rAthena).
+Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.5
+## Versión 6.8.0
 
-- Procesamiento y escalado de mobs existentes SPR/ACT.
-- Búsqueda y descarga de referencias visuales por nombre desde Wikimedia Commons en la pestaña MOB EXISTENTE; guarda origen y licencia cuando está disponible.
-- La búsqueda no modifica ni sustituye los SPR/ACT originales y no confunde ilustraciones estáticas con animaciones utilizables.
-- Descarga de referencias de personajes mediante PokéAPI.
-- Extracción automática de frames PNG desde el sprite animado cuando está disponible; si no, usa el sprite frontal como frame único.
-- Carga automática de los frames descargados en la pestaña de creación, sin seleccionar manualmente una carpeta.
-- **Creación completa en un único botón:** descarga referencias, extrae frames PNG y genera SPR 0x0200 + ACT 2.3 sin seleccionar carpetas.
-- SPR indexado con paleta compartida y transparencia reservada; las capas ACT apuntan a frames indexados con contenido visible.
-- Validación que comprueba que el SPR contiene frames indexados no vacíos.
-- Crea 40 acciones genéricas en el ACT, reutilizando la secuencia PNG aportada.
-- Validación estructural y protección contra sobrescritura.
+- Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.
+- Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
+- El diagnóstico no asigna nombres universales a los índices ACT: informa por índice porque la semántica puede depender del tipo de sprite y del cliente.
+- Búsqueda individual y masiva de referencias visuales desde Wikimedia Commons, conservando el origen y la licencia disponible.
+- Búsqueda inteligente por nombres técnicos como `Poke_004_Salameche`, con alias localizados como `Charmander`.
+- Creación autónoma SPR 0x0200 + ACT 2.3, sin requerir una plantilla SPR/ACT.
+- Importación universal de PNG organizados por acciones y direcciones.
+- Validación de referencias entre capas ACT e imágenes SPR antes de exportar.
+- Informe JSON con las acciones y direcciones que usan secuencias de fallback. No se presentan como animaciones completas las acciones que faltan.
 
 ## Inicio
 
 En Windows 10/11, instala Python 3.10 o superior y ejecuta `INICIAR.bat`.
 
-## Crear un mob sin plantilla
+## Crear un mob desde cero
 
-1. Escribe el nombre del personaje y pulsa **CREAR PERSONAJE**.
-2. La aplicación descarga las referencias, extrae automáticamente los frames PNG disponibles y genera el SPR + ACT.
-3. Los archivos se guardan en `RESULTADOS/<nombre>.spr` y `RESULTADOS/<nombre>.act`.
+En la pestaña **CREAR DESDE CERO** puedes elegir una carpeta de PNG y generar el SPR/ACT de cualquier mob o personaje. También se conserva la descarga automática de referencias y frames Pokémon mediante PokéAPI.
 
-El ACT inicial incluye 40 acciones genéricas, cada una reproduciendo la secuencia PNG completa. No se requieren mobs existentes ni archivos SPR/ACT de plantilla. Estas acciones no distinguen todavía entre caminar, atacar, recibir daño o morir; para ello habrá que definir secuencias específicas por acción y dirección.
+Para crear animaciones diferenciadas, organiza las imágenes así:
+
+```text
+mis_frames/
+  idle/
+    0/
+      frame_001.png
+      frame_002.png
+    1/
+      frame_001.png
+    ...
+    7/
+      frame_001.png
+  walk/
+    0/
+      frame_001.png
+      frame_002.png
+    ...
+    7/
+      frame_001.png
+  attack/
+    0/
+      frame_001.png
+    ...
+    7/
+      frame_001.png
+  damage/
+    0/
+      frame_001.png
+    ...
+    7/
+      frame_001.png
+  death/
+    0/
+      frame_001.png
+    ...
+    7/
+      frame_001.png
+```
+
+También se admiten PNG directamente dentro de cada carpeta de acción; en ese caso se comparte la misma secuencia entre las ocho direcciones. Si solo hay PNG en la raíz, se interpretan como secuencia de reposo. Las acciones o direcciones no aportadas usan reposo como fallback para mantener un ACT utilizable, pero quedan identificadas en el informe y la interfaz advierte que la animación está incompleta. El programa no inventa movimientos a partir de una ilustración estática.
+
+La distribución de los 40 slots generados es de cinco grupos de ocho direcciones, en este orden: reposo, caminar, atacar, daño y muerte. Los subdirectorios numéricos `0` a `7` son slots direccionales; no se presupone que correspondan a una orientación cardinal concreta en todos los clientes.
+
+Los archivos se guardan en `RESULTADOS/<nombre>.spr` y `RESULTADOS/<nombre>.act`, con un informe `<nombre>_VALIDACION.json`.
+
+## Mob existente
+
+En **MOB EXISTENTE**, selecciona un mob y pulsa **ANALIZAR ANIMACIÓN** para revisar el ACT/SPR sin modificarlo. Al procesar un mob, el diagnóstico también se añade al resultado. Detecta:
+- Acciones sin frames o sin capas que referencien SPR.
+- Acciones que solo muestran una imagen visual.
+- Secuencias idénticas reutilizadas por varias acciones.
+- Referencias a índices SPR inexistentes.
+
+El procesamiento de un mob existente conserva el número de acciones y frames originales; no inventa las acciones que falten. Las referencias descargadas desde Wikimedia Commons son material visual de consulta y no se convierten automáticamente en animaciones, porque una ilustración no contiene los fotogramas de caminar, atacar o morir.
+
+## Búsqueda de referencias online
+
+En la pestaña **MOB EXISTENTE** puedes buscar referencias para un mob seleccionado o para todos los SPR detectados. Los resultados se guardan por mob en `PROYECTOS/<mob>/REFERENCIAS_WEB` junto con un manifiesto de fuentes y licencias. Son referencias visuales: deben revisarse y no garantizan ser sprites originales ni animaciones.
 
 ## Pruebas
 
@@ -35,12 +89,4 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-
-## Búsqueda de referencias online para mobs existentes
-
-En la pestaña **MOB EXISTENTE** puedes buscar referencias para el mob seleccionado o usar **BUSCAR REFERENCIAS DE TODOS** para recorrer todos los SPR detectados. La búsqueda prueba variantes del nombre (espacios, guiones y contexto Ragnarok Online), combina resultados y evita descargar duplicados. Los resultados se guardan por mob en `PROYECTOS/<mob>/REFERENCIAS_WEB` junto con un manifiesto de fuentes y licencias. La búsqueda masiva continúa aunque falle un mob. Los resultados de Wikimedia Commons son referencias visuales y deben revisarse: no garantizan ser sprites originales ni animaciones.
-
-
-### Búsqueda inteligente por nombre de mob
-
-El buscador normaliza nombres de archivo antes de consultar: separa guiones y guiones bajos, elimina prefijos técnicos como `Poke` o `Mob`, descarta identificadores numéricos independientes y genera consultas con el nombre limpio y términos de contexto. También contempla alias localizados frecuentes de Pokémon (por ejemplo, `Poke_004_Salameche` se busca como `Salameche` y `Charmander`). El nombre original del archivo se conserva para nombrar la carpeta del proyecto.
+La validación automática comprueba estructura y variedad de referencias, pero la compatibilidad final debe verificarse en el cliente Ragnarok Online utilizado por el servidor.
