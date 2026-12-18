@@ -205,9 +205,6 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
                 is_animated = bool(getattr(source, "is_animated", False))
                 frames = []
                 if is_animated:
-                    for frame in source.seek(0) or []:
-                        pass
-                if is_animated:
                     for index in range(min(getattr(source, "n_frames", 1), 32)):
                         source.seek(index)
                         frames.append(source.convert("RGBA"))
@@ -295,11 +292,10 @@ def process_new_mob(name, root, progress=None):
 
 
 def process_all_mobs(mobs, root, progress=None):
-    """Busca referencias y reconstruye pares SPR/ACT sin usar el par original como plantilla.
+    """Busca referencias, extrae frames PNG y genera un par SPR/ACT nuevo por mob.
 
-    La animación real se recupera componiendo las capas de cada frame ACT. Cuando el
-    original no contiene una acción/dirección, create_from_pngs deja el fallback
-    explícito en el informe en vez de fabricar movimiento falso.
+    Los frames originales se recomponen desde las capas ACT. Los huecos se completan
+    con secuencias procedurales 2D y quedan identificados en el informe.
     """
     root = Path(root).resolve()
     results, errors = [], []
