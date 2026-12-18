@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""HikariRO Automatic Mob Creator 6.8"""
+"""HikariRO Automatic Mob Creator 6.9"""
 from __future__ import annotations
 import sys, threading, queue, subprocess, re
 from pathlib import Path
@@ -17,14 +17,14 @@ IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; 
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
 class App:
  def __init__(self,root):
-  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.8'); root.geometry('1040x760'); root.minsize(900,680); root.configure(bg=BG)
+  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.9'); root.geometry('1040x760'); root.minsize(900,680); root.configure(bg=BG)
   self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=29,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=10)
  def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
  def ui(self):
-  h=tk.Frame(self.root,bg='#123d52',height=104); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(15,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.8  •  CREACIÓN SPR/ACT SIN PLANTILLA',10,'#b9dce4',True).pack(anchor='w',padx=29)
+  h=tk.Frame(self.root,bg='#123d52',height=104); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(15,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.9  •  CREACIÓN SPR/ACT SIN PLANTILLA',10,'#b9dce4',True).pack(anchor='w',padx=29)
   body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=18)
   tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
   self.existing_ui(); self.new_ui()
