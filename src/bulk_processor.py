@@ -8,7 +8,7 @@ import traceback
 from pathlib import Path
 from PIL import Image
 
-from creator import search_web_references, fetch_static_pokemon_references, pokemon_asset_identity, _plain_text, _clean_mob_name
+from creator import search_web_references, search_spriters_resource, fetch_static_pokemon_references, pokemon_asset_identity, _plain_text, _clean_mob_name
 from hikariro_toolkit import read_spr, parse_act, indexed_image
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
@@ -303,6 +303,12 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         raise ValueError("Escribe el nombre del mob antes de procesarlo.")
     if progress:
         progress(f"Buscando referencias visuales online de {clean_name}...")
+    # El catálogo RO se usa para identificar el mob y ofrecer enlaces a fichas.
+    # Sus imágenes no se descargan ni entran en el generador sin permiso expreso.
+    catalogue = search_spriters_resource(clean_name, root, progress=progress)
+    if catalogue.get("reference_count") and progress:
+        names = ", ".join(item["name"] for item in catalogue["references"][:5])
+        progress(f"Coincidencias del catálogo RO: {names}. Consulta los enlaces del informe.")
     # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
     # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
     refs = fetch_static_pokemon_references(clean_name, root, progress=progress)
@@ -350,6 +356,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     report = {
         **built,
         "reference_count": refs["reference_count"],
+        "spriters_resource_catalogue": catalogue,
+        "spriters_resource_matches": catalogue.get("references", []),
         "reference_folder": refs["reference_folder"],
         "reference_manifest": refs["manifest"],
         "prepared_png_folder": str(source),
