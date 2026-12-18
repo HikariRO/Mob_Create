@@ -65,7 +65,8 @@ La pestaña CREAR DESDE CERO ahora permite:
 1. Descargar referencias de PokéAPI (opcional).
 2. Seleccionar una plantilla SPR + ACT encontrada en PLANTILLAS/ o ENTRADA/.
 3. Elegir una carpeta con PNG del nuevo personaje.
-4. Asignar un nombre independiente y generar el nuevo SPR + ACT.
+4. Si solo tienes el sprite descargado, pulsa PREPARAR BASE CON SPRITE DESCARGADO.
+5. Asignar un nombre independiente y generar el nuevo SPR + ACT.
 
 FRAMES PNG
 ----------
@@ -94,3 +95,13 @@ El ACT de la plantilla conserva las acciones, tiempos y referencias de frames.
 Para que el nuevo personaje se vea correctamente en cada movimiento, debes
 aportar los frames correspondientes. Una sola ilustración estática no genera
 por sí misma animaciones de caminar, atacar, recibir daño o morir.
+
+FLUJO ASISTIDO DE REFERENCIAS
+-----------------------------
+La pestaña CREAR DESDE CERO tiene desplazamiento vertical. Tras descargar las
+referencias, selecciona una plantilla SPR + ACT y pulsa PREPARAR BASE CON
+SPRITE DESCARGADO. El programa crea un PNG por cada imagen del SPR usando el
+sprite descargado como base, para que puedas probar la exportación completa.
+Esta base repite la misma pose en todos los frames: es un prototipo estático,
+no una animación real. Para conseguir movimiento, sustituye los PNG por poses
+reales del nuevo personaje antes de exportar.
