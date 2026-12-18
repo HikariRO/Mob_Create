@@ -105,3 +105,19 @@ sprite descargado como base, para que puedas probar la exportación completa.
 Esta base repite la misma pose en todos los frames: es un prototipo estático,
 no una animación real. Para conseguir movimiento, sustituye los PNG por poses
 reales del nuevo personaje antes de exportar.
+
+
+NUEVO EN 6.3 — CREACIÓN SIN PLANTILLA
+------------------------------------
+La pestaña CREAR DESDE CERO ya no necesita ningún mob existente ni par SPR/ACT.
+Puedes descargar referencias y preparar un PNG base, o seleccionar directamente
+una carpeta con una secuencia de PNG ordenada alfabéticamente.
+
+El programa crea un SPR 0x0200 con sprites RGBA y un ACT 2.3 autónomo con 40
+acciones genéricas. Cada acción reproduce la secuencia PNG completa. Los
+resultados se guardan como RESULTADOS/<nombre>.spr y RESULTADOS/<nombre>.act.
+
+IMPORTANTE: las 40 acciones iniciales son genéricas y reproducen la misma
+secuencia. Esto genera un par SPR/ACT autónomo, pero no define todavía
+animaciones distintas de caminar, atacar, daño, muerte ni las ocho direcciones.
+Para esas animaciones se añadirá un editor de secuencias por acción/dirección.
