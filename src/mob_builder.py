@@ -94,7 +94,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
     if not idle_common:
         idle_common = next((seq for seq in idle_dirs.values() if seq), [])
     if not idle_common:
-        raise ValueError("No hay frames PNG de reposo. Añade PNGs en la raíz o en la carpeta idle/.")
+        raise ValueError("La carpeta no contiene archivos PNG de reposo. Añade PNGs en la raíz o en la carpeta idle/.")
 
     action_data = {"idle": {"common": idle_common, "directions": idle_dirs}}
     for action, folder in action_dirs.items():
