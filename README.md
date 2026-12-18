@@ -1,6 +1,12 @@
 # HikariRO Automatic Mob Creator
 
 ## Historial de cambios
+### 6.15.2
+- La creación desde PNG exporta SPR 0x0201 con compresión RLE, en lugar de SPR 0x0200 sin compresión.
+- La creación desde PNG exporta ACT 0x0205 con capas de 44 bytes y tabla de anclajes por frame.
+- El lector ACT corrige el tamaño de capa de ACT 2.4 a 36 bytes; ACT 2.5 conserva 44 bytes.
+- Se incorporan pruebas de lectura de las parejas oficiales de PLANTILLAS y de los nuevos formatos de salida.
+
 
 ### 6.15.1
 - `RESULTADOS` contiene exclusivamente los archivos finales `.spr` y `.act`, listos para copiar al servidor.
@@ -81,7 +87,7 @@ Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y persona
 - El diagnóstico no asigna nombres universales a los índices ACT: informa por índice porque la semántica puede depender del tipo de sprite y del cliente.
 - Búsqueda individual y masiva de referencias visuales desde Wikimedia Commons, conservando el origen y la licencia disponible.
 - Búsqueda inteligente por nombres técnicos como `Poke_004_Salameche`, con alias localizados como `Charmander`.
-- Creación autónoma SPR 0x0200 + ACT 2.3, sin requerir una plantilla SPR/ACT.
+- Creación autónoma SPR 0x0201 + ACT 2.5, sin reutilizar una plantilla visual.
 - Importación universal de PNG organizados por acciones y direcciones.
 - Validación de referencias entre capas ACT e imágenes SPR antes de exportar.
 - Informe JSON con las acciones y direcciones que usan secuencias de fallback. No se presentan como animaciones completas las acciones que faltan.
