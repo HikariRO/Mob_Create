@@ -57,3 +57,40 @@ INICIO
 Windows 10/11, Python 3.10+ y conexión a Internet para crear referencias.
 Ejecuta INICIAR.bat. La aplicación instala Pillow si es necesario.
 Los archivos originales de ENTRADA nunca se modifican.
+
+
+NUEVO EN 6.2 — CREAR MOB DESDE UNA PLANTILLA
+-------------------------------------------
+La pestaña CREAR DESDE CERO ahora permite:
+1. Descargar referencias de PokéAPI (opcional).
+2. Seleccionar una plantilla SPR + ACT encontrada en PLANTILLAS/ o ENTRADA/.
+3. Elegir una carpeta con PNG del nuevo personaje.
+4. Asignar un nombre independiente y generar el nuevo SPR + ACT.
+
+FRAMES PNG
+----------
+La carpeta debe contener exactamente un PNG por cada imagen del SPR de la
+plantilla. Los archivos se ordenan alfabéticamente:
+- Primero, tantos PNG como frames indexados tenga el SPR.
+- Después, tantos PNG como frames RGBA tenga el SPR.
+Se recomienda nombrarlos frame_000.png, frame_001.png, etc. Los PNG se
+ajustan proporcionalmente y se centran en el tamaño de cada frame de plantilla.
+La transparencia del PNG se conserva.
+
+PLANTILLAS Y SEGURIDAD
+----------------------
+Coloca plantillas adicionales (pares .spr + .act) en PLANTILLAS/. También se
+pueden seleccionar los pares existentes en ENTRADA/. Los archivos originales
+se leen, pero no se modifican. Los proyectos de creación quedan en
+PROYECTOS/CREAR_<nombre>/ y los resultados independientes en RESULTADOS/.
+
+No se sobrescribe una salida con el mismo nombre: elige otro nombre si ya
+existe. La validación comprueba la estructura SPR/ACT, pero siempre hay que
+probar el resultado en el cliente Ragnarok Online.
+
+IMPORTANTE SOBRE LAS ANIMACIONES
+--------------------------------
+El ACT de la plantilla conserva las acciones, tiempos y referencias de frames.
+Para que el nuevo personaje se vea correctamente en cada movimiento, debes
+aportar los frames correspondientes. Una sola ilustración estática no genera
+por sí misma animaciones de caminar, atacar, recibir daño o morir.
