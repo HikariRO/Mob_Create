@@ -160,7 +160,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
     return images, sequences, meta
 
 
-def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=True):
+def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=False):
     """Genera SPR/ACT autónomos a partir de secuencias PNG organizadas por acción."""
     frames_dir = Path(frames_dir).resolve()
     root = Path(root).resolve()
