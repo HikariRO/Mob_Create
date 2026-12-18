@@ -289,7 +289,7 @@ def _reference_relevance(name, record):
     return score
 
 
-def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False):
+def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False, output_name=None):
     """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
     clean_name = str(name).strip()
     if not clean_name:
@@ -336,7 +336,9 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     # El directorio RESULTADOS está separado de ENTRADA, por lo que solo se reemplaza
     # una generación previa del mismo nombre, nunca el archivo original.
     output_base = _safe_folder(clean_name) + output_suffix
-    output_name = output_base if overwrite else _unique_output_name(root, output_base)
+    output_name = _safe_folder(output_name) if output_name else output_base
+    if not overwrite and output_name == output_base:
+        output_name = _unique_output_name(root, output_name)
     built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
     report = {
         **built,
@@ -366,9 +368,10 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     return report
 
 
-def process_new_mob(name, root, progress=None):
-    """Creación desde cero basada únicamente en referencias web."""
-    return _process_from_references(name, Path(root).resolve(), "_NEW", "PREPARACION", progress)
+def process_new_mob(name, root, progress=None, overwrite=False, output_name=None):
+    """Creación desde cero; permite sobrescribir o elegir un nombre alternativo."""
+    return _process_from_references(name, Path(root).resolve(), "_NEW", "PREPARACION", progress,
+                                    overwrite=overwrite, output_name=output_name)
 
 def process_all_mobs(mobs, root, progress=None):
     """Procesa mobs existentes usando su nombre para buscar referencias nuevas.
