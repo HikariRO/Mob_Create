@@ -158,5 +158,36 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(act.read_bytes(), b"original act")
 
 
+    def test_pokemon_static_identity_resolves_salameche_by_numeric_id(self):
+        from creator import pokemon_asset_identity
+        self.assertEqual(pokemon_asset_identity("Poke_004_Salameche"), (4, "charmander"))
+        self.assertEqual(pokemon_asset_identity("Salameche"), (4, "charmander"))
+
+    def test_reference_relevance_rejects_unrelated_train_image(self):
+        from bulk_processor import _reference_relevance
+        self.assertGreater(_reference_relevance("Poke_004_Salameche", {"title": "Charmander sprite.png"}), 0)
+        self.assertEqual(_reference_relevance("Poke_004_Salameche", {"title": "Old railway train wagon.jpg"}), 0)
+
+    def test_reference_preparation_prefers_animated_gif_over_static_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            refs = root / "refs"
+            refs.mkdir()
+            frame_a = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+            frame_b = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+            for y in range(5, 27):
+                for x in range(10, 22):
+                    frame_a.putpixel((x, y), (230, 80, 20, 255))
+                    frame_b.putpixel((min(x + 1, 21), y), (230, 80, 20, 255))
+            frame_a.save(refs / "animated.gif", save_all=True, append_images=[frame_b], duration=120, loop=0, transparency=0)
+            frame_a.save(refs / "static.png")
+            result = _prepare_new_mob_frames(
+                {"reference_folder": str(refs), "references": [
+                    {"file": "static.png"}, {"file": "animated.gif"}]},
+                root / "ANIMACIONES")
+            self.assertEqual(result["selected_reference"], "animated.gif")
+            self.assertGreaterEqual(result["source_animation_frames"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
