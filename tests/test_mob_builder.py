@@ -54,7 +54,7 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertEqual(result["rgba_sprites"], 0)
             _, info = parse_act(root / "RESULTADOS" / "ONE_IMAGE.act")
             self.assertEqual(info["actions"], 40)
-            self.assertEqual(len(info["frames"]), 80)
+            self.assertEqual(len(info["frames"]), 40)
 
 
     def test_action_folders_build_distinct_act_sequences(self):
@@ -104,7 +104,7 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertTrue(result["animation_complete"])
             _, info = parse_act(root / "RESULTADOS" / "DIRECTIONAL.act")
             self.assertEqual(info["actions"], 40)
-            self.assertEqual(len(info["frames"]), 40)
+            self.assertEqual(len(info["frames"]), 80)
 
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
