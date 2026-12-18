@@ -269,7 +269,7 @@ def _unique_output_name(root, base):
     return candidate
 
 
-def _process_from_references(name, root, output_suffix, project_folder, progress=None):
+def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False):
     """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
     clean_name = str(name).strip()
     if not clean_name:
@@ -298,8 +298,12 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     prepared = _prepare_new_mob_frames(refs, source, progress)
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
-    output_name = _unique_output_name(root, _safe_folder(clean_name) + output_suffix)
-    built = create_from_pngs(source, root, output_name, progress=progress)
+    # En MOB EXISTENTE la salida debe conservar exactamente el nombre del SPR original.
+    # El directorio RESULTADOS está separado de ENTRADA, por lo que solo se reemplaza
+    # una generación previa del mismo nombre, nunca el archivo original.
+    output_base = _safe_folder(clean_name) + output_suffix
+    output_name = output_base if overwrite else _unique_output_name(root, output_base)
+    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
     report = {
         **built,
         "reference_count": refs["reference_count"],
@@ -347,8 +351,9 @@ def process_all_mobs(mobs, root, progress=None):
             if not Path(act).is_file():
                 raise FileNotFoundError(f"No se encuentra el ACT de entrada: {act}")
             report = _process_from_references(
-                name, root, "_REBUILD", "RECONSTRUCCION_LOCAL",
-                progress=(lambda message, i=index, n=total: progress(f"[{i}/{n}] {message}")) if progress else None
+                name, root, "", "RECONSTRUCCION_LOCAL",
+                progress=(lambda message, i=index, n=total: progress(f"[{i}/{n}] {message}")) if progress else None,
+                overwrite=True
             )
             report["mob"] = name
             report["original_spr"] = str(spr)
