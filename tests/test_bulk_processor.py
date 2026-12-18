@@ -79,7 +79,8 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["processed"], 1)
             self.assertEqual(result["results"][0]["mob"], "Poke_004_Salameche")
             self.assertEqual(build.call_args.args[0], "Poke_004_Salameche")
-            self.assertEqual(build.call_args.args[2], "_REBUILD")
+            self.assertEqual(build.call_args.args[2], "")
+            self.assertTrue(build.call_args.kwargs["overwrite"])
 
     def test_existing_mob_without_reference_reports_clear_error_and_continues(self):
         from unittest.mock import patch
@@ -129,6 +130,32 @@ class BulkProcessorTests(unittest.TestCase):
             Image.new("RGBA", (16, 16), (0, 0, 0, 0)).save(idle / "empty.png")
             with self.assertRaisesRegex(ValueError, "no contiene archivos PNG de reposo"):
                 _load_animation_sources(Path(tmp))
+
+
+    def test_existing_mob_output_uses_original_name_and_overwrites_only_generated_pair(self):
+        from unittest.mock import patch
+        from bulk_processor import process_all_mobs
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spr = root / "Poke_004_Salameche.spr"
+            act = root / "Poke_004_Salameche.act"
+            spr.write_bytes(b"original spr")
+            act.write_bytes(b"original act")
+            generated = {
+                "output_spr": str(root / "RESULTADOS" / "Poke_004_Salameche.spr"),
+                "output_act": str(root / "RESULTADOS" / "Poke_004_Salameche.act"),
+                "animation_complete": False,
+                "reference_count": 1,
+                "new_spr": str(root / "RESULTADOS" / "Poke_004_Salameche.spr"),
+            }
+            with patch("bulk_processor._process_from_references", return_value=generated) as build:
+                result = process_all_mobs([(spr, act)], root)
+            self.assertEqual(result["processed"], 1)
+            self.assertEqual(build.call_args.args[0], "Poke_004_Salameche")
+            self.assertEqual(build.call_args.args[2], "")
+            self.assertTrue(build.call_args.kwargs["overwrite"])
+            self.assertEqual(spr.read_bytes(), b"original spr")
+            self.assertEqual(act.read_bytes(), b"original act")
 
 
 if __name__ == "__main__":
