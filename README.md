@@ -3,6 +3,11 @@
 
 ## Historial de cambios
 
+### 6.12.0
+- Se descartan automáticamente PNGs completamente transparentes antes de construir el SPR, evitando frames vacíos por referencias/GIFs o transformaciones.
+- Se recortan los márgenes transparentes de cada frame y se informa en el registro cuando se descarta una imagen vacía.
+- Se amplía la zona visible del registro de actividad y se compactan cabecera, pestañas y filas de la lista de mobs.
+
 ### 6.11.0
 - MOB EXISTENTE ya no extrae ni reutiliza frames, acciones o direcciones del SPR/ACT de ENTRADA: usa el nombre del mob para buscar referencias y crear un sprite nuevo desde cero.
 - MOB EXISTENTE y CREAR DESDE CERO comparten el mismo generador basado en referencias visuales; solo cambia el nombre/sufijo de salida.
@@ -32,7 +37,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.11.0
+## Versión 6.12.0
 
 - Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
