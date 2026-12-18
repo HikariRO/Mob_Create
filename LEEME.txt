@@ -1,0 +1,59 @@
+HIKARIRO AUTOMATIC MOB CREATOR 6.1
+==================================
+
+CAMBIOS PRINCIPALES
+-------------------
+- El procesamiento de mobs existentes aplica automáticamente el escalado 2x.
+  No hay que elegir multiplicadores en la interfaz.
+- Se conserva el factor 2x como referencia porque fue el resultado visual
+  preferido en las pruebas anteriores.
+- Los archivos finales se guardan directamente en RESULTADOS, sin subcarpetas
+  por Pokémon:
+      RESULTADOS/
+        Poke_001_Bulbizarre.spr
+        Poke_001_Bulbizarre.act
+        VALIDACION.json
+- Al volver a procesar un Pokémon, sus SPR y ACT se sobrescriben.
+- VALIDACION.json mantiene un registro de validación por cada mob procesado.
+- La interfaz muestra el Pokémon y la fase de procesamiento en el registro.
+
+DOS MODOS
+---------
+1. MOB EXISTENTE: detecta pares SPR + ACT en ENTRADA y permite procesar uno o
+   todos. El escalado 2x se aplica automáticamente.
+2. CREAR DESDE CERO: introduce el nombre de un Pokémon. Descarga mediante
+   conexión a Internet referencias de PokéAPI: ilustración oficial, sprite
+   de videojuego cuando existe, altura, peso y tipos. Genera DATOS.json y un
+   CONCEPTO_PIXEL_ART.png como boceto de referencia.
+
+LIMITACIONES IMPORTANTES Y TRANSPARENTES
+----------------------------------------
+El escalado 2x amplía los píxeles y las coordenadas del ACT; no inventa detalles
+artísticos nuevos ni convierte automáticamente una ilustración en un mob
+animado. Para mejorar el dibujo de forma artística hay que editar los PNG del
+proyecto PROYECTOS/<nombre_del_mob>/EDITAR_2X y reconstruirlos con las
+herramientas correspondientes. La validación es estructural: siempre hay que
+probar el resultado en el cliente Ragnarok Online antes de distribuirlo.
+
+Un PNG estático no contiene las animaciones, direcciones, frames, capas ni
+tiempos que requiere Ragnarok Online. Tampoco se puede reconstruir con
+fiabilidad anatomía o detalles ausentes mediante algoritmos clásicos sin IA.
+
+La integración de datos usa PokéAPI (altura en decímetros convertida a metros;
+peso en hectogramos convertido a kg). Estos datos no se convierten directamente
+a píxeles: para eso hace falta calibrar una escala visual con mobs originales
+de HikariRO.
+
+CARPETAS
+--------
+ENTRADA       SPR + ACT originales.
+RESULTADOS    SPR + ACT finales y VALIDACION.json.
+PROYECTOS     Archivos de trabajo editables, separados por mob.
+REFERENCIAS   Datos e imágenes descargados, organizados por Pokémon.
+ERRORES       Reservada para incidencias.
+
+INICIO
+------
+Windows 10/11, Python 3.10+ y conexión a Internet para crear referencias.
+Ejecuta INICIAR.bat. La aplicación instala Pillow si es necesario.
+Los archivos originales de ENTRADA nunca se modifican.

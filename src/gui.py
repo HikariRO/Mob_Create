@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""HikariRO Automatic Mob Creator 6.1"""
+from __future__ import annotations
+import sys, threading, queue, subprocess
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, messagebox
+from hikariro_toolkit import process_pair
+from creator import fetch_pokemon
+
+ROOT=Path(__file__).resolve().parent.parent
+IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; REF_DIR=ROOT/'REFERENCIAS'
+BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
+class App:
+ def __init__(self,root):
+  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.1'); root.geometry('1040x760'); root.minsize(900,680); root.configure(bg=BG)
+  self.q=queue.Queue(); self.items=[]; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
+ def style(self):
+  s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=29,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
+ def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=10)
+ def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
+ def ui(self):
+  h=tk.Frame(self.root,bg='#123d52',height=104); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(15,0)); self.lab(h,'AUTOMATIC MOB CREATOR  •  REFERENCIAS ONLINE  •  SIN IA',10,'#b9dce4',True).pack(anchor='w',padx=29)
+  body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=18)
+  tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
+  self.existing_ui(); self.new_ui()
+  foot=tk.Frame(body,bg=BG); foot.pack(fill='x',pady=(12,0)); self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(anchor='w'); self.progress=ttk.Progressbar(foot,mode='indeterminate'); self.progress.pack(fill='x',pady=6); self.log=tk.Text(foot,height=5,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x'); self.log.insert('end','Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\n'); self.log.configure(state='disabled')
+ def existing_ui(self):
+  p=self.tab_existing; top=tk.Frame(p,bg=BG); top.pack(fill='x',pady=(15,10)); self.lab(top,'Sprites SPR + ACT detectados en ENTRADA',16,'white',True).pack(side='left'); self.btn(top,'↻ ACTUALIZAR',self.refresh,'#30495d').pack(side='right')
+  box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True); self.tree=ttk.Treeview(box,columns=('name','spr','act','state'),show='headings');
+  for c,t,w in [('name','MOB / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]: self.tree.heading(c,text=t); self.tree.column(c,width=w,anchor='w')
+  self.tree.pack(fill='both',expand=True,padx=8,pady=8)
+  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left'); self.lab(p,'Escalado automático 2x: conserva la mejora visual de la prueba. Los SPR, ACT y VALIDACION.json se guardan directamente en RESULTADOS.',9,MUTED).pack(anchor='w')
+ def new_ui(self):
+  p=self.tab_new; self.lab(p,'Crear un mob a partir de referencias de Internet',18,'white',True).pack(anchor='w',padx=20,pady=(24,8)); self.lab(p,'Introduce el nombre de un Pokémon (por ejemplo: bulbasaur, pikachu o charizard).',10,MUTED).pack(anchor='w',padx=20)
+  row=tk.Frame(p,bg=BG); row.pack(fill='x',padx=20,pady=18); self.name=tk.Entry(row,bg=PANEL,fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',13),width=34); self.name.pack(side='left',ipady=10,padx=(0,10)); self.name.insert(0,'bulbasaur'); self.btn(row,'BUSCAR Y CREAR REFERENCIAS',self.create_new).pack(side='left')
+  info=tk.Frame(p,bg=PANEL,highlightthickness=1,highlightbackground='#294257'); info.pack(fill='x',padx=20,pady=5); self.lab(info,'EL PROGRAMA DESCARGARÁ AUTOMÁTICAMENTE',11,'#75cbd0',True).pack(anchor='w',padx=16,pady=(14,6));
+  for line in ['• Ilustración oficial y sprite de videojuego cuando estén disponibles.','• Altura, peso, tipos y datos de Pokédex desde PokéAPI.','• Boceto pixelado de referencia y ficha DATOS.json.','• Caché local en REFERENCIAS para no repetir descargas.'] : self.lab(info,line,10,TEXT).pack(anchor='w',padx=18,pady=3)
+  tk.Frame(info,bg=PANEL,height=10).pack(); warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=20,pady=16); self.lab(warn,'IMPORTANTE: esta función prepara referencias y un concepto visual. No inventa animaciones ni exporta todavía un SPR/ACT jugable desde una única ilustración.',10,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+ def refresh(self):
+  IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True); REF_DIR.mkdir(exist_ok=True)
+  if not hasattr(self,'tree'): return
+  self.tree.delete(*self.tree.get_children()); acts={x.stem.casefold():x for x in IN_DIR.glob('*') if x.suffix.lower()=='.act'}; self.items=[]
+  for spr in sorted(IN_DIR.glob('*'),key=lambda x:x.name.lower()):
+   if spr.suffix.lower()!='.spr': continue
+   act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT')); self.items.append((iid,spr,act))
+  self._log(f'Escaneo: {len(self.items)} SPR detectados.')
+ def one(self):
+  sel=self.tree.selection()
+  if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob de la lista.'); return
+  item=next(x for x in self.items if x[0]==sel[0]);
+  if not item[2]: messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente.'); return
+  self.start(f'Procesando {item[1].stem} con escalado automático 2x...',lambda:process_pair(item[1],item[2],ROOT,progress=lambda m:self.q.put(('progress',m))))
+ def all(self):
+  valid=[x for x in self.items if x[2]]
+  if not valid: messagebox.showinfo('Sin mobs','No hay pares SPR + ACT completos en ENTRADA.'); return
+  if not messagebox.askyesno('Procesar todos',f'¿Procesar {len(valid)} mobs con escalado automático 2x? Los resultados se guardarán directamente en RESULTADOS y se sobrescribirán si ya existen.'): return
+  def job():
+   done=0; errors=[]
+   for _,spr,act in valid:
+    try:
+     process_pair(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m))); done+=1
+     self.q.put(('progress',f'Completado: {spr.stem} ({done}/{len(valid)})'))
+    except Exception as e: errors.append({'file':spr.name,'error':str(e)})
+   return {'processed':done,'errors':errors}
+  self.start(f'Procesando {len(valid)} mobs con escalado automático 2x...',job)
+ def create_new(self):
+  name=self.name.get().strip()
+  if not name: messagebox.showinfo('Nombre necesario','Escribe el nombre del Pokémon.'); return
+  self.start(f'Buscando referencias de {name} en PokéAPI...',lambda:fetch_pokemon(name,ROOT))
+ def start(self,msg,fn):
+  if self.busy:return
+  self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
+  def work():
+   try:self.q.put(('ok',fn()))
+   except Exception as e:self.q.put(('error',str(e)))
+  threading.Thread(target=work,daemon=True).start()
+ def poll(self):
+  try:
+   typ,res=self.q.get_nowait(); self.busy=False; self.progress.stop()
+   if typ=='progress':
+    self.status.configure(text=res); self._log(res)
+   elif typ=='error': self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res); messagebox.showerror('Error',res)
+   elif isinstance(res,tuple):
+    folder,meta=res; msg=f"Referencias descargadas: {meta['name']} · altura {meta['height_m']} m · {folder}"; self.status.configure(text='Referencias listas.'); self._log(msg); messagebox.showinfo('Referencias preparadas',msg+'\n\nSe ha creado CONCEPTO_PIXEL_ART.png. Aún no es un SPR/ACT animado.')
+   else:
+    msg=f"Lote: {res['processed']} procesados, {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
+    self.status.configure(text=msg); self._log(msg)
+    if isinstance(res,dict) and res.get('errors'):
+     for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
+    elif isinstance(res,dict) and res.get('factor'):
+     self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
+    self.refresh()
+  except queue.Empty: pass
+  self.root.after(120,self.poll)
+ def _log(self,msg):
+  if not hasattr(self,'log'): return
+  self.log.configure(state='normal'); self.log.insert('end',msg+'\n'); self.log.see('end'); self.log.configure(state='disabled')
+def main():
+ root=tk.Tk(); App(root); root.mainloop()
+if __name__=='__main__':main()
