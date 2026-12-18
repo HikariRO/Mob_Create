@@ -99,9 +99,18 @@ class App:
   if not item: return
   folder=filedialog.askdirectory(title='Selecciona las secuencias PNG organizadas por acción y dirección')
   if not folder: return
-  output_name=re.sub(r'[^A-Za-z0-9_-]+','_',item[1].stem).strip('_')+'_ANIMADO'
+  output_collision=any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')) or (OUT_DIR/f'{output_name}_VALIDACION.json').exists()
+  overwrite=False
+  if output_collision:
+   choice=messagebox.askyesnocancel('La salida ya existe',f'Ya existe {output_name}. ¿Sobrescribirla?\nSí: sobrescribir. No: elegir otro nombre. Cancelar: detener.')
+   if choice is None: return
+   if choice: overwrite=True
+   else:
+    alternate=simpledialog.askstring('Nuevo nombre','Nombre alternativo para SPR/ACT:',initialvalue=output_name+'_2',parent=self.root)
+    if not alternate or not alternate.strip(): return
+    output_name=alternate.strip()
   self.start(f'Generando {output_name} desde secuencias PNG, sin usar el SPR/ACT como plantilla...',
-    lambda:create_from_pngs(folder,ROOT,output_name,progress=lambda m:self.q.put(('progress',m))))
+    lambda:create_from_pngs(folder,ROOT,output_name,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite))
  def analyze_selected(self):
   sel=self.tree.selection()
   if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob para analizar sus animaciones.'); return
@@ -143,6 +152,9 @@ class App:
   if not item[2]:
    messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.')
    return
+  output=OUT_DIR/f'{item[1].stem}.spr'
+  if (output.exists() or (OUT_DIR/f'{item[1].stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {item[1].stem}. ¿Quieres reemplazarla? El original de ENTRADA no se modifica.'):
+   return
   self.start(f'Procesando {item[1].stem}: buscando referencias, preparando PNG y generando SPR + ACT...',
     lambda:process_all_mobs([(item[1],item[2])],ROOT,progress=lambda m:self.q.put(('progress',m))))
 
@@ -157,6 +169,10 @@ class App:
       f'¿Procesar los {len(mobs)} mobs?\\n\\nSe buscarán referencias, se prepararán los PNG de animación y se generarán SPR/ACT nuevos. Los originales no se modificarán.'+details):
    return
   valid=[(spr,act) for spr,act in mobs if act]
+  existing=[spr.stem for spr,act in valid if (OUT_DIR/f'{spr.stem}.spr').exists() or (OUT_DIR/f'{spr.stem}.act').exists()]
+  existing_names=', '.join(existing[:8]) + ('...' if len(existing)>8 else '')
+  if existing and not messagebox.askyesno('Sobrescribir salidas existentes',f'Ya existen resultados para {len(existing)} mob(s): {existing_names}. ¿Quieres reemplazarlos? Los originales de ENTRADA no se modifican.'):
+   return
   def job():
    missing_errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
    result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
