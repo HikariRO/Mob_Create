@@ -41,7 +41,9 @@ def analyze_pair(spr_path, act_path):
             for layer_offset in frame["layers"]:
                 layer_count += 1
                 sprite_index = int.from_bytes(act_data[layer_offset + 8:layer_offset + 12], "little", signed=True)
-                sprite_type = int.from_bytes(act_data[layer_offset + 12:layer_offset + 16], "little")
+                # En ACT 2.4/2.5 el campo +12 son flags; sprite_type va en +32.
+                sprite_type_offset = 32 if info["layer_size"] >= 36 else 0
+                sprite_type = int.from_bytes(act_data[layer_offset + sprite_type_offset:layer_offset + sprite_type_offset + 4], "little") if sprite_type_offset else 0
                 if sprite_index < 0:
                     continue
                 absolute_index = sprite_index if sprite_type == 0 else len(indexed) + sprite_index
