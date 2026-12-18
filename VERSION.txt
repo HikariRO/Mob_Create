@@ -1,2 +1,2 @@
-HikariRO Automatic Mob Creator 6.4.0
-Creación automática en un solo botón y SPR indexado con frames visibles.
+HikariRO Automatic Mob Creator 6.5.0
+Búsqueda y descarga de referencias web para mobs existentes, sin modificar los originales.
