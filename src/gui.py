@@ -33,7 +33,7 @@ class App:
   box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True); self.tree=ttk.Treeview(box,columns=('name','spr','act','state'),show='headings');
   for c,t,w in [('name','MOB / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]: self.tree.heading(c,text=t); self.tree.column(c,width=w,anchor='w')
   self.tree.pack(fill='both',expand=True,padx=8,pady=8)
-  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS ONLINE',self.search_selected_refs,'#725b36').pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS DE TODOS',self.search_all_refs,'#725b36').pack(side='left'); self.btn(row,'ANALIZAR ANIMACIÓN',self.analyze_selected,'#52657a').pack(side='left',padx=(8,0)); self.lab(p,'Busca referencias del mob seleccionado o de todos los mobs detectados. Los originales no se modifican.',9,MUTED).pack(anchor='w')
+  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS ONLINE',self.search_selected_refs,'#725b36').pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS DE TODOS',self.search_all_refs,'#725b36').pack(side='left'); self.btn(row,'ANALIZAR ANIMACIÓN',self.analyze_selected,'#52657a').pack(side='left',padx=(8,0)); self.btn(row,'GENERAR NUEVO SPR/ACT DESDE PNG',self.rebuild_existing_from_png,'#725b36').pack(side='left',padx=(8,0)); self.lab(p,'Busca referencias del mob seleccionado o de todos los mobs detectados. Los originales no se modifican.',9,MUTED).pack(anchor='w')
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(42,8))
@@ -81,6 +81,16 @@ class App:
    if spr.suffix.lower()!='.spr': continue
    act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT')); self.items.append((iid,spr,act))
   self._log(f'Escaneo: {len(self.items)} SPR detectados.')
+ def rebuild_existing_from_png(self):
+  sel=self.tree.selection()
+  if not sel: messagebox.showinfo('Selecciona un mob','Selecciona el mob que quieres rehacer desde secuencias PNG.'); return
+  item=next((x for x in self.items if x[0]==sel[0]),None)
+  if not item: return
+  folder=filedialog.askdirectory(title='Selecciona las secuencias PNG organizadas por acción y dirección')
+  if not folder: return
+  output_name=re.sub(r'[^A-Za-z0-9_-]+','_',item[1].stem).strip('_')+'_ANIMADO'
+  self.start(f'Generando {output_name} desde secuencias PNG, sin usar el SPR/ACT como plantilla...',
+    lambda:create_from_pngs(folder,ROOT,output_name,progress=lambda m:self.q.put(('progress',m))))
  def analyze_selected(self):
   sel=self.tree.selection()
   if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob para analizar sus animaciones.'); return
