@@ -163,6 +163,17 @@ class BulkProcessorTests(unittest.TestCase):
         self.assertEqual(pokemon_asset_identity("Poke_004_Salameche"), (4, "charmander"))
         self.assertEqual(pokemon_asset_identity("Salameche"), (4, "charmander"))
 
+    def test_spriters_resource_catalogue_matches_exact_ro_mob_names_only(self):
+        from creator import rank_spriters_resource_assets
+        assets = [
+            {"name": "Poring", "url": "https://www.spriters-resource.com/pc_computer/ragnarokonline/asset/1/"},
+            {"name": "Poporing", "url": "https://www.spriters-resource.com/pc_computer/ragnarokonline/asset/2/"},
+            {"name": "Railway Wagon", "url": "https://www.spriters-resource.com/pc_computer/ragnarokonline/asset/3/"},
+        ]
+        matches = rank_spriters_resource_assets("Mob_001_Poring", assets)
+        self.assertEqual([item["name"] for item in matches], ["Poring"])
+        self.assertEqual(matches[0]["match_score"], 100)
+
     def test_reference_relevance_rejects_unrelated_train_image(self):
         from bulk_processor import _reference_relevance
         self.assertGreater(_reference_relevance("Poke_004_Salameche", {"title": "Charmander sprite.png"}), 0)
