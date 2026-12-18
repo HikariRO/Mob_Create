@@ -121,13 +121,18 @@ class App:
   if not valid: messagebox.showinfo('Sin mobs','No hay pares SPR + ACT completos en ENTRADA.'); return
   if not messagebox.askyesno('Procesar todos',f'¿Procesar {len(valid)} mobs con escalado automático 2x? Los resultados se guardarán directamente en RESULTADOS y se sobrescribirán si ya existen.'): return
   def job():
-   done=0; errors=[]
+   done=0; errors=[]; animation_reports=[]
    for _,spr,act in valid:
     try:
-     self.process_with_diagnostics(spr,act); done+=1
+     result=self.process_with_diagnostics(spr,act); done+=1
+     report=result.get('animation_validation',{})
+     animation_reports.append({'file':spr.name,'status':report.get('animation_status'),
+       'static_actions':len(report.get('static_actions',[])),
+       'empty_actions':len(report.get('empty_actions',[])),
+       'invalid_references':len(report.get('invalid_sprite_references',[]))})
      self.q.put(('progress',f'Completado: {spr.stem} ({done}/{len(valid)})'))
     except Exception as e: errors.append({'file':spr.name,'error':str(e)})
-   return {'processed':done,'errors':errors}
+   return {'processed':done,'errors':errors,'animation_reports':animation_reports}
   self.start(f'Procesando {len(valid)} mobs con escalado automático 2x...',job)
  def start(self,msg,fn):
   if self.busy:return
@@ -177,7 +182,9 @@ class App:
      self.status.configure(text=msg); self._log(msg)
      if isinstance(res,dict) and res.get('errors'):
       for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
-     elif isinstance(res,dict) and res.get('factor'):
+     for report in res.get('animation_reports',[]) if isinstance(res,dict) else []:
+      self._log(f"ANIMACIÓN {report['file']}: {report['status']} · estáticas {report['static_actions']} · vacías {report['empty_actions']} · refs inválidas {report['invalid_references']}")
+     if isinstance(res,dict) and res.get('factor'):
       self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
       av=res.get('animation_validation',{})
       if av:
