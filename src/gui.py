@@ -17,7 +17,7 @@ IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; 
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
 class App:
  def __init__(self,root):
-  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.12.0'); root.geometry('1040x760'); root.minsize(900,680); root.configure(bg=BG)
+  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.12.0'); root.geometry('1040x700'); root.minsize(900,600); root.configure(bg=BG)
   self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
@@ -32,7 +32,7 @@ class App:
   foot=tk.Frame(self.root,bg=BG); foot.pack(side='bottom',fill='x',padx=22,pady=(0,12))
   self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(anchor='w')
   self.progress=ttk.Progressbar(foot,mode='indeterminate'); self.progress.pack(fill='x',pady=(6,8))
-  self.log=tk.Text(foot,height=10,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x')
+  self.log=tk.Text(foot,height=14,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x')
   self.log.insert('end','Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n'); self.log.configure(state='disabled')
  def existing_ui(self):
   p=self.tab_existing
@@ -50,15 +50,15 @@ class App:
 
  def new_ui(self):
   p=self.tab_new
-  self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(42,8))
-  self.lab(p,'Escribe el nombre del mob. El programa buscará referencias, preparará los PNG de animación y generará el SPR/ACT.',10,MUTED).pack(anchor='w',padx=28,pady=(0,22))
-  panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=8)
-  self.lab(panel,'NOMBRE DEL MOB / PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(18,7))
-  row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,18))
+  self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
+  self.lab(p,'Escribe el nombre del mob. El programa buscará referencias, preparará los PNG de animación y generará el SPR/ACT.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
+  panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
+  self.lab(panel,'NOMBRE DEL MOB / PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
+  row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
   self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=36)
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Poring')
   self.btn(row,'PROCESAR MOB',self.create_new,GREEN).pack(side='left')
-  warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=14)
+  warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
   self.lab(warn,'Sin IA generativa ni servicios de generación externos. Las poses que no existan en las referencias se aproximan mediante transformaciones 2D y quedan documentadas.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
 
  def create_new(self):
