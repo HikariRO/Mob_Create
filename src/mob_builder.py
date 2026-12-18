@@ -62,7 +62,7 @@ def _png_files(folder: Path):
 
 
 def _frame_sort_key(path: Path):
-    return tuple(int(part) if part.isdigit() else part.casefold()
+    return tuple((0, int(part)) if part.isdigit() else (1, part.casefold())
                  for part in re.split(r"(\d+)", path.name))
 
 
