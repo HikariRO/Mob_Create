@@ -170,7 +170,7 @@ class _SpritersAssetParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         href = attrs.get("href", "")
-        if tag == "a" and re.search(r"/asset/\\d+/?", href):
+        if tag == "a" and re.search(r"/asset/\d+/?", href):
             self._active = {"url": urljoin(SPRITERS_RESOURCE_GAME_URL, href), "text": []}
 
     def handle_data(self, data):
@@ -179,7 +179,7 @@ class _SpritersAssetParser(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag == "a" and self._active is not None:
-            name = re.sub(r"\\s+", " ", " ".join(self._active["text"])).strip()
+            name = re.sub(r"\s+", " ", " ".join(self._active["text"])).strip()
             if name:
                 self.assets.append({"name": name, "url": self._active["url"]})
             self._active = None
