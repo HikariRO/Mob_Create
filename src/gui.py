@@ -5,7 +5,8 @@ import sys, threading, queue, subprocess
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
-from hikariro_toolkit import process_pair
+from PIL import ImageTk
+from hikariro_toolkit import process_pair, read_spr, indexed_image
 from creator import fetch_pokemon
 from mob_builder import discover_templates, create_from_template
 
@@ -49,9 +50,12 @@ class App:
   self.template_var=tk.StringVar()
   self.template_combo=ttk.Combobox(row2,textvariable=self.template_var,state='readonly',width=55)
   self.template_combo.pack(side='left',fill='x',expand=True,padx=(0,8))
+  self.template_combo.bind('<<ComboboxSelected>>',lambda event:self.show_template_preview())
   self.btn(row2,'BUSCAR',self.refresh_templates,'#30495d').pack(side='left')
   self.template_info=self.lab(tpl,'Plantillas buscadas en PLANTILLAS/ y ENTRADA/.',9,MUTED)
-  self.template_info.pack(anchor='w',padx=14,pady=(0,10))
+  self.template_info.pack(anchor='w',padx=14,pady=(0,6))
+  self.template_preview=tk.Label(tpl,text='Previsualización de la plantilla',bg='#0c1520',fg=MUTED,width=34,height=7)
+  self.template_preview.pack(anchor='w',padx=14,pady=(0,10))
   frames=tk.Frame(p,bg=PANEL); frames.pack(fill='x',padx=20,pady=8)
   self.lab(frames,'3. FRAMES PNG DEL NUEVO PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
   row3=tk.Frame(frames,bg=PANEL); row3.pack(fill='x',padx=14,pady=(0,8))
@@ -75,9 +79,32 @@ class App:
   if labels:
    if self.template_var.get() not in labels: self.template_var.set(labels[0])
    self.template_info.configure(text=f"{len(labels)} plantillas disponibles. Los originales se leen sin modificarse.")
+   self.show_template_preview()
   else:
    self.template_var.set('')
    self.template_info.configure(text='No se encontraron pares SPR + ACT. Añádelos a PLANTILLAS/ o ENTRADA/.')
+ def show_template_preview(self):
+  index=self.template_combo.current()
+  if index<0 or index>=len(self.template_items): return
+  item=self.template_items[index]
+  try:
+   version,indexed,rgba,palette=read_spr(item['spr'])
+   if indexed:
+    w,h,pixels=indexed[0]
+    image=indexed_image(w,h,pixels,palette)
+   elif rgba:
+    w,h,raw=rgba[0]
+    from PIL import Image
+    image=Image.frombytes('RGBA',(w,h),raw)
+   else:
+    self.template_preview.configure(image='',text='La plantilla no contiene frames')
+    return
+   image.thumbnail((220,120),Image.Resampling.NEAREST)
+   self.template_photo=ImageTk.PhotoImage(image)
+   self.template_preview.configure(image=self.template_photo,text='')
+   self.template_info.configure(text=f"{item['name']} · {len(indexed)} frames indexados · {len(rgba)} RGBA · SPR 0x{version:04X}")
+  except Exception as e:
+   self.template_preview.configure(image='',text=f'No se pudo previsualizar: {e}')
  def choose_frames(self):
   folder=filedialog.askdirectory(title='Selecciona la carpeta que contiene los frames PNG')
   if folder:
