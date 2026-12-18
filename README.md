@@ -3,6 +3,12 @@
 
 ## Historial de cambios
 
+### 6.14.0
+- Nuevo resolvedor automático de identidad: mobs `Poke_NNN_*` se resuelven por número de Pokédex y descargan sprites animados/estáticos desde archivos raw del repositorio público de sprites, sin consultar API.
+- Para mobs genéricos, las referencias de Wikimedia se ordenan por coincidencia textual del título y se descartan resultados sin relación con el nombre (evita falsos positivos como vagones de tren).
+- Se priorizan GIF animados sobre imágenes estáticas al preparar los frames; se conserva el ciclo de origen cuando existe.
+
+
 ### 6.13.0
 - MOB EXISTENTE guarda el nuevo SPR/ACT en RESULTADOS conservando exactamente el nombre base del SPR de ENTRADA; permite regenerar esa salida sin añadir sufijos.
 - Se añade protección de cuantización para evitar frames SPR vacíos cuando los píxeles opacos terminan asignados al índice transparente; si el PNG no contiene contenido visible se cancela con un error específico.
@@ -43,7 +49,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.13.0
+## Versión 6.14.0
 
 - Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
@@ -69,11 +75,11 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 Cada proceso utiliza el nombre del mob para buscar referencias online y genera los PNG de animación a partir de esas referencias, completando las poses ausentes mediante ciclos 2D procedurales. **No reutiliza los frames, acciones, direcciones ni patrones del SPR/ACT original**: esos archivos solo sirven para identificar el nombre del mob y nunca se sobrescriben.
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. La aplicación busca referencias en Wikimedia Commons, prepara los PNG de animación, genera las secuencias procedurales y construye el SPR/ACT.
+Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG, completa las animaciones ausentes con aproximaciones procedurales y construye el SPR/ACT.
 
-No hay que elegir carpetas ni proporcionar una plantilla. No se usa IA generativa ni un servicio externo de generación. La búsqueda de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente.
+No hay que elegir carpetas ni proporcionar una plantilla. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente. No se utilizan APIs generativas ni servicios de IA.
 
-**Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. Cuando no hay animaciones descargables, el programa aproxima esos movimientos con transformaciones 2D (rotación, escala, desplazamiento, transparencia y tinte). El resultado tiene fotogramas diferenciados, pero no equivale a una animación dibujada frame a frame. El informe indica la referencia utilizada y qué partes son procedurales.
+**Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. Cuando no hay animaciones descargables, el programa aproxima esos movimientos con transformaciones 2D (rotación, escala, desplazamiento, transparencia y tinte). La selección automática ya no acepta una imagen sin coincidencia textual con el nombre del mob. El resultado tiene fotogramas diferenciados, pero no equivale a una animación dibujada frame a frame. El informe indica la referencia utilizada y qué partes son procedurales.
 
 Los archivos generados se guardan en `RESULTADOS`; los PNG preparados y los informes quedan en `PROYECTOS`.
 
