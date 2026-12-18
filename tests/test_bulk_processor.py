@@ -58,6 +58,51 @@ class BulkProcessorTests(unittest.TestCase):
                 self.assertTrue(any((root / "ANIMACIONES" / "walk" / str(direction)).glob("*.png")))
                 self.assertTrue(any((root / "ANIMACIONES" / "attack" / str(direction)).glob("*.png")))
 
+    def test_existing_mob_pipeline_does_not_extract_original_act_frames(self):
+        from unittest.mock import patch
+        from bulk_processor import process_all_mobs
+        with tempfile.TemporaryDirectory() as tmp:
+            spr = Path(tmp) / "Poke_004_Salameche.spr"
+            act = Path(tmp) / "Poke_004_Salameche.act"
+            spr.write_bytes(b"spr")
+            act.write_bytes(b"act")
+            generated = {
+                "output_spr": "new.spr",
+                "output_act": "new.act",
+                "animation_complete": False,
+                "reference_count": 3,
+                "new_spr": "new.spr",
+            }
+            with patch("bulk_processor._process_from_references", return_value=generated) as build, \\
+                 patch("bulk_processor._extract_act_sequences", side_effect=AssertionError("must not use source ACT")):
+                result = process_all_mobs([(spr, act)], Path(tmp))
+            self.assertEqual(result["processed"], 1)
+            self.assertEqual(result["results"][0]["mob"], "Poke_004_Salameche")
+            self.assertEqual(build.call_args.args[0], "Poke_004_Salameche")
+            self.assertEqual(build.call_args.args[2], "_REBUILD")
+
+    def test_existing_mob_without_reference_reports_clear_error_and_continues(self):
+        from unittest.mock import patch
+        from bulk_processor import process_all_mobs
+        with tempfile.TemporaryDirectory() as tmp:
+            mobs = []
+            for name in ("Mob_A", "Mob_B"):
+                spr = Path(tmp) / f"{name}.spr"
+                act = Path(tmp) / f"{name}.act"
+                spr.write_bytes(b"spr")
+                act.write_bytes(b"act")
+                mobs.append((spr, act))
+            def build(name, *args, **kwargs):
+                if name == "Mob_A":
+                    raise RuntimeError("No se encontraron imágenes utilizables")
+                return {"output_spr": "b.spr", "output_act": "b.act", "animation_complete": False}
+            with patch("bulk_processor._process_from_references", side_effect=build):
+                result = process_all_mobs(mobs, Path(tmp))
+            self.assertEqual(result["processed"], 1)
+            self.assertEqual(len(result["errors"]), 1)
+            self.assertEqual(result["errors"][0]["mob"], "Mob_A")
+            self.assertEqual(result["results"][0]["mob"], "Mob_B")
+
 
 if __name__ == "__main__":
     unittest.main()
