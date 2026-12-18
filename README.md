@@ -102,12 +102,13 @@ En **MOB EXISTENTE**, el botón **PROCESAR TODOS LOS MOBS** realiza una reconstr
 1. Busca referencias visuales en Wikimedia Commons y guarda el manifiesto con URL/licencia disponible.
 2. Lee el SPR/ACT de entrada y compone cada frame visible a partir de las capas y referencias SPR del ACT.
 3. Clasifica los índices de acción en cinco grupos de ocho direcciones (reposo, caminar, atacar, daño y muerte), de acuerdo con la distribución usada por el generador de esta herramienta.
-4. Genera un SPR/ACT nuevo en `RESULTADOS/<mob>_REBUILD.spr/.act`; nunca sobrescribe los archivos de `ENTRADA`.
-5. Ejecuta el validador y guarda `PROYECTOS/<mob>/RECONSTRUCCION_LOCAL/PROCESAMIENTO_MASIVO.json`.
+4. Para acciones que falten, genera ciclos 2D procedurales a partir de la pose idle de cada dirección disponible: desplazamiento, escala, rotación y tinte. No requiere modelos ni servicios externos.
+5. Genera un SPR/ACT nuevo en `RESULTADOS/<mob>_REBUILD.spr/.act`; nunca sobrescribe los archivos de `ENTRADA`.
+6. Ejecuta el validador y guarda `PROYECTOS/<mob>/RECONSTRUCCION_LOCAL/PROCESAMIENTO_MASIVO.json`.
 
 No requiere IA, clave API, conexión a un servicio generativo ni pagos. La conexión a Internet solo se utiliza para descargar referencias visuales.
 
-**Límite importante:** una imagen estática no contiene información suficiente para deducir una caminata, ataque, daño o muerte que no esté presente en los recursos originales. El sistema conserva y recompone los fotogramas que sí existen; cuando falta una acción o dirección, el ACT nuevo usa el fallback documentado y el informe la marca como incompleta. Las imágenes de referencia se guardan para consulta, pero no se convierten automáticamente en animaciones porque podrían representar otra pose, escala o personaje.
+**Límite importante:** una imagen estática no contiene información suficiente para deducir anatomía ni poses nuevas auténticas. Para evitar dejar huecos, las acciones ausentes se aproximan mediante transformaciones 2D del sprite de reposo. El resultado sí tiene movimiento entre fotogramas, pero puede parecer rígido o poco natural: el informe separa los frames nativos de los procedurales. Las direcciones sin una pose de reposo propia continúan señaladas como fallback. Las referencias web se guardan para consulta, pero no se convierten automáticamente en animaciones porque podrían representar otra pose, escala o personaje.
 
 ## Búsqueda de referencias online
 
