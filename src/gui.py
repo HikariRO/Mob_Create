@@ -6,9 +6,9 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image, ImageTk
-from hikariro_toolkit import process_pair, read_spr, indexed_image
+from hikariro_toolkit import process_pair
 from creator import fetch_pokemon
-from mob_builder import discover_templates, create_from_template
+from mob_builder import create_from_pngs
 
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; REF_DIR=ROOT/'REFERENCIAS'
@@ -16,7 +16,7 @@ BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa';
 class App:
  def __init__(self,root):
   self.root=root; root.title('HikariRO | Automatic Mob Creator 6.2'); root.geometry('1040x760'); root.minsize(900,680); root.configure(bg=BG)
-  self.q=queue.Queue(); self.items=[]; self.template_items=[]; self.frames_dir=None; self.last_reference_folder=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
+  self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=29,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=10)
@@ -46,8 +46,8 @@ class App:
   canvas.bind('<Configure>',lambda event:canvas.itemconfigure(window,width=event.width))
   canvas.bind_all('<MouseWheel>',lambda event:canvas.yview_scroll(int(-event.delta/120),'units'))
 
-  self.lab(p,'Crear un mob nuevo usando una plantilla de animación',18,'white',True).pack(anchor='w',padx=20,pady=(20,6))
-  self.lab(p,'La plantilla aporta acciones, tiempos y estructura ACT. Tú aportas los PNG del nuevo personaje.',10,MUTED).pack(anchor='w',padx=20)
+  self.lab(p,'Crear un mob nuevo sin plantilla',18,'white',True).pack(anchor='w',padx=20,pady=(20,6))
+  self.lab(p,'Genera archivos SPR + ACT desde tus propios gráficos PNG, sin depender de mobs existentes.',10,MUTED).pack(anchor='w',padx=20)
   refs=tk.Frame(p,bg=PANEL); refs.pack(fill='x',padx=20,pady=(14,8))
   self.lab(refs,'1. REFERENCIAS DEL PERSONAJE (OPCIONAL)',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,4))
   row=tk.Frame(refs,bg=PANEL); row.pack(fill='x',padx=14,pady=(0,10))
@@ -55,18 +55,8 @@ class App:
   self.name.pack(side='left',ipady=8,padx=(0,8)); self.name.insert(0,'bulbasaur')
   self.btn(row,'DESCARGAR REFERENCIAS',self.create_new,'#30495d').pack(side='left')
   self.lab(refs,'Descarga ilustración, sprite y datos desde PokéAPI. Las referencias no se convierten automáticamente en animaciones.',9,MUTED).pack(anchor='w',padx=14,pady=(0,10))
-  tpl=tk.Frame(p,bg=PANEL); tpl.pack(fill='x',padx=20,pady=8)
-  self.lab(tpl,'2. SELECCIONAR PLANTILLA SPR + ACT',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
-  row2=tk.Frame(tpl,bg=PANEL); row2.pack(fill='x',padx=14,pady=(0,8))
-  self.template_var=tk.StringVar()
-  self.template_combo=ttk.Combobox(row2,textvariable=self.template_var,state='readonly',width=55)
-  self.template_combo.pack(side='left',fill='x',expand=True,padx=(0,8))
-  self.template_combo.bind('<<ComboboxSelected>>',lambda event:self.show_template_preview())
-  self.btn(row2,'BUSCAR',self.refresh_templates,'#30495d').pack(side='left')
-  self.template_info=self.lab(tpl,'Plantillas buscadas en PLANTILLAS/ y ENTRADA/.',9,MUTED)
-  self.template_info.pack(anchor='w',padx=14,pady=(0,6))
-  self.template_preview=tk.Label(tpl,text='Previsualización de la plantilla',bg='#0c1520',fg=MUTED,width=34,height=7)
-  self.template_preview.pack(anchor='w',padx=14,pady=(0,10))
+  self.lab(p,'2. GRÁFICOS DEL NUEVO PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=20,pady=(18,5))
+  self.lab(p,'No necesitas ningún SPR ni ACT previo. Puedes usar el sprite descargado como base o seleccionar una secuencia propia de PNG.',9,MUTED).pack(anchor='w',padx=20,pady=(0,8))
   frames=tk.Frame(p,bg=PANEL); frames.pack(fill='x',padx=20,pady=8)
   self.lab(frames,'3. FRAMES PNG DEL NUEVO PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
   row3=tk.Frame(frames,bg=PANEL); row3.pack(fill='x',padx=14,pady=(0,8))
@@ -75,7 +65,7 @@ class App:
   self.btn(row3,'ELEGIR CARPETA PNG',self.choose_frames,'#30495d').pack(side='right')
   row3b=tk.Frame(frames,bg=PANEL); row3b.pack(fill='x',padx=14,pady=(0,8))
   self.btn(row3b,'PREPARAR BASE CON SPRITE DESCARGADO',self.prepare_reference_frames,'#49634d').pack(side='left')
-  self.lab(frames,'La base automática repite el sprite descargado en todos los frames: sirve para probar la exportación, pero el mob quedará visualmente estático hasta sustituir los PNG por poses reales.',9,'#f1d59a').pack(anchor='w',padx=14,pady=(0,10))
+  self.lab(frames,'Cada PNG se convierte en un sprite. Se genera un ACT independiente con 40 acciones genéricas que reproducen la secuencia en bucle.',9,'#f1d59a').pack(anchor='w',padx=14,pady=(0,10))
   out=tk.Frame(p,bg=PANEL); out.pack(fill='x',padx=20,pady=8)
   self.lab(out,'4. NOMBRE DEL MOB Y EXPORTACIÓN',10,'#75cbd0',True).pack(anchor='w',padx=14,pady=(10,5))
   row4=tk.Frame(out,bg=PANEL); row4.pack(fill='x',padx=14,pady=(0,10))
@@ -83,41 +73,8 @@ class App:
   self.output_name.pack(side='left',ipady=8,padx=(0,10)); self.output_name.insert(0,'MOB_NUEVO')
   self.btn(row4,'CREAR SPR + ACT',self.build_new,GREEN).pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=20,pady=10)
-  self.lab(warn,'IMPORTANTE: no se generan dibujos ni movimientos ausentes de los PNG aportados. Los originales de la plantilla permanecen intactos.',9,'#f1d59a').pack(anchor='w',padx=14,pady=10)
+  self.lab(warn,'IMPORTANTE: no se necesita plantilla. Los PNG aportados determinan el aspecto; el ACT generado es una animación genérica inicial.',9,'#f1d59a').pack(anchor='w',padx=14,pady=10)
   self.refresh_templates()
- def refresh_templates(self):
-  self.template_items=discover_templates(ROOT)
-  labels=[f"{item['name']} — {item['spr'].parent}" for item in self.template_items]
-  self.template_combo['values']=labels
-  if labels:
-   if self.template_var.get() not in labels: self.template_var.set(labels[0])
-   self.template_info.configure(text=f"{len(labels)} plantillas disponibles. Los originales se leen sin modificarse.")
-   self.show_template_preview()
-  else:
-   self.template_var.set('')
-   self.template_info.configure(text='No se encontraron pares SPR + ACT. Añádelos a PLANTILLAS/ o ENTRADA/.')
- def show_template_preview(self):
-  index=self.template_combo.current()
-  if index<0 or index>=len(self.template_items): return
-  item=self.template_items[index]
-  try:
-   version,indexed,rgba,palette=read_spr(item['spr'])
-   if indexed:
-    w,h,pixels=indexed[0]
-    image=indexed_image(w,h,pixels,palette)
-   elif rgba:
-    w,h,raw=rgba[0]
-    from PIL import Image
-    image=Image.frombytes('RGBA',(w,h),raw)
-   else:
-    self.template_preview.configure(image='',text='La plantilla no contiene frames')
-    return
-   image.thumbnail((220,120),Image.Resampling.NEAREST)
-   self.template_photo=ImageTk.PhotoImage(image)
-   self.template_preview.configure(image=self.template_photo,text='')
-   self.template_info.configure(text=f"{item['name']} · {len(indexed)} frames indexados · {len(rgba)} RGBA · SPR 0x{version:04X}")
-  except Exception as e:
-   self.template_preview.configure(image='',text=f'No se pudo previsualizar: {e}')
  def choose_frames(self):
   folder=filedialog.askdirectory(title='Selecciona la carpeta que contiene los frames PNG')
   if folder:
@@ -127,47 +84,30 @@ class App:
  def prepare_reference_frames(self):
   if not self.last_reference_folder or not Path(self.last_reference_folder).is_dir():
    messagebox.showinfo('Referencias necesarias','Primero descarga las referencias del personaje.'); return
-  index=self.template_combo.current()
-  if index<0 or index>=len(self.template_items):
-   messagebox.showinfo('Plantilla necesaria','Selecciona primero una plantilla SPR + ACT.'); return
   folder=Path(self.last_reference_folder)
-  sprite=folder/'sprite_juego.png'
-  if not sprite.is_file(): sprite=folder/'referencia_oficial.png'
+  sprite=folder/'game_sprite.png'
+  if not sprite.is_file(): sprite=folder/'official_artwork.png'
   if not sprite.is_file():
-   messagebox.showerror('Falta imagen','No se encontró sprite_juego.png ni referencia_oficial.png en la carpeta descargada.'); return
-  item=self.template_items[index]
-  try:
-   _,indexed,rgba,_=read_spr(item['spr'])
-   count=len(indexed)+len(rgba)
-   if count<1: raise ValueError('La plantilla no contiene imágenes SPR.')
-   safe=re.sub(r'[^A-Za-z0-9_-]+','_',self.output_name.get().strip()).strip('_') or 'MOB_NUEVO'
-   frames=PROJECT_DIR/f'FRAMES_REFERENCIA_{safe}'
-   frames.mkdir(parents=True,exist_ok=True)
-   with Image.open(sprite) as source:
-    base=source.convert('RGBA')
-   for old in frames.glob('*.png'): old.unlink()
-   for i in range(count):
-    base.save(frames/f'frame_{i:04d}.png',format='PNG')
-   self.frames_dir=frames
-   self.frames_label.configure(text=f'{frames} ({count} PNG de base)')
-   self.status.configure(text='Frames base preparados. Puedes probar la exportación.')
-   self._log(f'Base estática preparada desde {sprite.name}: {count} PNG. Reemplaza los frames para obtener movimiento real.')
-   messagebox.showinfo('Base preparada',f'Se han creado {count} PNG a partir de {sprite.name}.\n\nEs una base estática repetida; no contiene animaciones reales. Ya puedes pulsar CREAR SPR + ACT para comprobar el flujo.')
-  except Exception as e:
-   messagebox.showerror('No se pudo preparar la base',str(e))
+   messagebox.showerror('Falta imagen','No se encontró game_sprite.png ni official_artwork.png en la carpeta descargada.'); return
+  safe=re.sub(r'[^A-Za-z0-9_-]+','_',self.output_name.get().strip()).strip('_') or 'MOB_NUEVO'
+  frames=PROJECT_DIR/f'FRAMES_REFERENCIA_{safe}'
+  frames.mkdir(parents=True,exist_ok=True)
+  for old in frames.glob('*.png'): old.unlink()
+  with Image.open(sprite) as source:
+   source.convert('RGBA').save(frames/'frame_000.png',format='PNG')
+  self.frames_dir=frames
+  self.frames_label.configure(text=f'{frames} (1 PNG)')
+  self.status.configure(text='Gráfico base preparado. Ya puedes generar SPR + ACT.')
+  self._log(f'Gráfico base preparado desde {sprite.name}. Sin plantilla: se generará SPR/ACT autónomo.')
+  messagebox.showinfo('Gráfico preparado','Se ha preparado el PNG base. Ya puedes pulsar CREAR SPR + ACT.')
  def build_new(self):
-  index=self.template_combo.current()
-  if index<0 or index>=len(self.template_items):
-   messagebox.showinfo('Plantilla necesaria','Selecciona una plantilla SPR + ACT.'); return
   if not self.frames_dir or not self.frames_dir.is_dir():
-   messagebox.showinfo('Frames necesarios','Selecciona la carpeta con los PNG del nuevo personaje.'); return
+   messagebox.showinfo('Gráficos necesarios','Selecciona una carpeta PNG o prepara la base desde las referencias.'); return
   name=self.output_name.get().strip()
   if not name:
    messagebox.showinfo('Nombre necesario','Escribe el nombre del mob nuevo.'); return
-  item=self.template_items[index]
-  self.start(f"Creando {name} desde la plantilla {item['name']}...",lambda:create_from_template(
-   item['spr'],item['act'],self.frames_dir,ROOT,name,
-   progress=lambda m:self.q.put(('progress',m))))
+  self.start(f"Creando {name} sin plantilla...",lambda:create_from_pngs(
+   self.frames_dir,ROOT,name,progress=lambda m:self.q.put(('progress',m))))
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True); REF_DIR.mkdir(exist_ok=True)
   if not hasattr(self,'tree'): return
@@ -235,7 +175,6 @@ class App:
      elif isinstance(res,dict) and res.get('factor'):
       self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
      self.refresh()
-    self.refresh_templates()
   except queue.Empty: pass
   self.root.after(120,self.poll)
  def _log(self,msg):
