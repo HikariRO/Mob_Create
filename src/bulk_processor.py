@@ -96,65 +96,11 @@ def _procedural_pose(image, scale_x=1.0, scale_y=1.0, angle=0.0, dx=0, dy=0, tin
 
 
 def _create_procedural_missing_actions(destination, progress=None):
-    """Crea ciclos 2D básicos para acciones ausentes desde la pose idle de cada dirección."""
-    destination = Path(destination)
-    idle_root = destination / "idle"
-    generated = []
-    if not idle_root.is_dir():
-        return generated
-    for direction in range(8):
-        idle_dir = idle_root / str(direction)
-        idle_files = sorted(idle_dir.glob("*.png"))
-        if not idle_files:
-            continue
-        try:
-            with Image.open(idle_files[0]) as opened:
-                base = opened.convert("RGBA")
-        except Exception:
-            continue
-        width, height = base.size
-        if len(idle_files) == 1:
-            breathe_dir = idle_root / str(direction)
-            for index, (sx, sy, dy) in enumerate(((1.00, 0.96, 1), (1.00, 1.00, 0), (1.00, 1.04, -1), (1.00, 1.00, 0))):
-                _procedural_pose(base, scale_x=sx, scale_y=sy, dy=dy).save(
-                    breathe_dir / f"procedural_breathe_{index:03d}.png")
-            generated.append({"action": "idle", "direction": direction, "frames": 4,
-                              "method": "2D breathing transform of single idle frame"})
-        definitions = {
-            "walk": [
-                (1.00, 0.96, -5, -1, 1, None, 255),
-                (0.98, 1.04, 4, 1, -2, None, 255),
-                (1.00, 0.96, 5, -1, 2, None, 255),
-            ],
-            "attack": [
-                (1.00, 1.00, -4, 0, 0, None, 255),
-                (1.12, 0.96, -10, max(1, width // 14), 0, None, 255),
-                (1.18, 0.92, -14, max(2, width // 8), 0, None, 255),
-            ],
-            "damage": [
-                (1.00, 1.00, 7, -2, 0, (255, 40, 40), 255),
-                (0.96, 1.02, 12, 2, 0, (255, 30, 30), 255),
-            ],
-            "death": [
-                (1.00, 0.96, 18, 0, max(1, height // 12), None, 255),
-                (0.94, 0.90, 42, 0, max(2, height // 7), None, 220),
-                (0.88, 0.78, 72, 0, max(3, height // 4), None, 170),
-            ],
-        }
-        for action, poses in definitions.items():
-            action_dir = destination / action / str(direction)
-            if action_dir.exists() and any(action_dir.glob("*.png")):
-                continue
-            action_dir.mkdir(parents=True, exist_ok=True)
-            for index, (sx, sy, angle, dx, dy, tint, opacity) in enumerate(poses):
-                frame = _procedural_pose(base, sx, sy, angle, dx, dy, tint, opacity)
-                frame.save(action_dir / f"procedural_{index:03d}.png")
-            generated.append({"action": action, "direction": direction, "frames": len(poses),
-                              "method": "2D transform of first idle frame"})
-            if progress:
-                progress(f"Animación procedural {action}/{direction}: {len(poses)} frames")
-    return generated
-
+    """Compatibilidad: no inventa acciones mediante deformaciones 2D."""
+    # Se conserva el nombre para no romper integraciones/tests antiguos.
+    # Las acciones ausentes se dejan al fallback del constructor ACT y quedan
+    # marcadas como incompletas en el informe de validación.
+    return []
 
 def _remove_flat_background(image):
     """Elimina un fondo uniforme conectado a los bordes, sin segmentación inteligente."""
@@ -189,7 +135,7 @@ def _remove_flat_background(image):
 
 
 def _prepare_new_mob_frames(reference_result, destination, progress=None):
-    """Prepara PNGs desde una referencia descargada y crea las ocho poses base."""
+    """Prepara únicamente fotogramas reales de la referencia, sin inventar vistas ni acciones."""
     destination = Path(destination)
     candidates = []
     for record in reference_result.get("references", []):
@@ -202,7 +148,7 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
                 raw_frame_count = int(getattr(source, "n_frames", 1))
                 frames = []
                 if is_animated:
-                    # Un mob RO no necesita decenas de frames de reposo procedentes del GIF.
+                    # Muestreo limitado para no inflar el SPR con GIFs largos.
                     selected_count = min(raw_frame_count, 4)
                     selected_indexes = ([0] if selected_count == 1 else sorted({
                         round(index * (raw_frame_count - 1) / (selected_count - 1))
@@ -216,54 +162,60 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
                 else:
                     frames.append(source.convert("RGBA"))
                 if frames:
-                    # Preferir una imagen con transparencia real y dimensiones razonables.
                     transparent = sum(1 for im in frames[:1] if im.getchannel("A").getextrema()[0] < 255)
-                    candidates.append((1 if is_animated else 0, transparent, min(frames[0].width * frames[0].height, 4000000), path.name, frames, raw_frame_count))
+                    candidates.append((1 if is_animated else 0, transparent,
+                                       min(frames[0].width * frames[0].height, 4000000),
+                                       path.name, frames, raw_frame_count))
         except Exception:
             continue
     if not candidates:
         raise RuntimeError("Se encontraron referencias, pero ninguna se pudo abrir como imagen utilizable.")
     candidates.sort(key=lambda item: (-item[0], -item[1], abs(item[2] - 65536)))
     _, _, _, chosen_name, frames, raw_source_frame_count = candidates[0]
-    # Normalizar todos los frames de un GIF a un lienzo común; en una imagen fija
-    # solo habrá un frame y el ciclo de reposo se completará después con respiración 2D.
+
     normalized = []
     for source_frame in frames:
-        idle_base = source_frame.convert("RGBA")
-        if idle_base.getchannel("A").getextrema()[0] == 255:
-            idle_base = _remove_flat_background(idle_base)
-        bbox = idle_base.getchannel("A").getbbox()
+        image = source_frame.convert("RGBA")
+        if image.getchannel("A").getextrema()[0] == 255:
+            image = _remove_flat_background(image)
+        bbox = image.getchannel("A").getbbox()
         if not bbox:
             continue
-        idle_base = idle_base.crop(bbox)
-        idle_base.thumbnail((112, 112), Image.Resampling.LANCZOS)
+        image = image.crop(bbox)
+        image.thumbnail((112, 112), Image.Resampling.LANCZOS)
         canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
-        canvas.alpha_composite(idle_base, ((128-idle_base.width)//2, (128-idle_base.height)//2 + 8))
+        canvas.alpha_composite(image, ((128-image.width)//2, (128-image.height)//2 + 8))
         normalized.append(canvas)
     if not normalized:
         raise RuntimeError("La referencia elegida no contiene un sujeto visible después de preparar la transparencia.")
-    # Una sola vista de origen no permite deducir ocho vistas auténticas.
-    # Se crean slots espejados/ligeramente inclinados y quedan documentados como aproximaciones.
-    idle_frames = []
-    for direction in range(8):
-        folder = destination / "idle" / str(direction)
-        folder.mkdir(parents=True, exist_ok=True)
-        for frame_index, canvas in enumerate(normalized):
-            pose = canvas.copy()
-            if direction in (3, 4, 5):
-                pose = pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-            if direction in (1, 2, 6, 7):
-                pose = pose.rotate(3 if direction in (1, 2) else -3, resample=Image.Resampling.BICUBIC)
-            output_frame = folder / f"reference_idle_{frame_index:03d}.png"
-            pose.save(output_frame)
-            idle_frames.append(str(output_frame))
-    procedural = _create_procedural_missing_actions(destination, progress)
-    return {"selected_reference": chosen_name, "source_animation_frames": len(frames),
-            "source_animation_frames_available": raw_source_frame_count,
-            "idle_direction_frames": len(idle_frames), "procedural_actions": procedural,
-            "generated_sprite_frame_estimate": len(idle_frames) + sum(item["frames"] for item in procedural),
-            "source_image": str(Path(reference_result["reference_folder"]) / chosen_name)}
 
+    # Una sola vista no permite deducir las otras siete direcciones. Guardamos
+    # la vista original en 0; el constructor podrá reutilizarla como fallback,
+    # pero lo marcará como dirección incompleta. No se espeja ni rota el Pokémon.
+    folder = destination / "idle" / "0"
+    folder.mkdir(parents=True, exist_ok=True)
+    idle_frames = []
+    for frame_index, canvas in enumerate(normalized):
+        output_frame = folder / f"reference_idle_{frame_index:03d}.png"
+        canvas.save(output_frame)
+        idle_frames.append(str(output_frame))
+
+    if progress:
+        progress(f"Referencia {chosen_name}: {len(idle_frames)} frame(s) reales conservados en la vista original.")
+        progress("No se inventan caminar, atacar, daño, muerte ni direcciones no presentes en la referencia.")
+
+    return {
+        "selected_reference": chosen_name,
+        "source_animation_frames": len(idle_frames),
+        "source_animation_frames_available": raw_source_frame_count,
+        "idle_direction_frames": len(idle_frames),
+        "native_direction_slots": [0],
+        "procedural_actions": [],
+        "generated_sprite_frame_estimate": len(idle_frames),
+        "source_image": str(Path(reference_result["reference_folder"]) / chosen_name),
+        "direction_policy": "native_view_only; missing directions are explicit fallbacks",
+        "action_policy": "native_reference_frames_only; missing actions are explicit fallbacks",
+    }
 
 def _unique_output_name(root, base):
     """Evita que una ejecución anterior bloquee una nueva generación."""
@@ -369,13 +321,13 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "pokemon_id": refs.get("pokemon_id"),
         "new_spr": built["output_spr"],
         "extraction": {"extracted_frames": prepared["idle_direction_frames"]},
-        "procedural_action_count": len(prepared["procedural_actions"]),
+        "procedural_action_count": 0,\n        "synthetic_pose_generation": False,
         "source_original_animation_used": False,
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
-            "Las imágenes estáticas no contienen poses reales. Las ocho direcciones y acciones ausentes se aproximan mediante transformaciones 2D.",
+            "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Solo se usan los frames reales de la referencia; las acciones y direcciones ausentes quedan como fallbacks explícitos y la animación se marca incompleta.",
             "El SPR/ACT original no se utiliza como plantilla ni como fuente de movimiento."
         ]
     }
@@ -415,7 +367,7 @@ def process_all_mobs(mobs, root, progress=None):
             report["mob"] = name
             report["original_spr"] = str(spr)
             report["original_act"] = str(act)
-            report["animation_quality"] = "REFERENCE_BASED_WITH_PROCEDURAL_POSES"
+            report["animation_quality"] = "REFERENCE_BASED_NATIVE_FRAMES_WITH_EXPLICIT_FALLBACKS"
             results.append(report)
             if progress:
                 progress(f"[{index}/{total}] {name}: creado desde {report['reference_count']} referencias; no se reutilizaron animaciones originales.")
