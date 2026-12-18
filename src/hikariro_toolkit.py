@@ -118,7 +118,7 @@ def parse_act_candidate(data, layer_size, has_anchors):
 
 def parse_act(path):
     data=Path(path).read_bytes(); ver=struct.unpack_from('<H',data,2)[0]
-    sizes={0x0203:32,0x0204:40,0x0205:44}
+    sizes={0x0203:32,0x0204:36,0x0205:44}
     if ver not in sizes: raise ValueError(f'ACT 0x{ver:04X} no soportado en modo geometria segura')
     successes=[]; errors=[]
     for anchors in (False,True):
