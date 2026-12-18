@@ -21,22 +21,20 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue(any((Path(tmp) / "ANIMACIONES").glob("*/[0-7]/*.png")))
             self.assertTrue(any(report["frames_by_group"].values()))
 
-    def test_procedural_fallback_creates_missing_action_cycles_without_overwriting_native(self):
+    def test_missing_actions_are_not_fabricated_with_2d_transforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "ANIMACIONES"
-            for direction in range(8):
-                folder = root / "idle" / str(direction)
-                folder.mkdir(parents=True)
-                Image.new("RGBA", (24, 32), (80, 140, 210, 255)).save(folder / "idle.png")
-            native = root / "walk" / "0"
-            native.mkdir(parents=True)
-            native_file = native / "native.png"
-            Image.new("RGBA", (24, 32), (10, 200, 30, 255)).save(native_file)
+            idle = root / "idle" / "0"
+            idle.mkdir(parents=True)
+            native = idle / "native.png"
+            Image.new("RGBA", (24, 32), (80, 140, 210, 255)).save(native)
             generated = _create_procedural_missing_actions(root)
-            self.assertEqual(len(generated), 39)
-            self.assertTrue(native_file.is_file())
-            self.assertEqual(len(list((root / "attack" / "0").glob("*.png"))), 3)
-            self.assertEqual(len(list((root / "death" / "7").glob("*.png"))), 3)
+            self.assertEqual(generated, [])
+            self.assertFalse((root / "walk").exists())
+            self.assertFalse((root / "attack").exists())
+            self.assertFalse((root / "damage").exists())
+            self.assertFalse((root / "death").exists())
+            self.assertTrue(native.is_file())
 
     def test_new_mob_preparation_builds_png_animation_folders_from_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -52,11 +50,13 @@ class BulkProcessorTests(unittest.TestCase):
             result = _prepare_new_mob_frames(
                 {"reference_folder": str(refs), "references": [{"file": "reference.png"}]},
                 root / "ANIMACIONES")
-            self.assertEqual(result["idle_direction_frames"], 8)
-            for direction in range(8):
-                self.assertTrue((root / "ANIMACIONES" / "idle" / str(direction) / "reference_idle_000.png").is_file())
-                self.assertTrue(any((root / "ANIMACIONES" / "walk" / str(direction)).glob("*.png")))
-                self.assertTrue(any((root / "ANIMACIONES" / "attack" / str(direction)).glob("*.png")))
+            self.assertEqual(result["idle_direction_frames"], 1)
+            self.assertEqual(result["native_direction_slots"], [0])
+            self.assertEqual(result["procedural_actions"], [])
+            self.assertTrue((root / "ANIMACIONES" / "idle" / "0" / "reference_idle_000.png").is_file())
+            self.assertFalse((root / "ANIMACIONES" / "idle" / "1").exists())
+            self.assertFalse((root / "ANIMACIONES" / "walk").exists())
+            self.assertFalse((root / "ANIMACIONES" / "attack").exists())
 
     def test_existing_mob_pipeline_does_not_extract_original_act_frames(self):
         from unittest.mock import patch
@@ -229,9 +229,11 @@ class BulkProcessorTests(unittest.TestCase):
                 root / "ANIMACIONES")
             self.assertEqual(result["source_animation_frames_available"], 24)
             self.assertLessEqual(result["source_animation_frames"], 4)
-            self.assertEqual(result["idle_direction_frames"], 32)
-            self.assertEqual(result["generated_sprite_frame_estimate"], 120)
-            self.assertEqual(len(result["procedural_actions"]), 32)
+            self.assertEqual(result["idle_direction_frames"], 4)
+            self.assertEqual(result["generated_sprite_frame_estimate"], 4)
+            self.assertEqual(result["native_direction_slots"], [0])
+            self.assertEqual(result["procedural_actions"], [])
+            self.assertFalse((root / "ANIMACIONES" / "walk").exists())
 
 if __name__ == "__main__":
     unittest.main()
