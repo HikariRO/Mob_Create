@@ -100,8 +100,13 @@ class App:
   self._log(f'Gráfico base preparado desde {sprite.name}. Sin plantilla: se generará SPR/ACT autónomo.')
   messagebox.showinfo('Gráfico preparado','Se ha preparado el PNG base. Ya puedes pulsar CREAR SPR + ACT.')
  def build_new(self):
+  if (not self.frames_dir or not self.frames_dir.is_dir()) and self.last_reference_folder:
+   automatic=Path(self.last_reference_folder)/'FRAMES_AUTO'
+   if automatic.is_dir() and any(automatic.glob('*.png')):
+    self.frames_dir=automatic
+    self.frames_label.configure(text=f'{automatic} ({len(list(automatic.glob("*.png")))} PNG · carga automática)')
   if not self.frames_dir or not self.frames_dir.is_dir():
-   messagebox.showinfo('Gráficos necesarios','Selecciona una carpeta PNG o prepara la base desde las referencias.'); return
+   messagebox.showinfo('Gráficos necesarios','Primero descarga las referencias del personaje. Los frames PNG se cargarán automáticamente; también puedes elegir otra carpeta si lo prefieres.'); return
   name=self.output_name.get().strip()
   if not name:
    messagebox.showinfo('Nombre necesario','Escribe el nombre del mob nuevo.'); return
@@ -157,13 +162,18 @@ class App:
     folder,meta=res
     self.last_reference_folder=Path(folder)
     self.output_name.delete(0,'end'); self.output_name.insert(0,meta['name'].upper().replace('-','_'))
-    msg=f"Referencias descargadas: {meta['name']} · altura {meta['height_m']} m · {folder}"
-    self.status.configure(text='Referencias listas.'); self._log(msg)
-    messagebox.showinfo('Referencias preparadas',msg+'\n\nSe ha creado CONCEPTO_PIXEL_ART.png. Aún no es un SPR/ACT animado.')
+    automatic=Path(folder)/'FRAMES_AUTO'
+    self.frames_dir=automatic if automatic.is_dir() else None
+    count=len(list(automatic.glob('*.png'))) if automatic.is_dir() else 0
+    if count:
+     self.frames_label.configure(text=f'{automatic} ({count} PNG · carga automática)')
+    msg=f"Referencias descargadas: {meta['name']} · altura {meta['height_m']} m · {folder} · {count} frames PNG"
+    self.status.configure(text='Referencias listas y frames cargados automáticamente.'); self._log(msg)
+    messagebox.showinfo('Referencias preparadas',msg+'\n\nLos frames ya están cargados. Pulsa CREAR SPR + ACT para generar el sprite sin seleccionar ninguna carpeta.')
    else:
     self.busy=False; self.progress.stop()
     if isinstance(res,dict) and res.get('new_mob'):
-     msg=f"Mob {res['new_mob']} creado desde {res['template']}. Salida: {res['output_spr']} y {res['output_act']}"
+     msg=f"Mob {res['new_mob']} creado sin plantilla. Salida: {res['output_spr']} y {res['output_act']}"
      self.status.configure(text='Mob nuevo exportado y validado.'); self._log(msg)
      messagebox.showinfo('Mob creado',msg+'\n\nLa validación es estructural. Prueba los archivos en el cliente Ragnarok Online antes de distribuirlos.')
     else:
