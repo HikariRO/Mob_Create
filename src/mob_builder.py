@@ -57,6 +57,15 @@ _ACTION_ALIASES = {
 _DIRECTIONS = tuple(str(i) for i in range(8))
 
 
+def _png_files(folder: Path):
+    return [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".png"]
+
+
+def _frame_sort_key(path: Path):
+    return tuple(int(part) if part.isdigit() else part.casefold()
+                 for part in re.split(r"(\\d+)", path.name))
+
+
 def _load_animation_sources(frames_dir: Path, progress=None):
     """Carga PNGs planos como reposo y subcarpetas nombradas como acciones/direcciones.
 
@@ -72,7 +81,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
 
     def load_files(files, label):
         indexes = []
-        for path in sorted(files, key=lambda p: p.name.casefold()):
+        for path in sorted(files, key=_frame_sort_key):
             if progress:
                 progress(f"Leyendo {label}: {path.name}")
             with Image.open(path) as opened:
@@ -84,13 +93,13 @@ def _load_animation_sources(frames_dir: Path, progress=None):
         return indexes
 
     idle_folder = action_dirs.get("idle")
-    idle_common = load_files(list(idle_folder.glob("*.png")), "idle") if idle_folder else load_files(list(frames_dir.glob("*.png")), "idle")
+    idle_common = load_files(_png_files(idle_folder), "idle") if idle_folder else load_files(list(frames_dir.glob("*.png")), "idle")
     idle_dirs = {}
     if idle_folder:
         for direction in _DIRECTIONS:
             sub = idle_folder / direction
             if sub.is_dir():
-                idle_dirs[direction] = load_files(list(sub.glob("*.png")), f"idle/{direction}")
+                idle_dirs[direction] = load_files(_png_files(sub), f"idle/{direction}")
     if not idle_common:
         idle_common = next((seq for seq in idle_dirs.values() if seq), [])
     if not idle_common:
@@ -100,7 +109,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
     for action, folder in action_dirs.items():
         if action == "idle":
             continue
-        common = load_files(list(folder.glob("*.png")), action)
+        common = load_files(_png_files(folder), action)
         directions = {}
         for direction in _DIRECTIONS:
             sub = folder / direction
