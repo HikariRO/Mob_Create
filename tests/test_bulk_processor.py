@@ -80,7 +80,7 @@ class BulkProcessorTests(unittest.TestCase):
             act = Path(tmp) / "Poporing.act"
             spr.write_bytes(b"spr")
             act.write_bytes(b"act")
-            extraction = {"source_actions": 72, "extracted_frames": 180, "empty_actions": []}
+            extraction = {"source_actions": 72, "extracted_frames": 180, "empty_actions": [], "action_intervals": [4.0] * 72}
             generated = {"output_spr": "new.spr", "output_act": "new.act",
                          "animation_complete": True, "act_actions": 72}
             with patch("bulk_processor._extract_act_sequences", return_value=extraction) as extract:
