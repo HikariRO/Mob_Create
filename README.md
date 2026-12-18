@@ -39,3 +39,8 @@ python -m unittest discover -s tests -v
 ## Búsqueda de referencias online para mobs existentes
 
 En la pestaña **MOB EXISTENTE** puedes buscar referencias para el mob seleccionado o usar **BUSCAR REFERENCIAS DE TODOS** para recorrer todos los SPR detectados. La búsqueda prueba variantes del nombre (espacios, guiones y contexto Ragnarok Online), combina resultados y evita descargar duplicados. Los resultados se guardan por mob en `PROYECTOS/<mob>/REFERENCIAS_WEB` junto con un manifiesto de fuentes y licencias. La búsqueda masiva continúa aunque falle un mob. Los resultados de Wikimedia Commons son referencias visuales y deben revisarse: no garantizan ser sprites originales ni animaciones.
+
+
+### Búsqueda inteligente por nombre de mob
+
+El buscador normaliza nombres de archivo antes de consultar: separa guiones y guiones bajos, elimina prefijos técnicos como `Poke` o `Mob`, descarta identificadores numéricos independientes y genera consultas con el nombre limpio y términos de contexto. También contempla alias localizados frecuentes de Pokémon (por ejemplo, `Poke_004_Salameche` se busca como `Salameche` y `Charmander`). El nombre original del archivo se conserva para nombrar la carpeta del proyecto.
