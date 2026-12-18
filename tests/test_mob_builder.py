@@ -122,6 +122,31 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertEqual(info["actions"], 40)
             self.assertEqual(len(info["frames"]), 80)
 
+    def test_numeric_action_folders_preserve_variable_act_action_count_and_canvas(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = root / "actions"
+            for action in range(72):
+                folder = frames / f"action_{action:03d}"
+                folder.mkdir(parents=True)
+                for frame in range(2):
+                    image = Image.new("RGBA", (64, 80), (0, 0, 0, 0))
+                    x = 20 + ((action + frame) % 8)
+                    for y in range(15, 65):
+                        for px in range(x, x + 12):
+                            image.putpixel((px, y), (action % 255, frame * 100, 90, 255))
+                    image.save(folder / f"frame_{frame:03d}.png")
+            result = create_from_pngs(frames, root, "SEVENTY_TWO")
+            self.assertEqual(result["act_actions"], 72)
+            self.assertEqual(result["act_frames"], 144)
+            self.assertTrue(result["animation_complete"])
+            _, info = parse_act(root / "RESULTADOS" / "SEVENTY_TWO.act")
+            self.assertEqual(info["actions"], 72)
+            self.assertEqual(len(info["frames"]), 144)
+            self.assertTrue(result["preserved_canvas"])
+            _, indexed, _, _ = read_spr(root / "RESULTADOS" / "SEVENTY_TWO.spr")
+            self.assertTrue(all((w, h) == (64, 80) for w, h, _ in indexed))
+
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
