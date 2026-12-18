@@ -157,6 +157,8 @@ def _reference_queries(name):
     plain = _plain_text(clean).strip()
     key = re.sub(r'[^a-z0-9]+', '', plain.casefold())
     alias = _POKEMON_ALIASES.get(key)
+    if alias:
+        alias = alias.title()
     names = []
     for value in (clean, plain, alias, f'{clean} Pokemon' if alias else None,
                   f'{alias} Pokemon' if alias else None):
