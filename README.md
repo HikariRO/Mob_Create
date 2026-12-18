@@ -2,6 +2,11 @@
 
 ## Historial de cambios
 
+### 6.15.1
+- `RESULTADOS` contiene exclusivamente los archivos finales `.spr` y `.act`, listos para copiar al servidor.
+- Los informes de validación de la creación desde PNG se guardan en `PROYECTOS/CREAR_<nombre>/VALIDACION_GENERACION.json`.
+- La interfaz comprueba colisiones únicamente contra los SPR/ACT finales; los JSON de diagnóstico no aparecen en `RESULTADOS`.
+
 ### 6.15.0
 - Se incorpora una consulta del catálogo de Ragnarok Online de The Spriters Resource para identificar mobs por nombre y ofrecer enlaces a sus fichas.
 - La búsqueda normaliza prefijos técnicos, separadores y acentos, y prioriza coincidencias exactas para reducir falsos positivos.
@@ -106,7 +111,7 @@ No hay que elegir carpetas ni proporcionar una plantilla. No se usa IA generativ
 
 **Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. Cuando no hay animaciones descargables, el programa aproxima esos movimientos con transformaciones 2D (rotación, escala, desplazamiento, transparencia y tinte). La selección automática ya no acepta una imagen sin coincidencia textual con el nombre del mob. El resultado tiene fotogramas diferenciados, pero no equivale a una animación dibujada frame a frame. El informe indica la referencia utilizada y qué partes son procedurales.
 
-Los archivos generados se guardan en `RESULTADOS`; los PNG preparados y los informes quedan en `PROYECTOS`.
+En `RESULTADOS` se guardan exclusivamente los archivos finales `.spr` y `.act`, listos para copiar al servidor. Los PNG preparados, informes y datos auxiliares quedan en `PROYECTOS`.
 
 ## Pruebas
 
