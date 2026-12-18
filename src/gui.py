@@ -7,13 +7,13 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from PIL import Image
 from hikariro_toolkit import process_pair
-from creator import fetch_pokemon, search_web_references, search_all_mob_references
+from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from bulk_processor import process_all_mobs, process_new_mob
 
 ROOT=Path(__file__).resolve().parent.parent
-IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; REF_DIR=ROOT/'REFERENCIAS'
+IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
 class App:
  def __init__(self,root):
@@ -70,7 +70,7 @@ class App:
     lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m))))
 
  def refresh(self):
-  IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True); REF_DIR.mkdir(exist_ok=True)
+  IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
   if not hasattr(self,'tree'): return
   self.tree.delete(*self.tree.get_children()); acts={x.stem.casefold():x for x in IN_DIR.glob('*') if x.suffix.lower()=='.act'}; self.items=[]
   for spr in sorted(IN_DIR.glob('*'),key=lambda x:x.name.lower()):
