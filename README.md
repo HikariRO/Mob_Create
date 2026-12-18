@@ -32,7 +32,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.10.0
+## Versión 6.11.0
 
 - Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
