@@ -31,6 +31,7 @@ def analyze_pair(spr_path, act_path):
     invalid_refs = []
     static_actions = []
     empty_actions = []
+    sequence_groups = {}
     for action_index in range(info["actions"]):
         frames = [f for f in info["frames"] if f["action"] == action_index]
         sprite_refs = []
@@ -53,6 +54,9 @@ def analyze_pair(spr_path, act_path):
                 sprite_refs.append((sprite_type, sprite_index))
                 visual_refs.append(frame_hashes[absolute_index])
         unique_visuals = len(set(visual_refs))
+        sequence_signature = tuple(visual_refs)
+        if sequence_signature:
+            sequence_groups.setdefault(sequence_signature, []).append(action_index)
         item = {
             "action": action_index,
             "frames": len(frames),
@@ -68,6 +72,7 @@ def analyze_pair(spr_path, act_path):
             empty_actions.append(action_index)
         actions.append(item)
 
+    repeated_sequences = [indices for indices in sequence_groups.values() if len(indices) > 1]
     return {
         "spr": spr_path.name,
         "act": act_path.name,
@@ -79,10 +84,11 @@ def analyze_pair(spr_path, act_path):
         "invalid_sprite_references": invalid_refs,
         "static_actions": static_actions,
         "empty_actions": empty_actions,
+        "repeated_action_sequences": repeated_sequences,
         "actions": actions,
         "animation_status": (
             "INVALID_REFERENCES" if invalid_refs else
-            "INCOMPLETE" if empty_actions or static_actions else
+            "INCOMPLETE" if empty_actions or static_actions or repeated_sequences else
             "VARIED_FRAMES_PRESENT"
         ),
         "note": (
