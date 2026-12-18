@@ -1,6 +1,14 @@
 # HikariRO Automatic Mob Creator
 
 ## Historial de cambios
+### 6.16.0
+- MOB EXISTENTE vuelve a utilizar el SPR/ACT del mob seleccionado como fuente real de movimiento; no sustituye sus animaciones por referencias estáticas de Internet.
+- La extracción conserva todos los índices de acción del ACT, sin limitarse a cinco grupos ni a 40 acciones.
+- Cada acción original se reconstruye por separado y los fotogramas comparten un lienzo común para mantener estable el punto de apoyo y evitar saltos al caminar o atacar.
+- Se corrige la lectura del tipo de sprite en las capas ACT 2.4/2.5: el campo de flags ya no se interpreta erróneamente como tipo SPR.
+- El constructor genera ACT con el número real de acciones recibido; la creación desde cero mantiene su esquema de 40 acciones.
+- Las acciones sin fotogramas visibles se informan como incompletas y no se rellenan con poses de reposo falsas.
+
 ### 6.15.3
 - Se elimina la generación de caminar, ataque, daño y muerte mediante rotaciones, escalados, tintes y deformaciones de una imagen estática.
 - Se conservan únicamente los fotogramas reales de la referencia animada; las vistas no disponibles no se espejan ni rotan artificialmente.
@@ -87,7 +95,8 @@ Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y persona
 
 ## Versión 6.15.2
 
-- Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
+- Procesamiento de mobs existentes SPR/ACT conservando todos los índices de acción y fotogramas originales, sin alterar los originales.
+- Procesamiento masivo reconstruye pares SPR/ACT a partir de las capas de animación reales del ACT original.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
 - El diagnóstico no asigna nombres universales a los índices ACT: informa por índice porque la semántica puede depender del tipo de sprite y del cliente.
 - Búsqueda individual y masiva de referencias visuales desde Wikimedia Commons, conservando el origen y la licencia disponible.
