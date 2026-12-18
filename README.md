@@ -3,6 +3,13 @@
 
 ## Historial de cambios
 
+### 6.9.0
+- Procesamiento masivo sin IA ni API: busca referencias web y reconstruye los SPR/ACT a partir de fotogramas reales compuestos desde las capas de cada frame ACT original.
+- El SPR/ACT original se usa como fuente de identidad y movimiento, nunca como plantilla de salida ni se sobrescribe.
+- Distribuye los frames recuperados en cinco grupos de ocho direcciones y genera un par SPR/ACT nuevo.
+- Guarda un informe por mob con referencias, frames extraídos, acciones/direcciones ausentes, fallbacks y validación visual.
+- Los movimientos que no existen en los recursos de origen no se inventan; quedan señalados como incompletos.
+
 ### 6.8.0
 - Diagnóstico de animaciones SPR/ACT: acciones vacías o estáticas, secuencias repetidas y referencias SPR inválidas.
 - Importación universal de secuencias PNG organizadas por acción y dirección para crear SPR/ACT sin plantilla.
@@ -13,9 +20,9 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.8.0
+## Versión 6.9.0
 
-- Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.
+- Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
 - El diagnóstico no asigna nombres universales a los índices ACT: informa por índice porque la semántica puede depender del tipo de sprite y del cliente.
 - Búsqueda individual y masiva de referencias visuales desde Wikimedia Commons, conservando el origen y la licencia disponible.
@@ -88,6 +95,19 @@ En **MOB EXISTENTE**, selecciona un mob y pulsa **ANALIZAR ANIMACIÓN** para rev
 - Referencias a índices SPR inexistentes.
 
 El procesamiento de un mob existente conserva el número de acciones y frames originales; no inventa las acciones que falten. Las referencias descargadas desde Wikimedia Commons son material visual de consulta y no se convierten automáticamente en animaciones, porque una ilustración no contiene los fotogramas de caminar, atacar o morir.
+
+## Procesamiento masivo sin IA
+
+En **MOB EXISTENTE**, el botón **PROCESAR TODOS LOS MOBS** realiza una reconstrucción local:
+1. Busca referencias visuales en Wikimedia Commons y guarda el manifiesto con URL/licencia disponible.
+2. Lee el SPR/ACT de entrada y compone cada frame visible a partir de las capas y referencias SPR del ACT.
+3. Clasifica los índices de acción en cinco grupos de ocho direcciones (reposo, caminar, atacar, daño y muerte), de acuerdo con la distribución usada por el generador de esta herramienta.
+4. Genera un SPR/ACT nuevo en `RESULTADOS/<mob>_REBUILD.spr/.act`; nunca sobrescribe los archivos de `ENTRADA`.
+5. Ejecuta el validador y guarda `PROYECTOS/<mob>/RECONSTRUCCION_LOCAL/PROCESAMIENTO_MASIVO.json`.
+
+No requiere IA, clave API, conexión a un servicio generativo ni pagos. La conexión a Internet solo se utiliza para descargar referencias visuales.
+
+**Límite importante:** una imagen estática no contiene información suficiente para deducir una caminata, ataque, daño o muerte que no esté presente en los recursos originales. El sistema conserva y recompone los fotogramas que sí existen; cuando falta una acción o dirección, el ACT nuevo usa el fallback documentado y el informe la marca como incompleta. Las imágenes de referencia se guardan para consulta, pero no se convierten automáticamente en animaciones porque podrían representar otra pose, escala o personaje.
 
 ## Búsqueda de referencias online
 
