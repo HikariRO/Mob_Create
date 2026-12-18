@@ -103,6 +103,33 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["errors"][0]["mob"], "Mob_A")
             self.assertEqual(result["results"][0]["mob"], "Mob_B")
 
+    def test_create_from_pngs_skips_fully_transparent_frames(self):
+        from mob_builder import _load_animation_sources
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            idle = root / "idle"
+            idle.mkdir()
+            Image.new("RGBA", (16, 16), (0, 0, 0, 0)).save(idle / "00_empty.png")
+            visible = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+            for x in range(4, 12):
+                for y in range(3, 13):
+                    visible.putpixel((x, y), (220, 90, 40, 255))
+            visible.save(idle / "01_visible.png")
+            images, sequences, meta = _load_animation_sources(root)
+            self.assertEqual(len(images), 1)
+            self.assertEqual(images[0].size, (8, 10))
+            self.assertEqual(len(sequences), 40)
+            self.assertTrue(all(index == 0 for seq in sequences for index in seq))
+
+    def test_create_from_pngs_rejects_only_transparent_frames_with_clear_message(self):
+        from mob_builder import _load_animation_sources
+        with tempfile.TemporaryDirectory() as tmp:
+            idle = Path(tmp) / "idle"
+            idle.mkdir()
+            Image.new("RGBA", (16, 16), (0, 0, 0, 0)).save(idle / "empty.png")
+            with self.assertRaisesRegex(ValueError, "no contiene archivos PNG de reposo"):
+                _load_animation_sources(Path(tmp))
+
 
 if __name__ == "__main__":
     unittest.main()
