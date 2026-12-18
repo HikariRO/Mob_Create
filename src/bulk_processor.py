@@ -220,30 +220,38 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
         raise RuntimeError("Se encontraron referencias, pero ninguna se pudo abrir como imagen utilizable.")
     candidates.sort(key=lambda item: (-item[0], abs(item[1] - 65536)))
     _, _, chosen_name, frames = candidates[0]
-    idle_base = frames[0]
-    if idle_base.getchannel("A").getextrema()[0] == 255:
-        idle_base = _remove_flat_background(idle_base)
-    bbox = idle_base.getchannel("A").getbbox()
-    if bbox:
+    # Normalizar todos los frames de un GIF a un lienzo común; en una imagen fija
+    # solo habrá un frame y el ciclo de reposo se completará después con respiración 2D.
+    normalized = []
+    for source_frame in frames:
+        idle_base = source_frame.convert("RGBA")
+        if idle_base.getchannel("A").getextrema()[0] == 255:
+            idle_base = _remove_flat_background(idle_base)
+        bbox = idle_base.getchannel("A").getbbox()
+        if not bbox:
+            continue
         idle_base = idle_base.crop(bbox)
-    else:
+        idle_base.thumbnail((112, 112), Image.Resampling.LANCZOS)
+        canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+        canvas.alpha_composite(idle_base, ((128-idle_base.width)//2, (128-idle_base.height)//2 + 8))
+        normalized.append(canvas)
+    if not normalized:
         raise RuntimeError("La referencia elegida no contiene un sujeto visible después de preparar la transparencia.")
-    idle_base.thumbnail((112, 112), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
-    canvas.alpha_composite(idle_base, ((128-idle_base.width)//2, (128-idle_base.height)//2 + 8))
     # Una sola vista de origen no permite deducir ocho vistas auténticas.
     # Se crean slots espejados/ligeramente inclinados y quedan documentados como aproximaciones.
     idle_frames = []
     for direction in range(8):
-        pose = canvas.copy()
-        if direction in (3, 4, 5):
-            pose = pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-        if direction in (1, 2, 6, 7):
-            pose = pose.rotate(3 if direction in (1, 2) else -3, resample=Image.Resampling.BICUBIC)
         folder = destination / "idle" / str(direction)
         folder.mkdir(parents=True, exist_ok=True)
-        pose.save(folder / "reference_idle_000.png")
-        idle_frames.append(str(folder / "reference_idle_000.png"))
+        for frame_index, canvas in enumerate(normalized):
+            pose = canvas.copy()
+            if direction in (3, 4, 5):
+                pose = pose.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if direction in (1, 2, 6, 7):
+                pose = pose.rotate(3 if direction in (1, 2) else -3, resample=Image.Resampling.BICUBIC)
+            output_frame = folder / f"reference_idle_{frame_index:03d}.png"
+            pose.save(output_frame)
+            idle_frames.append(str(output_frame))
     procedural = _create_procedural_missing_actions(destination, progress)
     return {"selected_reference": chosen_name, "source_animation_frames": len(frames),
             "idle_direction_frames": len(idle_frames), "procedural_actions": procedural,
