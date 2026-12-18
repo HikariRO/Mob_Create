@@ -22,23 +22,20 @@ def _safe_folder(value):
 
 
 def _extract_act_sequences(spr_path, act_path, destination, progress=None):
-    """Compone los frames visibles de cada acción/dirección usando capas ACT reales."""
+    """Extrae todas las acciones ACT sin asignarles nombres ni limitar su cantidad.
+
+    Cada índice ACT se guarda como action_NNN. Todos los PNG usan un lienzo común,
+    de modo que el punto de apoyo del personaje no cambia entre fotogramas.
+    """
     version, indexed, rgba, palette = read_spr(spr_path)
     act_data, info = parse_act(act_path)
-    images = []
-    for w, h, pixels in indexed:
-        images.append(indexed_image(w, h, pixels, palette))
-    for w, h, raw in rgba:
-        images.append(Image.frombytes("RGBA", (w, h), raw))
+    images = [indexed_image(w, h, pixels, palette) for w, h, pixels in indexed]
+    images.extend(Image.frombytes("RGBA", (w, h), raw) for w, h, raw in rgba)
 
-    destination = Path(destination)
-    counts = {g: 0 for g in GROUPS}
-    frame_map = []
+    # Componer primero los frames para calcular un lienzo global estable.
+    composed = []
+    bounds = []
     for frame in info["frames"]:
-        action = frame["action"]
-        group_index, direction = divmod(action, 8)
-        if group_index >= len(GROUPS):
-            continue
         layers = []
         for offset in frame["layers"]:
             sprite_index = int.from_bytes(act_data[offset + 8:offset + 12], "little", signed=True)
@@ -46,33 +43,66 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None):
             if sprite_index < 0:
                 continue
             absolute = sprite_index if sprite_type == 0 else len(indexed) + sprite_index
-            if absolute >= len(images):
+            if absolute < 0 or absolute >= len(images):
                 continue
             x = int.from_bytes(act_data[offset:offset + 4], "little", signed=True)
             y = int.from_bytes(act_data[offset + 4:offset + 8], "little", signed=True)
             layers.append((images[absolute], x, y))
         if not layers:
+            composed.append((frame, []))
             continue
-        min_x = min(x for im, x, y in layers)
-        min_y = min(y for im, x, y in layers)
-        max_x = max(x + im.width for im, x, y in layers)
-        max_y = max(y + im.height for im, x, y in layers)
-        width, height = max_x - min_x, max_y - min_y
-        if width < 1 or height < 1 or width > 2048 or height > 2048:
+        min_x = min(x for image, x, y in layers)
+        min_y = min(y for image, x, y in layers)
+        max_x = max(x + image.width for image, x, y in layers)
+        max_y = max(y + image.height for image, x, y in layers)
+        bounds.append((min_x, min_y, max_x, max_y))
+        composed.append((frame, layers))
+
+    if not bounds:
+        raise RuntimeError("El ACT de origen no contiene ningún fotograma con capas SPR visibles.")
+    origin_x = min(item[0] for item in bounds)
+    origin_y = min(item[1] for item in bounds)
+    end_x = max(item[2] for item in bounds)
+    end_y = max(item[3] for item in bounds)
+    width, height = end_x - origin_x, end_y - origin_y
+    if width < 1 or height < 1 or width > 2048 or height > 2048:
+        raise RuntimeError(f"El lienzo común de animación no es válido: {width}x{height}.")
+
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    counts = {str(index): 0 for index in range(info["actions"])}
+    frame_map = []
+    for frame, layers in composed:
+        if not layers:
             continue
         canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         for layer, x, y in layers:
-            canvas.alpha_composite(layer, (x - min_x, y - min_y))
-        group = GROUPS[group_index]
-        folder = destination / group / str(direction)
+            canvas.alpha_composite(layer, (x - origin_x, y - origin_y))
+        action = frame["action"]
+        folder = destination / f"action_{action:03d}"
         folder.mkdir(parents=True, exist_ok=True)
-        filename = folder / f"frame_{counts[group]:04d}_a{action:02d}_f{frame['frame']:03d}.png"
+        number = counts[str(action)]
+        filename = folder / f"frame_{number:04d}_f{frame['frame']:03d}.png"
         canvas.save(filename)
-        counts[group] += 1
-        frame_map.append({"action": action, "direction": direction, "frame": frame["frame"], "file": str(filename)})
-    return {"spr_version": f"0x{version:04X}", "act_version": f"0x{info['version']:04X}",
-            "source_actions": info["actions"], "extracted_frames": len(frame_map),
-            "frames_by_group": counts, "frame_map": frame_map}
+        counts[str(action)] += 1
+        frame_map.append({"action": action, "frame": frame["frame"], "file": str(filename)})
+    empty_actions = [index for index in range(info["actions"]) if counts[str(index)] == 0]
+    if progress:
+        progress(f"ACT de origen: {info['actions']} acciones; {len(frame_map)} fotogramas extraídos.")
+        progress(f"Lienzo común {width}x{height}; se conserva el punto de apoyo entre fotogramas.")
+        if empty_actions:
+            progress("Acciones sin fotogramas visibles: " + ", ".join(map(str, empty_actions)))
+    return {
+        "spr_version": f"0x{version:04X}",
+        "act_version": f"0x{info['version']:04X}",
+        "source_actions": info["actions"],
+        "extracted_frames": len(frame_map),
+        "frames_by_action": counts,
+        "empty_actions": empty_actions,
+        "canvas": [width, height],
+        "canvas_origin": [origin_x, origin_y],
+        "frame_map": frame_map,
+    }
 
 
 def _procedural_pose(image, scale_x=1.0, scale_y=1.0, angle=0.0, dx=0, dy=0, tint=None, alpha=255):
@@ -343,35 +373,50 @@ def process_new_mob(name, root, progress=None, overwrite=False, output_name=None
                                     overwrite=overwrite, output_name=output_name)
 
 def process_all_mobs(mobs, root, progress=None):
-    """Procesa mobs existentes usando su nombre para buscar referencias nuevas.
-
-    El SPR/ACT de ENTRADA solo identifica el mob; no se extraen ni reutilizan
-    sus poses, frames, acciones o direcciones para construir el resultado.
-    """
+    """Reconstruye cada mob desde sus propios SPR/ACT y conserva todas sus acciones."""
     root = Path(root).resolve()
     results, errors = [], []
     total = len(mobs)
     for index, (spr, act) in enumerate(mobs, 1):
         name = Path(spr).stem
-        if progress:
-            progress(f"[{index}/{total}] {name}: buscando referencias y creando animación desde cero...")
         try:
-            if not Path(spr).is_file():
+            spr, act = Path(spr), Path(act)
+            if not spr.is_file():
                 raise FileNotFoundError(f"No se encuentra el SPR de entrada: {spr}")
-            if not Path(act).is_file():
+            if not act.is_file():
                 raise FileNotFoundError(f"No se encuentra el ACT de entrada: {act}")
-            report = _process_from_references(
-                name, root, "", "RECONSTRUCCION_LOCAL",
-                progress=(lambda message, i=index, n=total: progress(f"[{i}/{n}] {message}")) if progress else None,
-                overwrite=True
-            )
+            if progress:
+                progress(f"[{index}/{total}] {name}: leyendo todas las acciones y direcciones del ACT original...")
+            project = root / "PROYECTOS" / _safe_folder(name) / "RECONSTRUCCION_LOCAL"
+            source = project / "ANIMACIONES"
+            if source.exists():
+                import shutil
+                shutil.rmtree(source)
+            source.mkdir(parents=True, exist_ok=True)
+            extraction = _extract_act_sequences(spr, act, source, progress=progress)
+            if progress:
+                progress(f"[{index}/{total}] {name}: reconstruyendo SPR/ACT con {extraction['source_actions']} acciones...")
+            report = create_from_pngs(source, root, name, progress=progress, overwrite=True)
             report["mob"] = name
             report["original_spr"] = str(spr)
             report["original_act"] = str(act)
-            report["animation_quality"] = "REFERENCE_BASED_NATIVE_FRAMES_WITH_EXPLICIT_FALLBACKS"
+            report["extraction"] = extraction
+            report["animation_quality"] = "SOURCE_ACT_ACTIONS_AND_FRAMES_PRESERVED_WITH_STABLE_CANVAS"
+            report["source_original_animation_used"] = True
+            report["source_actions_preserved"] = extraction["source_actions"]
+            report["animation_complete"] = (
+                report.get("animation_complete", False)
+                and not extraction["empty_actions"]
+            )
+            report["limitations"] = [
+                "Se conservan todos los índices de acción del ACT original; no se presupone que existan solo cinco grupos.",
+                "Los fotogramas se componen sobre un lienzo común para evitar que el punto de apoyo salte entre poses.",
+                "Las acciones sin capas visibles se mantienen vacías y se notifican; no se sustituyen por reposo ni por poses inventadas.",
+                "La validación estructural debe complementarse con una prueba en el cliente Ragnarok Online."
+            ]
             results.append(report)
             if progress:
-                progress(f"[{index}/{total}] {name}: creado desde {report['reference_count']} referencias; no se reutilizaron animaciones originales.")
+                progress(f"[{index}/{total}] {name}: {extraction['source_actions']} acciones, {extraction['extracted_frames']} frames recuperados.")
         except Exception as exc:
             errors.append({"mob": name, "error": str(exc), "traceback": traceback.format_exc()})
             if progress:
@@ -384,3 +429,4 @@ def process_all_mobs(mobs, root, progress=None):
         "animation_complete": sum(1 for item in results if item.get("animation_complete")),
         "incomplete": sum(1 for item in results if not item.get("animation_complete")),
     }
+
