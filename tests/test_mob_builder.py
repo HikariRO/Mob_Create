@@ -54,7 +54,7 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertEqual(result["rgba_sprites"], 0)
             _, info = parse_act(root / "RESULTADOS" / "ONE_IMAGE.act")
             self.assertEqual(info["actions"], 40)
-            self.assertEqual(len(info["frames"]), 40)
+            self.assertEqual(len(info["frames"]), 80)
 
 
     def test_action_folders_build_distinct_act_sequences(self):
@@ -95,7 +95,9 @@ class StandaloneMobBuilderTests(unittest.TestCase):
                     folder = frames / action / str(direction)
                     folder.mkdir(parents=True)
                     color = (action_index * 40, direction * 25, 100, 255)
-                    Image.new("RGBA", (12, 12), color).save(folder / "frame.png")
+                    Image.new("RGBA", (12, 12), color).save(folder / "frame_001.png")
+                    second = (min(255, color[0] + 15), color[1], color[2], 255)
+                    Image.new("RGBA", (12, 12), second).save(folder / "frame_002.png")
             result = create_from_pngs(frames, root, "DIRECTIONAL")
             self.assertEqual(result["missing_action_groups"], [])
             self.assertEqual(result["direction_fallbacks"], [])
