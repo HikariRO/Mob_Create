@@ -1,0 +1,709 @@
+{
+  "new_mob": "Poke_004_Salameche",
+  "created_without_template": true,
+  "spr_version": "0x0201",
+  "indexed_sprites": 112,
+  "rgba_sprites": 0,
+  "source_pngs": 112,
+  "act_version": "0x0205",
+  "act_actions": 40,
+  "act_frames": 112,
+  "output_spr": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\RESULTADOS\\Poke_004_Salameche.spr",
+  "output_act": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\RESULTADOS\\Poke_004_Salameche.act",
+  "action_sources": {
+    "idle": {
+      "available": true,
+      "common_frames": 4,
+      "directional_slots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "walk": {
+      "available": true,
+      "common_frames": 3,
+      "directional_slots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "attack": {
+      "available": true,
+      "common_frames": 3,
+      "directional_slots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "damage": {
+      "available": true,
+      "common_frames": 2,
+      "directional_slots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "death": {
+      "available": true,
+      "common_frames": 2,
+      "directional_slots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  },
+  "missing_action_groups": [],
+  "direction_fallbacks": [],
+  "action_slot_order": [
+    "idle",
+    "walk",
+    "attack",
+    "damage",
+    "death"
+  ],
+  "directions_per_group": 8,
+  "animation_validation": {
+    "spr": "Poke_004_Salameche.spr",
+    "act": "Poke_004_Salameche.act",
+    "spr_version": "0x0201",
+    "act_version": "0x0205",
+    "action_count": 40,
+    "indexed_sprites": 112,
+    "rgba_sprites": 0,
+    "invalid_sprite_references": [],
+    "static_actions": [],
+    "empty_actions": [],
+    "repeated_action_sequences": [],
+    "actions": [
+      {
+        "action": 0,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 1,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 2,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 3,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 4,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 5,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 6,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 7,
+        "frames": 4,
+        "layers": 4,
+        "sprite_references": 4,
+        "unique_visual_frames": 4,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 8,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 9,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 10,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 11,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 12,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 13,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 14,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 15,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 16,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 17,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 18,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 19,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 20,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 21,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 22,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 23,
+        "frames": 3,
+        "layers": 3,
+        "sprite_references": 3,
+        "unique_visual_frames": 3,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 24,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 25,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 26,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 27,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 28,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 29,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 30,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 31,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 32,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 33,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 34,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 35,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 36,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 37,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 38,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      },
+      {
+        "action": 39,
+        "frames": 2,
+        "layers": 2,
+        "sprite_references": 2,
+        "unique_visual_frames": 2,
+        "visually_static": false,
+        "empty": false
+      }
+    ],
+    "animation_status": "VARIED_FRAMES_PRESENT",
+    "note": "Diagnóstico estructural y de variedad visual. No determina por sí solo si el movimiento es correcto ni asigna semántica universal a los índices ACT."
+  },
+  "animation_complete": true,
+  "note": "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática.",
+  "reference_count": 3,
+  "spriters_resource_catalogue": {
+    "source": "The Spriters Resource",
+    "source_url": "https://www.spriters-resource.com/pc_computer/ragnarokonline/",
+    "terms_url": "https://www.spriters-resource.com/page/tou/",
+    "query": "Poke_004_Salameche",
+    "reference_count": 0,
+    "references": [],
+    "usage_note": "Solo identificación y enlace. No descargar, extraer ni incorporar los archivos de esta web sin autorización escrita de los titulares.",
+    "error": "HTTP Error 403: Forbidden",
+    "manifest": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\PROYECTOS\\poke_004_salameche\\REFERENCIAS_WEB\\SPRITERS_RESOURCE_CATALOGO.json"
+  },
+  "spriters_resource_matches": [],
+  "reference_folder": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\PROYECTOS\\poke_004_salameche\\REFERENCIAS_WEB",
+  "reference_manifest": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\PROYECTOS\\poke_004_salameche\\REFERENCIAS_WEB\\REFERENCIAS.json",
+  "prepared_png_folder": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\PROYECTOS\\Poke_004_Salameche\\RECONSTRUCCION_LOCAL\\ANIMACIONES",
+  "reference_preparation": {
+    "selected_reference": "pokemon_showdown.gif",
+    "source_animation_frames": 4,
+    "source_animation_frames_available": 69,
+    "idle_direction_frames": 32,
+    "procedural_actions": [
+      {
+        "action": "walk",
+        "direction": 0,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 0,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 0,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 0,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 1,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 1,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 1,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 1,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 2,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 2,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 2,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 2,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 3,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 3,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 3,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 3,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 4,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 4,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 4,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 4,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 5,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 5,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 5,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 5,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 6,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 6,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 6,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 6,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "walk",
+        "direction": 7,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "attack",
+        "direction": 7,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "damage",
+        "direction": 7,
+        "frames": 2,
+        "method": "2D transform of first idle frame"
+      },
+      {
+        "action": "death",
+        "direction": 7,
+        "frames": 3,
+        "method": "2D transform of first idle frame"
+      }
+    ],
+    "generated_sprite_frame_estimate": 120,
+    "source_image": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\PROYECTOS\\poke_004_salameche\\REFERENCIAS_WEB\\pokemon_showdown.gif"
+  },
+  "generation_method": "automatic_identity_resolved_reference_pipeline",
+  "reference_source_type": "pokemon_static_repository",
+  "resolved_identity": "charmander",
+  "pokemon_id": 4,
+  "new_spr": "C:\\Users\\Usuario\\Documents\\GitHub\\Mob_Create\\RESULTADOS\\Poke_004_Salameche.spr",
+  "extraction": {
+    "extracted_frames": 32
+  },
+  "procedural_action_count": 32,
+  "source_original_animation_used": false,
+  "limitations": [
+    "No se utiliza IA generativa ni un servicio de generación externo.",
+    "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
+    "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
+    "Las imágenes estáticas no contienen poses reales. Las ocho direcciones y acciones ausentes se aproximan mediante transformaciones 2D.",
+    "El SPR/ACT original no se utiliza como plantilla ni como fuente de movimiento."
+  ]
+}
