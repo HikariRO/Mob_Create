@@ -54,7 +54,7 @@ def analyze_pair(spr_path, act_path):
                 sprite_refs.append((sprite_type, sprite_index))
                 visual_refs.append(frame_hashes[absolute_index])
         unique_visuals = len(set(visual_refs))
-        sequence_signature = tuple(visual_refs)
+        sequence_signature = tuple(sprite_refs)
         if sequence_signature:
             sequence_groups.setdefault(sequence_signature, []).append(action_index)
         item = {
