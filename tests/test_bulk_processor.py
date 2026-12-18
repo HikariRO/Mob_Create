@@ -189,5 +189,29 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertGreaterEqual(result["source_animation_frames"], 2)
 
 
+    def test_long_reference_gif_is_sampled_to_four_frames_and_ro_sized_cycles(self):
+        from bulk_processor import _prepare_new_mob_frames
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            refs = root / "refs"
+            refs.mkdir()
+            frames = []
+            for index in range(24):
+                frame = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+                for x in range(8 + (index % 5), 20 + (index % 5)):
+                    for y in range(6, 26):
+                        frame.putpixel((x, y), (220, 80 + index, 40, 255))
+                frames.append(frame)
+            frames[0].save(refs / "long.gif", save_all=True, append_images=frames[1:],
+                           duration=80, loop=0, disposal=2)
+            result = _prepare_new_mob_frames(
+                {"reference_folder": str(refs), "references": [{"file": "long.gif"}]},
+                root / "ANIMACIONES")
+            self.assertEqual(result["source_animation_frames_available"], 24)
+            self.assertLessEqual(result["source_animation_frames"], 4)
+            self.assertEqual(result["idle_direction_frames"], 32)
+            self.assertEqual(result["generated_sprite_frame_estimate"], 120)
+            self.assertEqual(len(result["procedural_actions"]), 32)
+
 if __name__ == "__main__":
     unittest.main()
