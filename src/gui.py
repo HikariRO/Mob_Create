@@ -128,7 +128,7 @@ class App:
       self._log(f"  {ref['file']} · {ref.get('license') or 'licencia no indicada'} · {ref.get('source_url') or ''}")
      messagebox.showinfo('Búsqueda completada',msg)
     else:
-     msg=f"Lote: {res['processed']} procesados", {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
+     msg=f"Lote: {res['processed']} procesados, {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
      self.status.configure(text=msg); self._log(msg)
      if isinstance(res,dict) and res.get('errors'):
       for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
