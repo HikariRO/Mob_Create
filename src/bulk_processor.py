@@ -8,7 +8,7 @@ import traceback
 from pathlib import Path
 from PIL import Image
 
-from creator import search_web_references
+from creator import search_web_references, fetch_static_pokemon_references, _plain_text, _clean_mob_name
 from hikariro_toolkit import read_spr, parse_act, indexed_image
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
@@ -213,13 +213,13 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
                 if frames:
                     # Preferir una imagen con transparencia real y dimensiones razonables.
                     transparent = sum(1 for im in frames[:1] if im.getchannel("A").getextrema()[0] < 255)
-                    candidates.append((transparent, min(frames[0].width * frames[0].height, 4000000), path.name, frames))
+                    candidates.append((1 if is_animated else 0, transparent, min(frames[0].width * frames[0].height, 4000000), path.name, frames))
         except Exception:
             continue
     if not candidates:
         raise RuntimeError("Se encontraron referencias, pero ninguna se pudo abrir como imagen utilizable.")
-    candidates.sort(key=lambda item: (-item[0], abs(item[1] - 65536)))
-    _, _, chosen_name, frames = candidates[0]
+    candidates.sort(key=lambda item: (-item[0], -item[1], abs(item[2] - 65536)))
+    _, _, _, chosen_name, frames = candidates[0]
     # Normalizar todos los frames de un GIF a un lienzo común; en una imagen fija
     # solo habrá un frame y el ciclo de reposo se completará después con respiración 2D.
     normalized = []
@@ -269,6 +269,24 @@ def _unique_output_name(root, base):
     return candidate
 
 
+
+def _reference_relevance(name, record):
+    """Puntuación conservadora por coincidencia del nombre en el título del recurso."""
+    clean = _plain_text(_clean_mob_name(name)).casefold()
+    title = _plain_text(record.get("title", "")).casefold()
+    tokens = [t for t in re.findall(r"[a-z0-9]+", clean) if len(t) >= 3]
+    title_tokens = set(re.findall(r"[a-z0-9]+", title))
+    overlap = sum(1 for token in tokens if token in title_tokens)
+    if not overlap:
+        return 0
+    score = overlap * 10
+    if clean and clean in title:
+        score += 15
+    if "sprite" in title or "monster" in title or "ragnarok" in title:
+        score += 3
+    return score
+
+
 def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False):
     """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
     clean_name = str(name).strip()
@@ -276,7 +294,21 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         raise ValueError("Escribe el nombre del mob antes de procesarlo.")
     if progress:
         progress(f"Buscando referencias visuales online de {clean_name}...")
-    refs = search_web_references(clean_name, root, limit=24, progress=progress)
+    # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
+    # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
+    refs = fetch_static_pokemon_references(clean_name, root, progress=progress)
+    if refs is None:
+        refs = search_web_references(clean_name, root, limit=40, progress=progress)
+        ranked = sorted(
+            ((_reference_relevance(clean_name, record), record) for record in refs.get("references", [])),
+            key=lambda item: item[0], reverse=True,
+        )
+        relevant = [record for score, record in ranked if score > 0]
+        refs["references"] = relevant
+        refs["reference_count"] = len(relevant)
+        refs["relevance_scores"] = [score for score, record in ranked if score > 0]
+        if progress:
+            progress(f"Referencias relacionadas con el nombre: {len(relevant)} de {len(ranked)}; se descartan coincidencias sin relación textual.")
     if not refs.get("reference_count"):
         attempts = ", ".join(refs.get("search_variants", []))
         errors = refs.get("search_errors", [])
@@ -311,13 +343,17 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "reference_manifest": refs["manifest"],
         "prepared_png_folder": str(source),
         "reference_preparation": prepared,
-        "generation_method": "reference_based_no_template_no_original_animation",
+        "generation_method": "automatic_identity_resolved_reference_pipeline",
+        "reference_source_type": refs.get("source_type", "wikimedia_commons_ranked"),
+        "resolved_identity": refs.get("canonical_name") or refs.get("clean_name"),
+        "pokemon_id": refs.get("pokemon_id"),
         "new_spr": built["output_spr"],
         "extraction": {"extracted_frames": prepared["idle_direction_frames"]},
         "procedural_action_count": len(prepared["procedural_actions"]),
         "source_original_animation_used": False,
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
+            "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
             "Las imágenes estáticas no contienen poses reales. Las ocho direcciones y acciones ausentes se aproximan mediante transformaciones 2D.",
             "El SPR/ACT original no se utiliza como plantilla ni como fuente de movimiento."
