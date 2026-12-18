@@ -1,6 +1,11 @@
 # HikariRO Automatic Mob Creator
 
 ## Historial de cambios
+### 6.15.3
+- Se elimina la generación de caminar, ataque, daño y muerte mediante rotaciones, escalados, tintes y deformaciones de una imagen estática.
+- Se conservan únicamente los fotogramas reales de la referencia animada; las vistas no disponibles no se espejan ni rotan artificialmente.
+- Las acciones y direcciones ausentes usan fallbacks explícitos del ACT y se marcan como animación incompleta; no se presentan como movimientos reales.
+
 ### 6.15.2
 - La creación desde PNG exporta SPR 0x0201 con compresión RLE, en lugar de SPR 0x0200 sin compresión.
 - La creación desde PNG exporta ACT 0x0205 con capas de 44 bytes y tabla de anclajes por frame.
@@ -61,7 +66,7 @@
 ### 6.10.0
 - Simplificación de la interfaz: MOB EXISTENTE muestra únicamente PROCESAR MOB SELECCIONADO y PROCESAR TODOS LOS MOBS; CREAR DESDE CERO muestra únicamente PROCESAR MOB.
 - Ambos modos ejecutan un flujo único: búsqueda online de referencias, preparación de PNG de animación y generación de SPR/ACT nuevos.
-- La creación desde cero ya no exige elegir carpetas ni seleccionar manualmente un proveedor de sprites; prepara las imágenes localmente desde las referencias encontradas y genera ciclos 2D procedurales.
+- La creación desde cero prepara localmente los fotogramas reales de las referencias encontradas; no inventa movimientos cuando no existe una animación de origen.
 
 ### 6.9.0
 - Procesamiento masivo sin IA ni API: busca referencias web y reconstruye los SPR/ACT a partir de fotogramas reales compuestos desde las capas de cada frame ACT original.
@@ -103,7 +108,7 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 - **PROCESAR MOB SELECCIONADO**
 - **PROCESAR TODOS LOS MOBS**
 
-Cada proceso utiliza el nombre del mob para buscar referencias online y genera los PNG de animación a partir de esas referencias, completando las poses ausentes mediante ciclos 2D procedurales. **No reutiliza los frames, acciones, direcciones ni patrones del SPR/ACT original**: esos archivos solo sirven para identificar el nombre del mob y nunca se sobrescriben.
+Cada proceso utiliza el nombre del mob para buscar referencias online y prepara los PNG a partir de los fotogramas reales encontrados. Las acciones o direcciones ausentes quedan como fallbacks explícitos y el resultado se marca incompleto. **No reutiliza los frames, acciones, direcciones ni patrones del SPR/ACT original**: esos archivos solo sirven para identificar el nombre del mob y nunca se sobrescriben.
 
 ### Catálogo de The Spriters Resource
 Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
@@ -111,11 +116,11 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG, completa las animaciones ausentes con aproximaciones procedurales y construye el SPR/ACT.
+Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT; las acciones y direcciones no disponibles se indican como incompletas.
 
 No hay que elegir carpetas ni proporcionar una plantilla. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente. No se utilizan APIs generativas ni servicios de IA.
 
-**Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. Cuando no hay animaciones descargables, el programa aproxima esos movimientos con transformaciones 2D (rotación, escala, desplazamiento, transparencia y tinte). La selección automática ya no acepta una imagen sin coincidencia textual con el nombre del mob. El resultado tiene fotogramas diferenciados, pero no equivale a una animación dibujada frame a frame. El informe indica la referencia utilizada y qué partes son procedurales.
+**Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. El programa ya no simula esos movimientos mediante rotaciones, espejos, escalados o deformaciones 2D: conserva la vista y los fotogramas reales disponibles. Las acciones y direcciones ausentes se rellenan únicamente mediante fallbacks de visualización del ACT y quedan marcadas como incompletas. La selección automática sigue descartando imágenes sin coincidencia textual con el nombre del mob.
 
 En `RESULTADOS` se guardan exclusivamente los archivos finales `.spr` y `.act`, listos para copiar al servidor. Los PNG preparados, informes y datos auxiliares quedan en `PROYECTOS`.
 
