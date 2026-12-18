@@ -1,5 +1,6 @@
 import hashlib
 import sys
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +47,14 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertTrue(info["anchors_present"])
             self.assertEqual(info["actions"], 40)
             self.assertEqual(len(info["frames"]), 120)
+            # ACT 2.5 layer: both scales must be 1.0 and dimensions must
+            # match the indexed SPR frame (zero dimensions collapse rendering).
+            act_data = act.read_bytes()
+            first_layer = info["frames"][0]["layers"][0]
+            scale_x, scale_y = struct.unpack_from("<ff", act_data, first_layer + 20)
+            width, height = struct.unpack_from("<ii", act_data, first_layer + 36)
+            self.assertEqual((scale_x, scale_y), (1.0, 1.0))
+            self.assertEqual((width, height), indexed[0][:2])
 
     def test_single_reference_image_creates_valid_standalone_pair(self):
         with tempfile.TemporaryDirectory() as tmp:
