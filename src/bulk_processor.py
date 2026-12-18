@@ -321,7 +321,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "pokemon_id": refs.get("pokemon_id"),
         "new_spr": built["output_spr"],
         "extraction": {"extracted_frames": prepared["idle_direction_frames"]},
-        "procedural_action_count": 0,\n        "synthetic_pose_generation": False,
+        "procedural_action_count": 0,
+        "synthetic_pose_generation": False,
         "source_original_animation_used": False,
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
