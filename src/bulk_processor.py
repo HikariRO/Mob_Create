@@ -75,6 +75,10 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     counts = {str(index): 0 for index in range(info["actions"])}
+    # Crear incluso los slots vacíos, incluidos los últimos: no perder el total
+    # de acciones cuando el ACT termina con acciones sin fotogramas visibles.
+    for action_index in range(info["actions"]):
+        (destination / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
     frame_map = []
     for frame, layers in composed:
         if not layers:
