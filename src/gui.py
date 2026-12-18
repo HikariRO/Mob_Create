@@ -189,6 +189,8 @@ class App:
       ex=item.get('extraction',{})
       self._log(f"  {item['mob']}: {ex.get('extracted_frames',0)} frames reales · "
                 f"{item.get('reference_count',0)} referencias · "
+                f"{item.get('procedural_action_count',0)} acciones procedurales · "
+                f"{item.get('animation_quality','?')} · "
                 f"{'COMPLETO' if item.get('animation_complete') else 'INCOMPLETO'} · {item.get('new_spr','')}")
       missing=', '.join(item.get('missing_action_groups',[]))
       if missing: self._log(f"    Acciones ausentes: {missing}")
