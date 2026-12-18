@@ -90,10 +90,6 @@ class App:
     except Exception as e: errors.append({'file':spr.name,'error':str(e)})
    return {'processed':done,'errors':errors}
   self.start(f'Procesando {len(valid)} mobs con escalado automático 2x...',job)
- def create_new(self):
-  name=self.name.get().strip()
-  if not name: messagebox.showinfo('Nombre necesario','Escribe el nombre del Pokémon.'); return
-  self.start(f'Buscando referencias de {name} en PokéAPI...',lambda:fetch_pokemon(name,ROOT))
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
@@ -108,20 +104,7 @@ class App:
     self.status.configure(text=res); self._log(res)
    elif typ=='error':
     self.busy=False; self.progress.stop(); self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res); messagebox.showerror('Error',res)
-   elif isinstance(res,tuple):
-    self.busy=False; self.progress.stop()
-    folder,meta=res
-    self.last_reference_folder=Path(folder)
-    self.output_name.delete(0,'end'); self.output_name.insert(0,meta['name'].upper().replace('-','_'))
-    automatic=Path(folder)/'FRAMES_AUTO'
-    self.frames_dir=automatic if automatic.is_dir() else None
-    count=len(list(automatic.glob('*.png'))) if automatic.is_dir() else 0
-    if count:
-     self.frames_label.configure(text=f'{automatic} ({count} PNG · carga automática)')
-    msg=f"Referencias descargadas: {meta['name']} · altura {meta['height_m']} m · {folder} · {count} frames PNG"
-    self.status.configure(text='Referencias listas y frames cargados automáticamente.'); self._log(msg)
-    messagebox.showinfo('Referencias preparadas',msg+'\n\nLos frames ya están cargados. Pulsa CREAR SPR + ACT para generar el sprite sin seleccionar ninguna carpeta.')
-   else:
+   elif typ=='ok':
     self.busy=False; self.progress.stop()
     if isinstance(res,dict) and res.get('new_mob'):
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', 0)}.\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
