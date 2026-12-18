@@ -34,3 +34,8 @@ El ACT inicial incluye 40 acciones genéricas, cada una reproduciendo la secuenc
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
+
+
+## Búsqueda de referencias online para mobs existentes
+
+En la pestaña **MOB EXISTENTE** puedes buscar referencias para el mob seleccionado o usar **BUSCAR REFERENCIAS DE TODOS** para recorrer todos los SPR detectados. La búsqueda prueba variantes del nombre (espacios, guiones y contexto Ragnarok Online), combina resultados y evita descargar duplicados. Los resultados se guardan por mob en `PROYECTOS/<mob>/REFERENCIAS_WEB` junto con un manifiesto de fuentes y licencias. La búsqueda masiva continúa aunque falle un mob. Los resultados de Wikimedia Commons son referencias visuales y deben revisarse: no garantizan ser sprites originales ni animaciones.
