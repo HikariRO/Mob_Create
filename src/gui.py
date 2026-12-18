@@ -146,7 +146,10 @@ class App:
    elif typ=='ok':
     self.busy=False; self.progress.stop()
     if isinstance(res,dict) and res.get('new_mob'):
-     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', 0)}.\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
+     missing=res.get('missing_action_groups',[])
+     fallback_count=len(res.get('direction_fallbacks',[]))
+     animation_msg=('Animaciones configuradas.' if not missing and not fallback_count else f"ANIMACIÓN INCOMPLETA · faltan acciones: {', '.join(missing) or 'ninguna'} · direcciones con fallback: {fallback_count}.")
+     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
     elif isinstance(res,dict) and res.get('animation_analysis'):
