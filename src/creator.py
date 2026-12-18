@@ -2,7 +2,8 @@
 """Herramientas de referencia online y preparación de concepto pixel-art."""
 from __future__ import annotations
 import json, re, unicodedata, urllib.request, urllib.error
-from urllib.parse import urlencode
+from html.parser import HTMLParser
+from urllib.parse import urlencode, urljoin
 from pathlib import Path
 from PIL import Image, ImageOps, ImageFilter, ImageDraw, ImageSequence
 
@@ -153,6 +154,115 @@ def _reference_queries(name):
             if term.casefold() not in {x.casefold() for x in queries}:
                 queries.append(term)
     return queries
+
+
+SPRITERS_RESOURCE_GAME_URL = "https://www.spriters-resource.com/pc_computer/ragnarokonline/"
+SPRITERS_RESOURCE_TERMS_URL = "https://www.spriters-resource.com/page/tou/"
+
+
+class _SpritersAssetParser(HTMLParser):
+    """Extrae únicamente nombres y enlaces de fichas; nunca descarga los sprites."""
+    def __init__(self):
+        super().__init__()
+        self.assets = []
+        self._active = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        href = attrs.get("href", "")
+        if tag == "a" and re.search(r"/asset/\\d+/?", href):
+            self._active = {"url": urljoin(SPRITERS_RESOURCE_GAME_URL, href), "text": []}
+
+    def handle_data(self, data):
+        if self._active is not None:
+            self._active["text"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._active is not None:
+            name = re.sub(r"\\s+", " ", " ".join(self._active["text"])).strip()
+            if name:
+                self.assets.append({"name": name, "url": self._active["url"]})
+            self._active = None
+
+
+def _catalogue_key(value):
+    value = _plain_text(value).casefold()
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+
+
+def rank_spriters_resource_assets(name, assets, limit=12):
+    """Coincidencia conservadora: evita devolver monstruos con nombres parecidos."""
+    clean = _clean_mob_name(name) or str(name).strip()
+    query = _catalogue_key(clean)
+    if not query:
+        return []
+    query_tokens = set(query.split())
+    ranked = []
+    for asset in assets:
+        asset_name = str(asset.get("name", "")).strip()
+        candidate = _catalogue_key(asset_name)
+        if not candidate:
+            continue
+        tokens = set(candidate.split())
+        if candidate == query:
+            score = 100
+        elif candidate.startswith(query + " ") or query.startswith(candidate + " "):
+            score = 85
+        elif query_tokens and query_tokens.issubset(tokens):
+            score = 75
+        else:
+            overlap = len(query_tokens & tokens) / max(1, len(query_tokens))
+            score = int(overlap * 50) if overlap >= 0.8 else 0
+        if score:
+            ranked.append({**asset, "match_score": score})
+    ranked.sort(key=lambda item: (-item["match_score"], item["name"].casefold()))
+    return ranked[:max(1, min(int(limit), 30))]
+
+
+def search_spriters_resource(name, root, limit=12, progress=None):
+    """Busca nombres de mobs en el catálogo RO; solo conserva metadatos y enlaces."""
+    query = str(name).strip()
+    if not query:
+        return {"source": "The Spriters Resource", "reference_count": 0, "references": [], "error": "Nombre vacío"}
+    folder = Path(root) / "PROYECTOS" / slug(query) / "REFERENCIAS_WEB"
+    folder.mkdir(parents=True, exist_ok=True)
+    result = {
+        "source": "The Spriters Resource",
+        "source_url": SPRITERS_RESOURCE_GAME_URL,
+        "terms_url": SPRITERS_RESOURCE_TERMS_URL,
+        "query": query,
+        "reference_count": 0,
+        "references": [],
+        "usage_note": "Solo identificación y enlace. No descargar, extraer ni incorporar los archivos de esta web sin autorización escrita de los titulares.",
+    }
+    try:
+        if progress:
+            progress("Consultando catálogo de Ragnarok Online en The Spriters Resource (solo nombres y enlaces)...")
+        request = urllib.request.Request(
+            SPRITERS_RESOURCE_GAME_URL,
+            headers={"User-Agent": "HikariRO-Mob-Create/6.15 (catalogue lookup; no asset downloads)", "Accept": "text/html"},
+        )
+        with urllib.request.urlopen(request, timeout=25) as response:
+            html = response.read().decode("utf-8", errors="replace")
+        parser = _SpritersAssetParser()
+        parser.feed(html)
+        # El catálogo puede repetir enlaces en bloques responsive; deduplicar por URL.
+        unique = {asset["url"]: asset for asset in parser.assets}
+        matches = rank_spriters_resource_assets(query, list(unique.values()), limit=limit)
+        result["catalogue_assets_scanned"] = len(unique)
+        result["references"] = matches
+        result["reference_count"] = len(matches)
+        if progress:
+            progress(f"The Spriters Resource: {len(matches)} coincidencia(s) de nombre en {len(unique)} fichas examinadas.")
+    except Exception as exc:
+        result["error"] = str(exc)
+        if progress:
+            progress(f"No se pudo consultar The Spriters Resource: {exc}")
+    manifest = folder / "SPRITERS_RESOURCE_CATALOGO.json"
+    manifest.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    result["manifest"] = str(manifest)
+    return result
+
 
 def search_web_references(name, root, limit=20, progress=None):
     """Busca imágenes en Wikimedia Commons con consultas amplias y registra los fallos."""
