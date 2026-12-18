@@ -3,6 +3,13 @@
 
 ## Historial de cambios
 
+### 6.14.2
+- Se limita a cuatro el número de fotogramas seleccionados de GIFs de referencia largos, distribuidos a lo largo del ciclo y eliminando duplicados consecutivos.
+- Se reducen los ciclos procedurales por dirección a 3 frames de caminar, 3 de ataque, 2 de daño y 3 de muerte.
+- Para un GIF largo, la preparación genera aproximadamente 120 imágenes SPR únicas en el flujo automático (32 de reposo y 88 procedurales), en lugar de replicar decenas de frames en ocho direcciones.
+- El informe registra los frames disponibles, los seleccionados y una estimación del total generado.
+
+
 ### 6.14.1
 - Si ya existe un SPR/ACT generado, la interfaz pregunta si se desea sobrescribirlo o guardar con otro nombre; cancelar detiene la operación.
 - La sobrescritura afecta únicamente a RESULTADOS y los datos de trabajo del proyecto; nunca modifica los SPR/ACT originales de ENTRADA.
@@ -55,7 +62,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.14.1
+## Versión 6.14.2
 
 - Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
