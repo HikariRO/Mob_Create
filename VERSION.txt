@@ -1,2 +1,1 @@
-HikariRO Automatic Mob Creator 6.5.0
-Búsqueda y descarga de referencias web para mobs existentes, sin modificar los originales.
+6.6.0
