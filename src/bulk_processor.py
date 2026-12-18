@@ -113,6 +113,13 @@ def _create_procedural_missing_actions(destination, progress=None):
         except Exception:
             continue
         width, height = base.size
+        if len(idle_files) == 1:
+            breathe_dir = idle_root / str(direction)
+            for index, (sx, sy, dy) in enumerate(((1.00, 0.96, 1), (1.00, 1.00, 0), (1.00, 1.04, -1), (1.00, 1.00, 0))):
+                _procedural_pose(base, scale_x=sx, scale_y=sy, dy=dy).save(
+                    breathe_dir / f"procedural_breathe_{index:03d}.png")
+            generated.append({"action": "idle", "direction": direction, "frames": 4,
+                              "method": "2D breathing transform of single idle frame"})
         definitions = {
             "walk": [
                 (1.00, 0.96, -5, -1, 1, None, 255),
