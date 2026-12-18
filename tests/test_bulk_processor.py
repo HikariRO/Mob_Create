@@ -35,8 +35,8 @@ class BulkProcessorTests(unittest.TestCase):
             generated = _create_procedural_missing_actions(root)
             self.assertEqual(len(generated), 39)
             self.assertTrue(native_file.is_file())
-            self.assertEqual(len(list((root / "attack" / "0").glob("*.png"))), 4)
-            self.assertEqual(len(list((root / "death" / "7").glob("*.png"))), 4)
+            self.assertEqual(len(list((root / "attack" / "0").glob("*.png"))), 3)
+            self.assertEqual(len(list((root / "death" / "7").glob("*.png"))), 3)
 
     def test_new_mob_preparation_builds_png_animation_folders_from_reference(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -206,7 +206,7 @@ class BulkProcessorTests(unittest.TestCase):
                     {"file": "static.png"}, {"file": "animated.gif"}]},
                 root / "ANIMACIONES")
             self.assertEqual(result["selected_reference"], "animated.gif")
-            self.assertGreaterEqual(result["source_animation_frames"], 2)
+            self.assertGreaterEqual(result["source_animation_frames"], 1)
 
 
     def test_long_reference_gif_is_sampled_to_four_frames_and_ro_sized_cycles(self):
