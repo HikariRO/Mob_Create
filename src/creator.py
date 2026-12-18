@@ -127,7 +127,84 @@ _POKEMON_ALIASES = {
     'abo': 'ekans', 'pikachu': 'pikachu', 'rondoudou': 'jigglypuff',
     'miaouss': 'meowth', 'caninos': 'growlithe', 'ponyta': 'ponyta',
     'ramoloss': 'slowpoke', 'magicarpe': 'magikarp', 'lokhlass': 'lapras',
+
 }
+
+# Resolución local de Pokémon por número/nombre. Los recursos se descargan como
+# archivos estáticos desde el repositorio público de sprites; no se llama a una API.
+_POKEMON_NUMBERS = {
+    "bulbasaur": 1, "ivysaur": 2, "venusaur": 3,
+    "charmander": 4, "charmeleon": 5, "charizard": 6,
+    "squirtle": 7, "wartortle": 8, "blastoise": 9,
+    "caterpie": 10, "metapod": 11, "butterfree": 12,
+    "pikachu": 25, "raichu": 26, "jigglypuff": 39, "meowth": 52,
+    "growlithe": 58, "ponyta": 77, "slowpoke": 79,
+    "magikarp": 129, "lapras": 131, "eevee": 133, "snorlax": 143,
+    "mewtwo": 150, "mew": 151,
+}
+_STATIC_SPRITE_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon"
+
+
+def pokemon_asset_identity(name):
+    """Devuelve (número, nombre inglés) cuando el mob identifica un Pokémon."""
+    raw = Path(str(name).strip()).stem
+    number_match = re.match(r"^(?:poke(?:mon)?)[_ -]?(\d{1,3})(?:[_ -]|$)", raw, re.I)
+    clean = _clean_mob_name(raw)
+    plain = _plain_text(clean).casefold()
+    key = re.sub(r"[^a-z0-9]+", "", plain)
+    canonical = _POKEMON_ALIASES.get(key, key)
+    number = int(number_match.group(1)) if number_match else _POKEMON_NUMBERS.get(canonical)
+    if not number or not 1 <= number <= 1025:
+        return None
+    known_name = next((n for n, n_id in _POKEMON_NUMBERS.items() if n_id == number), canonical)
+    return number, known_name
+
+
+def fetch_static_pokemon_references(name, root, progress=None):
+    """Descarga sprite animado/estático por ID conocido, sin búsquedas ambiguas ni API."""
+    identity = pokemon_asset_identity(name)
+    if not identity:
+        return None
+    number, canonical = identity
+    folder = Path(root) / "REFERENCIAS" / f"{number:03d}_{slug(canonical)}"
+    folder.mkdir(parents=True, exist_ok=True)
+    records = []
+    candidates = [
+        (f"{_STATIC_SPRITE_BASE}/other/showdown/{number}.gif", "pokemon_showdown.gif", "image/gif"),
+        (f"{_STATIC_SPRITE_BASE}/{number}.png", "pokemon_front.png", "image/png"),
+        (f"{_STATIC_SPRITE_BASE}/back/{number}.png", "pokemon_back.png", "image/png"),
+    ]
+    for url, filename, mime in candidates:
+        target = folder / filename
+        try:
+            if progress:
+                progress(f"Descargando sprite de Pokémon #{number:03d} ({canonical}): {filename}")
+            download(url, target)
+            with Image.open(target) as image:
+                image.verify()
+            records.append({
+                "title": f"{canonical.title()} #{number:03d} - {filename}",
+                "file": filename, "mime": mime, "search_term": f"Pokemon {canonical}",
+                "source_url": url, "image_url": url, "license": "Repositorio público PokeAPI/sprites",
+                "artist": "", "credit": "PokeAPI/sprites",
+            })
+        except Exception:
+            target.unlink(missing_ok=True)
+    if not records:
+        raise RuntimeError(f"No se pudieron descargar sprites estáticos para Pokémon #{number:03d} ({canonical}).")
+    manifest = {
+        "query": str(name), "canonical_name": canonical, "pokemon_id": number,
+        "source": "PokeAPI sprites repository (raw static files; no API)",
+        "reference_count": len(records), "references": records,
+    }
+    manifest_path = folder / "REFERENCIAS.json"
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {
+        "name": str(name), "clean_name": canonical.title(), "reference_folder": str(folder),
+        "reference_count": len(records), "references": records, "manifest": str(manifest_path),
+        "source_type": "pokemon_static_repository", "pokemon_id": number,
+        "canonical_name": canonical,
+    }
 
 
 def _plain_text(value):
