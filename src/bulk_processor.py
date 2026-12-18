@@ -125,24 +125,20 @@ def _create_procedural_missing_actions(destination, progress=None):
                 (1.00, 0.96, -5, -1, 1, None, 255),
                 (0.98, 1.04, 4, 1, -2, None, 255),
                 (1.00, 0.96, 5, -1, 2, None, 255),
-                (0.98, 1.04, -4, 1, -1, None, 255),
             ],
             "attack": [
                 (1.00, 1.00, -4, 0, 0, None, 255),
                 (1.12, 0.96, -10, max(1, width // 14), 0, None, 255),
                 (1.18, 0.92, -14, max(2, width // 8), 0, None, 255),
-                (1.00, 1.00, 4, 0, 0, None, 255),
             ],
             "damage": [
                 (1.00, 1.00, 7, -2, 0, (255, 40, 40), 255),
                 (0.96, 1.02, 12, 2, 0, (255, 30, 30), 255),
-                (1.00, 1.00, 5, -1, 0, (255, 40, 40), 255),
             ],
             "death": [
                 (1.00, 0.96, 18, 0, max(1, height // 12), None, 255),
                 (0.94, 0.90, 42, 0, max(2, height // 7), None, 220),
                 (0.88, 0.78, 72, 0, max(3, height // 4), None, 170),
-                (0.82, 0.62, 88, 0, max(4, height // 3), None, 110),
             ],
         }
         for action, poses in definitions.items():
@@ -203,23 +199,32 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
         try:
             with Image.open(path) as source:
                 is_animated = bool(getattr(source, "is_animated", False))
+                raw_frame_count = int(getattr(source, "n_frames", 1))
                 frames = []
                 if is_animated:
-                    for index in range(min(getattr(source, "n_frames", 1), 32)):
+                    # Un mob RO no necesita decenas de frames de reposo procedentes del GIF.
+                    selected_count = min(raw_frame_count, 4)
+                    selected_indexes = ([0] if selected_count == 1 else sorted({
+                        round(index * (raw_frame_count - 1) / (selected_count - 1))
+                        for index in range(selected_count)
+                    }))
+                    for index in selected_indexes:
                         source.seek(index)
-                        frames.append(source.convert("RGBA"))
+                        frame = source.convert("RGBA")
+                        if not frames or frame.tobytes() != frames[-1].tobytes():
+                            frames.append(frame)
                 else:
                     frames.append(source.convert("RGBA"))
                 if frames:
                     # Preferir una imagen con transparencia real y dimensiones razonables.
                     transparent = sum(1 for im in frames[:1] if im.getchannel("A").getextrema()[0] < 255)
-                    candidates.append((1 if is_animated else 0, transparent, min(frames[0].width * frames[0].height, 4000000), path.name, frames))
+                    candidates.append((1 if is_animated else 0, transparent, min(frames[0].width * frames[0].height, 4000000), path.name, frames, raw_frame_count))
         except Exception:
             continue
     if not candidates:
         raise RuntimeError("Se encontraron referencias, pero ninguna se pudo abrir como imagen utilizable.")
     candidates.sort(key=lambda item: (-item[0], -item[1], abs(item[2] - 65536)))
-    _, _, _, chosen_name, frames = candidates[0]
+    _, _, _, chosen_name, frames, raw_source_frame_count = candidates[0]
     # Normalizar todos los frames de un GIF a un lienzo común; en una imagen fija
     # solo habrá un frame y el ciclo de reposo se completará después con respiración 2D.
     normalized = []
@@ -254,7 +259,9 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
             idle_frames.append(str(output_frame))
     procedural = _create_procedural_missing_actions(destination, progress)
     return {"selected_reference": chosen_name, "source_animation_frames": len(frames),
+            "source_animation_frames_available": raw_source_frame_count,
             "idle_direction_frames": len(idle_frames), "procedural_actions": procedural,
+            "generated_sprite_frame_estimate": len(idle_frames) + sum(item["frames"] for item in procedural),
             "source_image": str(Path(reference_result["reference_folder"]) / chosen_name)}
 
 
