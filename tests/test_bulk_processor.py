@@ -33,7 +33,7 @@ class BulkProcessorTests(unittest.TestCase):
             native_file = native / "native.png"
             Image.new("RGBA", (24, 32), (10, 200, 30, 255)).save(native_file)
             generated = _create_procedural_missing_actions(root)
-            self.assertEqual(len(generated), 31)
+            self.assertEqual(len(generated), 39)
             self.assertTrue(native_file.is_file())
             self.assertEqual(len(list((root / "attack" / "0").glob("*.png"))), 4)
             self.assertEqual(len(list((root / "death" / "7").glob("*.png"))), 4)
