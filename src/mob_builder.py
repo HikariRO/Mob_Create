@@ -63,7 +63,7 @@ def _png_files(folder: Path):
 
 def _frame_sort_key(path: Path):
     return tuple(int(part) if part.isdigit() else part.casefold()
-                 for part in re.split(r"(\\d+)", path.name))
+                 for part in re.split(r"(\d+)", path.name))
 
 
 def _load_animation_sources(frames_dir: Path, progress=None):
