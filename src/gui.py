@@ -9,6 +9,7 @@ from PIL import Image
 from hikariro_toolkit import process_pair
 from creator import fetch_pokemon, search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
+from animation_validator import analyze_pair
 
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'; REF_DIR=ROOT/'REFERENCIAS'
@@ -32,7 +33,7 @@ class App:
   box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True); self.tree=ttk.Treeview(box,columns=('name','spr','act','state'),show='headings');
   for c,t,w in [('name','MOB / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]: self.tree.heading(c,text=t); self.tree.column(c,width=w,anchor='w')
   self.tree.pack(fill='both',expand=True,padx=8,pady=8)
-  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS ONLINE',self.search_selected_refs,'#725b36').pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS DE TODOS',self.search_all_refs,'#725b36').pack(side='left'); self.lab(p,'Busca referencias del mob seleccionado o de todos los mobs detectados. Los originales no se modifican.',9,MUTED).pack(anchor='w')
+  row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=12); self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,8)); self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS ONLINE',self.search_selected_refs,'#725b36').pack(side='left',padx=(0,8)); self.btn(row,'BUSCAR REFERENCIAS DE TODOS',self.search_all_refs,'#725b36').pack(side='left'); self.btn(row,'ANALIZAR ANIMACIÓN',self.analyze_selected,'#52657a').pack(side='left',padx=(8,0)); self.lab(p,'Busca referencias del mob seleccionado o de todos los mobs detectados. Los originales no se modifican.',9,MUTED).pack(anchor='w')
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(42,8))
@@ -71,6 +72,16 @@ class App:
    if spr.suffix.lower()!='.spr': continue
    act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT')); self.items.append((iid,spr,act))
   self._log(f'Escaneo: {len(self.items)} SPR detectados.')
+ def analyze_selected(self):
+  sel=self.tree.selection()
+  if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob para analizar sus animaciones.'); return
+  item=next((x for x in self.items if x[0]==sel[0]),None)
+  if not item or not item[2]: messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente.'); return
+  self.start(f'Analizando animaciones de {item[1].stem}...',lambda:{'animation_analysis':True,'report':analyze_pair(item[1],item[2])})
+ def process_with_diagnostics(self,spr,act):
+  result=process_pair(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)))
+  result['animation_validation']=analyze_pair(spr,act)
+  return result
  def search_selected_refs(self):
   sel=self.tree.selection()
   if not sel:
@@ -95,7 +106,7 @@ class App:
   if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob de la lista.'); return
   item=next(x for x in self.items if x[0]==sel[0]);
   if not item[2]: messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente.'); return
-  self.start(f'Procesando {item[1].stem} con escalado automático 2x...',lambda:process_pair(item[1],item[2],ROOT,progress=lambda m:self.q.put(('progress',m))))
+  self.start(f'Procesando {item[1].stem} con escalado automático 2x...',lambda:self.process_with_diagnostics(item[1],item[2]))
  def all(self):
   valid=[x for x in self.items if x[2]]
   if not valid: messagebox.showinfo('Sin mobs','No hay pares SPR + ACT completos en ENTRADA.'); return
@@ -104,7 +115,7 @@ class App:
    done=0; errors=[]
    for _,spr,act in valid:
     try:
-     process_pair(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m))); done+=1
+     self.process_with_diagnostics(spr,act); done+=1
      self.q.put(('progress',f'Completado: {spr.stem} ({done}/{len(valid)})'))
     except Exception as e: errors.append({'file':spr.name,'error':str(e)})
    return {'processed':done,'errors':errors}
@@ -129,6 +140,13 @@ class App:
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', 0)}.\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='Creación automática completada: SPR + ACT generados y verificados.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
+    elif isinstance(res,dict) and res.get('animation_analysis'):
+     report=res['report']
+     msg=f"Estado: {report['animation_status']}\\nAcciones: {report['action_count']} · estáticas: {len(report['static_actions'])} · vacías: {len(report['empty_actions'])} · referencias SPR inválidas: {len(report['invalid_sprite_references'])}."
+     self.status.configure(text=f"Análisis terminado: {report['animation_status']}."); self._log(msg)
+     for action in report['actions']:
+      self._log(f"  Acción {action['action']:02d}: {action['frames']} frames, {action['unique_visual_frames']} visuales distintos" + (" · ESTÁTICA" if action['visually_static'] else "") + (" · VACÍA" if action['empty'] else ""))
+     messagebox.showinfo('Diagnóstico de animación',msg+'\\n\\nNo se han modificado los archivos.')
     elif isinstance(res,dict) and res.get('searched') is not None:
      msg=(f"Lote terminado: {res['searched']} mobs revisados; {res['successful']} con referencias; "
           f"{res['empty']} sin resultados; {res['references']} imágenes descargadas; "
@@ -149,6 +167,9 @@ class App:
       for err in res['errors']: self._log(f"ERROR {err['file']}: {err['error']}")
      elif isinstance(res,dict) and res.get('factor'):
       self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
+      av=res.get('animation_validation',{})
+      if av:
+       self._log(f"Animación de origen: {av.get('animation_status')} · {len(av.get('static_actions',[]))} acciones estáticas · {len(av.get('empty_actions',[]))} vacías.")
      self.refresh()
   except queue.Empty: pass
   self.root.after(120,self.poll)
