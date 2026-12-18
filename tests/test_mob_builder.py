@@ -85,6 +85,25 @@ class StandaloneMobBuilderTests(unittest.TestCase):
                 first_refs.append(int.from_bytes(data[layer + 8:layer + 12], "little", signed=True))
             self.assertEqual(first_refs, [0, 1, 2, 3, 4])
 
+
+    def test_eight_direction_folders_are_used_per_action(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = root / "directional"
+            for action_index, action in enumerate(("idle", "walk", "attack", "damage", "death")):
+                for direction in range(8):
+                    folder = frames / action / str(direction)
+                    folder.mkdir(parents=True)
+                    color = (action_index * 40, direction * 25, 100, 255)
+                    Image.new("RGBA", (12, 12), color).save(folder / "frame.png")
+            result = create_from_pngs(frames, root, "DIRECTIONAL")
+            self.assertEqual(result["missing_action_groups"], [])
+            self.assertEqual(result["direction_fallbacks"], [])
+            self.assertTrue(result["animation_complete"])
+            _, info = parse_act(root / "RESULTADOS" / "DIRECTIONAL.act")
+            self.assertEqual(info["actions"], 40)
+            self.assertEqual(len(info["frames"]), 40)
+
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
