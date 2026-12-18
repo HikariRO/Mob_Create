@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """HikariRO Automatic Mob Creator 6.2"""
 from __future__ import annotations
-import sys, threading, queue, subprocess
+import sys, threading, queue, subprocess, re
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
