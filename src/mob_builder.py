@@ -26,51 +26,136 @@ def discover_templates(root: Path) -> list[dict]:
     return []
 
 
-def _build_act(frame_count: int, actions: int = DEFAULT_ACTIONS) -> bytes:
-    """ACT 2.3 mínimo: cada acción reproduce la secuencia PNG aportada."""
-    if frame_count < 1:
-        raise ValueError("Se necesita al menos un PNG.")
+def _build_act(sequences: list[list[int]], actions: int = DEFAULT_ACTIONS) -> bytes:
+    """ACT 2.3 con una secuencia SPR explícita por cada acción."""
+    if len(sequences) != actions:
+        raise ValueError("Se necesita una secuencia definida para cada acción ACT.")
     data = bytearray(b"AC")
     data += struct.pack("<HH", 0x0203, actions)
     data += bytes(10)
-    for _action in range(actions):
-        data += struct.pack("<I", frame_count)
-        for sprite_index in range(frame_count):
+    for sequence in sequences:
+        data += struct.pack("<I", len(sequence))
+        for sprite_index in sequence:
+            if sprite_index < 0:
+                raise ValueError("Índice SPR no válido en secuencia ACT.")
             data += bytes(32)
             data += struct.pack("<I", 1)
-            data += struct.pack("<iiiI4Bfii",
-                                0, 0, sprite_index, 0,
-                                255, 255, 255, 255,
-                                1.0, 0, 1)
+            data += struct.pack("<iiiI4Bfii", 0, 0, sprite_index, 0, 255, 255, 255, 255, 1.0, 0, 1)
             data += struct.pack("<i", -1)
     data += struct.pack("<i", 0)
     data += struct.pack("<" + "f" * actions, *([DEFAULT_INTERVAL] * actions))
     return bytes(data)
 
 
+_ACTION_ALIASES = {
+    "idle": ("idle", "stand", "standing", "reposo", "quieto"),
+    "walk": ("walk", "walking", "move", "movement", "caminar", "andar"),
+    "attack": ("attack", "attacking", "atk", "atacar", "ataque"),
+    "damage": ("damage", "hit", "hurt", "flinch", "danio", "daño", "golpe"),
+    "death": ("death", "dead", "die", "dying", "muerte", "morir"),
+}
+_DIRECTIONS = tuple(str(i) for i in range(8))
+
+
+def _load_animation_sources(frames_dir: Path, progress=None):
+    """Carga PNGs planos como reposo y subcarpetas nombradas como acciones/direcciones.
+
+    Ejemplo: idle/*.png, walk/*.png, attack/0/*.png ... attack/7/*.png,
+    damage/*.png y death/*.png. Las direcciones son slots numéricos 0..7.
+    """
+    images = []
+    action_dirs = {}
+    for canonical, aliases in _ACTION_ALIASES.items():
+        folder = next((frames_dir / name for name in aliases if (frames_dir / name).is_dir()), None)
+        if folder:
+            action_dirs[canonical] = folder
+
+    def load_files(files, label):
+        indexes = []
+        for path in sorted(files, key=lambda p: p.name.casefold()):
+            if progress:
+                progress(f"Leyendo {label}: {path.name}")
+            with Image.open(path) as opened:
+                image = opened.convert("RGBA")
+            if not 1 <= image.width <= 2048 or not 1 <= image.height <= 2048:
+                raise ValueError(f"{path.name}: dimensiones no válidas (máximo 2048x2048).")
+            indexes.append(len(images))
+            images.append(image)
+        return indexes
+
+    idle_folder = action_dirs.get("idle")
+    idle_common = load_files(list(idle_folder.glob("*.png")), "idle") if idle_folder else load_files(list(frames_dir.glob("*.png")), "idle")
+    idle_dirs = {}
+    if idle_folder:
+        for direction in _DIRECTIONS:
+            sub = idle_folder / direction
+            if sub.is_dir():
+                idle_dirs[direction] = load_files(list(sub.glob("*.png")), f"idle/{direction}")
+    if not idle_common:
+        idle_common = next((seq for seq in idle_dirs.values() if seq), [])
+    if not idle_common:
+        raise ValueError("No hay frames PNG de reposo. Añade PNGs en la raíz o en la carpeta idle/.")
+
+    action_data = {"idle": {"common": idle_common, "directions": idle_dirs}}
+    for action, folder in action_dirs.items():
+        if action == "idle":
+            continue
+        common = load_files(list(folder.glob("*.png")), action)
+        directions = {}
+        for direction in _DIRECTIONS:
+            sub = folder / direction
+            if sub.is_dir():
+                directions[direction] = load_files(list(sub.glob("*.png")), f"{action}/{direction}")
+        if not common:
+            common = next((seq for seq in directions.values() if seq), [])
+        action_data[action] = {"common": common, "directions": directions}
+
+    sequences = []
+    missing_groups = []
+    direction_fallbacks = []
+    for action in ("idle", "walk", "attack", "damage", "death"):
+        source = action_data.get(action)
+        if not source or not (source["common"] or source["directions"]):
+            if action != "idle":
+                missing_groups.append(action)
+            source = action_data["idle"]
+        for direction in _DIRECTIONS:
+            sequence = source["directions"].get(direction) or source["common"]
+            if not sequence:
+                sequence = idle_dirs.get(direction) or idle_common
+            if action != "idle" and (action not in action_data or
+                    not (action_data[action]["directions"].get(direction) or action_data[action]["common"])):
+                direction_fallbacks.append({"action": action, "direction": int(direction)})
+            sequences.append(list(sequence))
+
+    meta = {
+        "action_sources": {
+            action: {
+                "available": action in action_data and bool(action_data[action]["common"] or action_data[action]["directions"]),
+                "common_frames": len(action_data.get(action, {}).get("common", [])),
+                "directional_slots": sorted(int(d) for d, seq in action_data.get(action, {}).get("directions", {}).items() if seq),
+            } for action in _ACTION_ALIASES
+        },
+        "missing_action_groups": missing_groups,
+        "direction_fallbacks": direction_fallbacks,
+        "action_slot_order": ["idle", "walk", "attack", "damage", "death"],
+        "directions_per_group": 8,
+    }
+    return images, sequences, meta
+
+
 def create_from_pngs(frames_dir, root, output_name, progress=None):
-    """Genera SPR indexado con imágenes visibles y ACT 2.3, sin plantilla."""
+    """Genera SPR/ACT autónomos a partir de secuencias PNG organizadas por acción."""
     frames_dir = Path(frames_dir).resolve()
     root = Path(root).resolve()
     name = safe_name(output_name)
     if not frames_dir.is_dir():
         raise FileNotFoundError("No se encuentra la carpeta de PNG.")
-    pngs = sorted((p for p in frames_dir.iterdir()
-                   if p.is_file() and p.suffix.lower() == ".png"),
-                  key=lambda p: p.name.casefold())
-    if not pngs:
+    images, action_sequences, animation_meta = _load_animation_sources(frames_dir, progress)
+    if not images:
         raise ValueError("La carpeta seleccionada no contiene archivos PNG.")
-    if len(pngs) > 1000:
+    if len(images) > 1000:
         raise ValueError("Máximo 1000 PNG por creación.")
-    images = []
-    for i, path in enumerate(pngs, 1):
-        if progress:
-            progress(f"Leyendo gráfico {i}/{len(pngs)}: {path.name}")
-        with Image.open(path) as opened:
-            image = opened.convert("RGBA")
-        if image.width < 1 or image.height < 1 or image.width > 2048 or image.height > 2048:
-            raise ValueError(f"{path.name}: dimensiones no válidas (máximo 2048x2048).")
-        images.append(image)
 
     output = root / "RESULTADOS"
     output.mkdir(parents=True, exist_ok=True)
@@ -79,28 +164,31 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
     validation_path = output / f"{name}_VALIDACION.json"
     if spr_path.exists() or act_path.exists() or validation_path.exists():
         raise FileExistsError(f"Ya existe una salida llamada {name} en RESULTADOS. Elige otro nombre.")
-
     project = root / "PROYECTOS" / f"CREAR_{name}"
     if project.exists():
         raise FileExistsError(f"Ya existe el proyecto {project}. Elige otro nombre.")
     project.mkdir(parents=True)
-    # Exportar como sprites indexados: evita el formato RGBA-only que dejaba
-    # capas ACT sin referencias visibles en clientes RO que esperan índices SPR.
     palette = _build_palette(images)
     indexed_frames = [(im.width, im.height, _to_indices(im, palette)) for im in images]
     temp_spr = project / f"{name}.spr"
     write_spr(temp_spr, 0x0200, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
-    temp_act.write_bytes(_build_act(len(images)))
+    temp_act.write_bytes(_build_act(action_sequences))
 
     version, indexed, rgba, _ = read_spr(temp_spr)
-    _, act_info = parse_act(temp_act)
+    act_bytes, act_info = parse_act(temp_act)
+    expected_act_frames = sum(len(seq) for seq in action_sequences)
     if version != 0x0200 or len(indexed) != len(images) or rgba:
-        raise RuntimeError("La validación del SPR generado ha fallado: cantidad de imágenes indexadas incorrecta.")
+        raise RuntimeError("La validación del SPR generado ha fallado.")
     if any(not any(pixels) for _, _, pixels in indexed):
         raise RuntimeError("El SPR contiene uno o más frames completamente vacíos.")
-    if act_info["actions"] != DEFAULT_ACTIONS or len(act_info["frames"]) != DEFAULT_ACTIONS * len(images):
+    if act_info["actions"] != DEFAULT_ACTIONS or len(act_info["frames"]) != expected_act_frames:
         raise RuntimeError("La validación del ACT generado ha fallado.")
+    for frame in act_info["frames"]:
+        for layer_offset in frame["layers"]:
+            sprite_index = struct.unpack_from("<i", act_bytes, layer_offset + 8)[0]
+            if sprite_index < 0 or sprite_index >= len(indexed):
+                raise RuntimeError(f"El ACT referencia un frame SPR inexistente: {sprite_index}.")
 
     temp_out_spr = output / f".{name}.spr.tmp"
     temp_out_act = output / f".{name}.act.tmp"
@@ -121,13 +209,15 @@ def create_from_pngs(frames_dir, root, output_name, progress=None):
         "spr_version": f"0x{version:04X}",
         "indexed_sprites": len(indexed),
         "rgba_sprites": len(rgba),
-        "source_pngs": [p.name for p in pngs],
+        "source_pngs": len(images),
         "act_version": f"0x{act_info['version']:04X}",
         "act_actions": act_info["actions"],
         "act_frames": len(act_info["frames"]),
         "output_spr": str(spr_path),
         "output_act": str(act_path),
-        "note": "SPR indexado con paleta compartida y transparencia reservada; ACT genérico: las 40 acciones reproducen la secuencia PNG aportada. Para movimientos específicos, preparar secuencias por acción y dirección."
+        **animation_meta,
+        "animation_complete": not animation_meta["missing_action_groups"] and not animation_meta["direction_fallbacks"],
+        "note": "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática.",
     }
     validation_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
