@@ -1,5 +1,15 @@
 # HikariRO Automatic Mob Creator
 
+## Historial de cambios
+
+### 6.15.0
+- Se incorpora una consulta del catálogo de Ragnarok Online de The Spriters Resource para identificar mobs por nombre y ofrecer enlaces a sus fichas.
+- La búsqueda normaliza prefijos técnicos, separadores y acentos, y prioriza coincidencias exactas para reducir falsos positivos.
+- Solo se guardan nombres, puntuaciones y enlaces en `SPRITERS_RESOURCE_CATALOGO.json`; no se descargan ni incorporan imágenes de esa web al SPR/ACT.
+- Se conserva la búsqueda de referencias visuales existente como fuente independiente para la generación automática.
+- El informe de cada mob incluye las coincidencias del catálogo y la advertencia de uso/licencia.
+
+
 
 ## Historial de cambios
 
@@ -62,7 +72,7 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
-## Versión 6.14.2
+## Versión 6.15.0
 
 - Procesamiento de mobs existentes SPR/ACT con escalado sin alterar los originales.\n- Procesamiento masivo reconstruye pares SPR/ACT nuevos usando las capas de animación reales del ACT original; consulta referencias online, pero no usa IA, APIs generativas ni servicios de pago.
 - Diagnóstico de animación para detectar acciones vacías, acciones con un solo frame visual, referencias SPR inválidas y secuencias de acciones repetidas.
@@ -86,6 +96,11 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 - **PROCESAR TODOS LOS MOBS**
 
 Cada proceso utiliza el nombre del mob para buscar referencias online y genera los PNG de animación a partir de esas referencias, completando las poses ausentes mediante ciclos 2D procedurales. **No reutiliza los frames, acciones, direcciones ni patrones del SPR/ACT original**: esos archivos solo sirven para identificar el nombre del mob y nunca se sobrescriben.
+
+### Catálogo de The Spriters Resource
+Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
+
+**Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
 Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG, completa las animaciones ausentes con aproximaciones procedurales y construye el SPR/ACT.
