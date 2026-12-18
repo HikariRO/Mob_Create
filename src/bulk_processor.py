@@ -8,7 +8,7 @@ import traceback
 from pathlib import Path
 from PIL import Image
 
-from creator import search_web_references, fetch_static_pokemon_references, _plain_text, _clean_mob_name
+from creator import search_web_references, fetch_static_pokemon_references, pokemon_asset_identity, _plain_text, _clean_mob_name
 from hikariro_toolkit import read_spr, parse_act, indexed_image
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
@@ -272,7 +272,9 @@ def _unique_output_name(root, base):
 
 def _reference_relevance(name, record):
     """Puntuación conservadora por coincidencia del nombre en el título del recurso."""
-    clean = _plain_text(_clean_mob_name(name)).casefold()
+    identity = pokemon_asset_identity(name)
+    clean = identity[1] if identity else _clean_mob_name(name)
+    clean = _plain_text(clean).casefold()
     title = _plain_text(record.get("title", "")).casefold()
     tokens = [t for t in re.findall(r"[a-z0-9]+", clean) if len(t) >= 3]
     title_tokens = set(re.findall(r"[a-z0-9]+", title))
