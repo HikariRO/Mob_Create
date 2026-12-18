@@ -26,27 +26,43 @@ def discover_templates(root: Path) -> list[dict]:
     return []
 
 
-def _build_act(sequences: list[list[int]], actions: int = DEFAULT_ACTIONS) -> bytes:
-    """ACT 2.5 compatible con la estructura observada en mobs oficiales.
+def _build_act(
+    sequences: list[list[int]],
+    sprite_dimensions: list[tuple[int, int]],
+    actions: int = DEFAULT_ACTIONS,
+) -> bytes:
+    """Construye ACT 2.5 con capas completas de 44 bytes.
 
-    Cada frame contiene cabecera de 32 bytes, capas de 44 bytes, evento y
-    tabla de anclajes (vacía cuando no se necesitan). El índice SPR permanece
-    en el desplazamiento +8 de cada capa.
+    En ACT 2.5 cada capa almacena escala X/Y, tipo SPR y dimensiones
+    explícitas. Las dimensiones deben coincidir con el frame indexado al que
+    apunta la capa; dejarlas a cero provoca que algunos clientes aplasten o
+    no dibujen correctamente el sprite.
     """
     if len(sequences) != actions:
         raise ValueError("Se necesita una secuencia definida para cada acción ACT.")
+    if not sprite_dimensions:
+        raise ValueError("Se necesitan dimensiones de SPR para construir el ACT.")
     data = bytearray(b"AC")
     data += struct.pack("<HH", 0x0205, actions)
     data += bytes(10)
     for sequence in sequences:
         data += struct.pack("<I", len(sequence))
         for sprite_index in sequence:
-            if sprite_index < 0:
-                raise ValueError("Índice SPR no válido en secuencia ACT.")
+            if sprite_index < 0 or sprite_index >= len(sprite_dimensions):
+                raise ValueError(f"Índice SPR no válido en secuencia ACT: {sprite_index}.")
+            width, height = sprite_dimensions[sprite_index]
+            if width <= 0 or height <= 0:
+                raise ValueError(f"Dimensiones SPR no válidas para el índice {sprite_index}.")
             data += bytes(32)
             data += struct.pack("<I", 1)
-            data += struct.pack("<iiiI4Bfii", 0, 0, sprite_index, 0, 255, 255, 255, 255, 1.0, 0, 1)
-            data += bytes(12)
+            # X, Y, SPR index, flags, RGBA tint, scale X/Y, rotation,
+            # sprite type (0 = indexed), width and height.
+            data += struct.pack(
+                "<iiiI4Bffiiii",
+                0, 0, sprite_index, 0,
+                255, 255, 255, 255,
+                1.0, 1.0, 0, 0, width, height,
+            )
             data += struct.pack("<i", -1)
             data += struct.pack("<I", 0)
     data += struct.pack("<i", 0)
@@ -234,7 +250,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
     temp_spr = project / f"{name}.spr"
     write_spr(temp_spr, 0x0201, indexed_frames, [], palette)
     temp_act = project / f"{name}.act"
-    temp_act.write_bytes(_build_act(action_sequences))
+    temp_act.write_bytes(_build_act(action_sequences, [(im.width, im.height) for im in images]))
 
     version, indexed, rgba, _ = read_spr(temp_spr)
     act_bytes, act_info = parse_act(temp_act)
@@ -252,6 +268,13 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
             sprite_index = struct.unpack_from("<i", act_bytes, layer_offset + 8)[0]
             if sprite_index < 0 or sprite_index >= len(indexed):
                 raise RuntimeError(f"El ACT referencia un frame SPR inexistente: {sprite_index}.")
+            layer_width, layer_height = struct.unpack_from("<ii", act_bytes, layer_offset + 36)
+            sprite_width, sprite_height = indexed[sprite_index][0:2]
+            if (layer_width, layer_height) != (sprite_width, sprite_height):
+                raise RuntimeError(
+                    f"Dimensiones ACT/SPR no coinciden para el sprite {sprite_index}: "
+                    f"ACT {layer_width}x{layer_height}, SPR {sprite_width}x{sprite_height}."
+                )
 
     temp_out_spr = output / f".{name}.spr.tmp"
     temp_out_act = output / f".{name}.act.tmp"
