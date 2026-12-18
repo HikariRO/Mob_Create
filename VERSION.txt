@@ -1,2 +1,2 @@
-HikariRO Automatic Mob Creator 6.1.0
-Escalado automático 2x; resultados directos en RESULTADOS.
+HikariRO Automatic Mob Creator 6.2.0
+Creación de mobs mediante plantilla SPR/ACT y frames PNG aportados.
