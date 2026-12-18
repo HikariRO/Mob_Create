@@ -17,14 +17,14 @@ IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
 class App:
  def __init__(self,root):
-  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.15.1'); root.geometry('1040x700'); root.minsize(900,600); root.configure(bg=BG)
+  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.16.0'); root.geometry('1040x700'); root.minsize(900,600); root.configure(bg=BG)
   self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=7)
  def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
  def ui(self):
-  h=tk.Frame(self.root,bg='#123d52',height=78); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(8,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.15.1  •  CREACIÓN SPR/ACT SIN PLANTILLA',10,'#b9dce4',True).pack(anchor='w',padx=29)
+  h=tk.Frame(self.root,bg='#123d52',height=78); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(8,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.16.0  •  SPR/ACT CON ANIMACIONES REALES',10,'#b9dce4',True).pack(anchor='w',padx=29)
   body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=(8,4))
   tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
   self.existing_ui(); self.new_ui()
@@ -46,7 +46,7 @@ class App:
   row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=(12,8))
   self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left')
-  self.lab(p,'Busca referencias, prepara los PNG de animación y genera un SPR/ACT nuevo. Los originales se conservan.',9,MUTED).pack(anchor='w')
+  self.lab(p,'Extrae todas las acciones y fotogramas del ACT original, mantiene el punto de apoyo y conserva los originales.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
@@ -59,7 +59,7 @@ class App:
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Poring')
   self.btn(row,'PROCESAR MOB',self.create_new,GREEN).pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
-  self.lab(warn,'Sin IA generativa ni servicios de generación externos. Las poses que no existan en las referencias se aproximan mediante transformaciones 2D y quedan documentadas.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+  self.lab(warn,'Sin IA generativa ni servicios externos. Solo se utilizan fotogramas reales de las referencias; las acciones y direcciones que falten se indican como incompletas, sin deformar una imagen estática.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
 
  def create_new(self):
   name=self.name.get().strip()
@@ -163,7 +163,7 @@ class App:
   output=OUT_DIR/f'{item[1].stem}.spr'
   if (output.exists() or (OUT_DIR/f'{item[1].stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {item[1].stem}. ¿Quieres reemplazarla? El original de ENTRADA no se modifica.'):
    return
-  self.start(f'Procesando {item[1].stem}: buscando referencias, preparando PNG y generando SPR + ACT...',
+  self.start(f'Procesando {item[1].stem}: extrayendo todas las acciones del ACT y reconstruyendo SPR + ACT...',
     lambda:process_all_mobs([(item[1],item[2])],ROOT,progress=lambda m:self.q.put(('progress',m))))
 
  def all(self):
@@ -174,7 +174,7 @@ class App:
   missing=[spr.name for spr,act in mobs if not act]
   details=(f'\\n\\n{len(missing)} mob(s) no tienen ACT y se registrarán como error.' if missing else '')
   if not messagebox.askyesno('Procesar todos los mobs',
-      f'¿Procesar los {len(mobs)} mobs?\\n\\nSe buscarán referencias, se prepararán los PNG de animación y se generarán SPR/ACT nuevos. Los originales no se modificarán.'+details):
+      f'¿Procesar los {len(mobs)} mobs?\\n\\nSe extraerán todas las acciones y fotogramas de cada ACT y se reconstruirán los pares SPR/ACT. Los originales no se modificarán.'+details):
    return
   valid=[(spr,act) for spr,act in mobs if act]
   existing=[spr.stem for spr,act in valid if (OUT_DIR/f'{spr.stem}.spr').exists() or (OUT_DIR/f'{spr.stem}.act').exists()]
@@ -187,7 +187,7 @@ class App:
    result['errors']=missing_errors+result.get('errors',[])
    result['total']=len(mobs)
    return result
-  self.start(f'Procesando {len(mobs)} mobs: referencias, PNG, SPR y ACT...',job)
+  self.start(f'Procesando {len(mobs)} mobs: acciones ACT originales, PNG, SPR y ACT...',job)
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
