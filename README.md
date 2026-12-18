@@ -2,26 +2,27 @@
 
 Aplicación de escritorio para trabajar con sprites de mobs de Ragnarok Online (rAthena).
 
-## Versión 6.2
+## Versión 6.3
 
-- Escalado de mobs existentes SPR/ACT.
+- Procesamiento y escalado de mobs existentes SPR/ACT.
 - Descarga de referencias de personajes mediante PokéAPI.
-- Creación de un mob independiente a partir de una plantilla SPR + ACT y una secuencia de frames PNG aportados por el usuario.
-- Validación estructural y protección de los archivos originales.
+- **Creación desde cero sin plantilla:** genera SPR 0x0200 y ACT 2.3 a partir de una carpeta de PNG.
+- Crea 40 acciones genéricas en el ACT, reutilizando la secuencia PNG aportada.
+- Validación estructural y protección contra sobrescritura.
 
 ## Inicio
 
 En Windows 10/11, instala Python 3.10 o superior y ejecuta `INICIAR.bat`.
 
-## Crear un mob desde una plantilla
+## Crear un mob sin plantilla
 
-1. Añade pares de plantilla `.spr` + `.act` a `PLANTILLAS/` o utiliza pares en `ENTRADA/`.
-2. En la pestaña **CREAR DESDE CERO**, selecciona la plantilla.
-3. Selecciona una carpeta que contenga exactamente un PNG por cada imagen del SPR, en orden alfabético.
-4. Indica un nombre nuevo y pulsa **CREAR SPR + ACT**.
-5. Revisa `RESULTADOS/` y prueba el mob en el cliente Ragnarok Online.
+1. (Opcional) Descarga referencias desde PokéAPI.
+2. Pulsa **PREPARAR BASE CON SPRITE DESCARGADO** o selecciona una carpeta con PNG.
+3. Los PNG se ordenan alfabéticamente y cada uno se convierte en un sprite RGBA.
+4. Indica el nombre del mob y pulsa **CREAR SPR + ACT**.
+5. Los archivos se guardan en `RESULTADOS/<nombre>.spr` y `RESULTADOS/<nombre>.act`.
 
-La plantilla aporta estructura de animación y tiempos. Los PNG aportan los gráficos. La aplicación no inventa automáticamente los frames de animación que no se hayan proporcionado.
+El ACT inicial incluye 40 acciones genéricas, cada una reproduciendo la secuencia PNG completa. No se requieren mobs existentes ni archivos SPR/ACT de plantilla. Estas acciones no distinguen todavía entre caminar, atacar, recibir daño o morir; para ello habrá que definir secuencias específicas por acción y dirección.
 
 ## Pruebas
 
