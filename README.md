@@ -1,5 +1,16 @@
 # HikariRO Automatic Mob Creator
 
+
+## Historial de cambios
+
+### 6.8.0
+- Diagnóstico de animaciones SPR/ACT: acciones vacías o estáticas, secuencias repetidas y referencias SPR inválidas.
+- Importación universal de secuencias PNG organizadas por acción y dirección para crear SPR/ACT sin plantilla.
+- El programa informa de acciones y direcciones que usan frames de fallback; no declara completa una animación sin movimiento visual detectado.
+- En el modo de mob existente se puede generar un nuevo SPR/ACT desde PNG sin modificar el original.
+- Búsqueda de frames con extensiones PNG no sensibles a mayúsculas y orden natural de nombres.
+
+
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
 ## Versión 6.8.0
