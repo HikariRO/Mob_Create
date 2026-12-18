@@ -2,6 +2,7 @@
 """Herramientas de referencia online y preparación de concepto pixel-art."""
 from __future__ import annotations
 import json, re, urllib.request, urllib.error
+from urllib.parse import urlencode
 from pathlib import Path
 from PIL import Image, ImageOps, ImageFilter, ImageDraw, ImageSequence
 
@@ -111,3 +112,64 @@ def make_pixel_concept(source,dest,max_height=112):
     small.putalpha(im.getchannel('A'))
     small.save(dest)
     return dest
+
+
+COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
+
+def search_web_references(name, root, limit=10, progress=None):
+    """Descarga referencias raster de Wikimedia Commons para un mob existente."""
+    query = str(name).strip()
+    if not query:
+        raise ValueError('El mob no tiene un nombre válido para buscar referencias.')
+    limit = max(1, min(int(limit), 20))
+    params = {'action': 'query', 'generator': 'search',
+              'gsrsearch': f'filetype:bitmap "{query}"', 'gsrnamespace': 6,
+              'gsrlimit': limit, 'prop': 'imageinfo',
+              'iiprop': 'url|mime|extmetadata', 'iiurlwidth': 1200,
+              'format': 'json', 'formatversion': 2}
+    url = COMMONS_API + '?' + urlencode(params)
+    if progress:
+        progress(f'Buscando referencias de "{query}" en Wikimedia Commons...')
+    payload = get_json(url)
+    pages = payload.get('query', {}).get('pages', [])
+    folder = Path(root) / 'PROYECTOS' / slug(query) / 'REFERENCIAS_WEB'
+    folder.mkdir(parents=True, exist_ok=True)
+    records = []
+    allowed = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
+    for index, page in enumerate(pages, 1):
+        info_list = page.get('imageinfo') or []
+        if not info_list:
+            continue
+        info = info_list[0]
+        mime = info.get('mime', '')
+        if mime not in allowed:
+            continue
+        image_url = info.get('thumburl') or info.get('url')
+        if not image_url:
+            continue
+        title = page.get('title', f'referencia_{index}')
+        base = re.sub(r'[^A-Za-z0-9_-]+', '_', Path(title).stem).strip('_') or f'referencia_{index}'
+        suffix = {'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp'}[mime]
+        dest = folder / f'{index:02d}_{base}{suffix}'
+        try:
+            if progress:
+                progress(f'Descargando referencia {index}/{len(pages)}: {title}')
+            download(image_url, dest)
+            with Image.open(dest) as im:
+                im.verify()
+            ext = info.get('extmetadata', {})
+            records.append({'title': title, 'file': dest.name, 'mime': mime,
+                            'source_url': info.get('descriptionurl'), 'image_url': info.get('url'),
+                            'license': (ext.get('LicenseShortName') or {}).get('value', ''),
+                            'artist': (ext.get('Artist') or {}).get('value', ''),
+                            'credit': (ext.get('Credit') or {}).get('value', '')})
+        except Exception:
+            dest.unlink(missing_ok=True)
+    manifest = {'query': query, 'source': 'Wikimedia Commons', 'api_url': url,
+                'reference_count': len(records), 'references': records,
+                'important': 'Referencias visuales; no son necesariamente sprites de juego ni contienen animaciones utilizables.'}
+    (folder / 'REFERENCIAS.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+    if not records:
+        raise RuntimeError(f'No se encontraron imágenes raster descargables para "{query}". Prueba con el nombre completo del personaje o una variante.')
+    return {'name': query, 'reference_folder': str(folder), 'reference_count': len(records),
+            'references': records, 'manifest': str(folder / 'REFERENCIAS.json')}
