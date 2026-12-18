@@ -1,2 +1,2 @@
-HikariRO Automatic Mob Creator 6.2.0
-Creación de mobs mediante plantilla SPR/ACT y frames PNG aportados.
+HikariRO Automatic Mob Creator 6.3.0
+Creación autónoma de SPR/ACT desde PNG, sin plantilla.
