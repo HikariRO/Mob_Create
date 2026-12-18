@@ -86,6 +86,10 @@ class App:
 
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
+  # Limpia informes de validación que versiones anteriores dejaban en RESULTADOS.
+  for legacy_report in OUT_DIR.glob('*_VALIDACION.json'):
+   try: legacy_report.unlink()
+   except OSError: pass
   if not hasattr(self,'tree'): return
   self.tree.delete(*self.tree.get_children()); acts={x.stem.casefold():x for x in IN_DIR.glob('*') if x.suffix.lower()=='.act'}; self.items=[]
   for spr in sorted(IN_DIR.glob('*'),key=lambda x:x.name.lower()):
