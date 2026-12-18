@@ -16,9 +16,6 @@ from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 
 
-GROUPS = ("idle", "walk", "attack", "damage", "death")
-
-
 def _safe_folder(value):
     return re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_") or "mob"
 
