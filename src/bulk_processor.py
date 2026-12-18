@@ -307,8 +307,9 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     # Sus imágenes no se descargan ni entran en el generador sin permiso expreso.
     catalogue = search_spriters_resource(clean_name, root, progress=progress)
     if catalogue.get("reference_count") and progress:
-        names = ", ".join(item["name"] for item in catalogue["references"][:5])
-        progress(f"Coincidencias del catálogo RO: {names}. Consulta los enlaces del informe.")
+        progress(f"Coincidencias en The Spriters Resource ({catalogue['reference_count']}):")
+        for item in catalogue["references"][:5]:
+            progress(f"  {item['name']} · {item['url']}")
     # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
     # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
     refs = fetch_static_pokemon_references(clean_name, root, progress=progress)
