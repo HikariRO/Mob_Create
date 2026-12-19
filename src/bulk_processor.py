@@ -461,8 +461,16 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     template_intervals = None
     if template_pair:
         template_spr, template_act = map(Path, template_pair)
-        template_layout = project / "ESTRUCTURA_PLANTILLA"
-        template_report = _extract_act_sequences(template_spr, template_act, template_layout, progress)
+        if not template_spr.is_file() or not template_act.is_file():
+            raise FileNotFoundError("Falta el SPR/ACT seleccionado como plantilla.")
+        template_data, template_info = parse_act(template_act)
+        template_report = {
+            "source_actions": template_info["actions"],
+            "action_intervals": [
+                struct.unpack_from("<f", template_data, template_info["intervals_off"] + index * 4)[0]
+                for index in range(template_info["actions"])
+            ],
+        }
         template_mapping = _map_semantic_frames_to_template(source, template_report["source_actions"], progress)
         template_intervals = template_report["action_intervals"]
         if progress:
