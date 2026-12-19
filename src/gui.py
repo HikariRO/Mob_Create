@@ -10,7 +10,7 @@ from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
-from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences
+from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences, discover_official_templates
 from size_scaler import scale_pair_to_real_height
 from creator import lookup_character_height
 ROOT=Path(__file__).resolve().parent.parent
@@ -258,6 +258,42 @@ class App:
    self._log(f"{name}: {info['height_cm']} cm · fuente: {info['source']}.")
   return {'sizes':sizes}
 
+ def choose_official_template(self):
+  """Permite elegir qué mob oficial aporta la estructura ACT."""
+  templates=[item for item in discover_official_templates(ROOT) if not item.get('error')]
+  if not templates:
+   messagebox.showerror('Sin plantillas oficiales','No se han encontrado parejas SPR/ACT válidas en PLANTILLAS.')
+   return None
+  # La opción automática prioriza el ACT con más acciones y, después, más frames.
+  automatic=max(templates,key=lambda item:(item['actions'],item['total_frames'],item['visible_frames']))
+  win=tk.Toplevel(self.root); win.title('Plantilla oficial de animación'); win.configure(bg=PANEL)
+  win.geometry('560x430'); win.resizable(False,False); win.transient(self.root); win.grab_set()
+  selected={'pair':None}
+  self.lab(win,'Selecciona el mob oficial que aportará la estructura SPR/ACT',12,'white',True).pack(anchor='w',padx=16,pady=(14,6))
+  self.lab(win,'El mob de ENTRADA conserva su identidad; esta selección define las acciones y los fotogramas ACT.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
+  rows=[]
+  auto_label=f"Automática — {automatic['name']} ({automatic['actions']} acciones · {automatic['total_frames']} frames)"
+  rows.append((auto_label,automatic))
+  for item in sorted(templates,key=lambda value:value['name'].casefold()):
+   label=f"{item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} acciones con contenido"
+   rows.append((label,item))
+  listing=tk.Listbox(win,bg='#0c1520',fg=TEXT,selectbackground=TEAL,selectforeground='white',
+   relief='flat',bd=0,font=('Segoe UI',10),height=13,exportselection=False)
+  for label,_ in rows: listing.insert('end',label)
+  listing.pack(fill='both',expand=True,padx=16,pady=8); listing.selection_set(0); listing.activate(0)
+  note=tk.Label(win,text='Se respetan los recuentos por acción. Si una fuente tiene menos poses reales, se reutilizan poses para completar el número de frames, pero no se inventa movimiento.',wraplength=520,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
+  note.pack(fill='x',padx=16,pady=6)
+  buttons=tk.Frame(win,bg=PANEL); buttons.pack(fill='x',padx=16,pady=(4,14))
+  def accept():
+   selection=listing.curselection()
+   if not selection:return
+   item=rows[selection[0]][1]
+   selected['pair']=(item['spr'],item['act'])
+   win.destroy()
+  self.btn(buttons,'Usar esta plantilla',accept,TEAL).pack(side='left')
+  tk.Button(buttons,text='Cancelar',command=win.destroy,bg=PANEL2,fg=TEXT,relief='flat').pack(side='right',ipadx=12,ipady=7)
+  win.wait_window()
+  return selected['pair']
  def one(self):
   sel=self.tree.selection()
   if not sel:
@@ -285,11 +321,13 @@ class App:
     size_info=settings['sizes'][spr.stem],
     progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
   else:
+   official_template=self.choose_official_template()
+   if not official_template:return
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
    if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
-   self.start(f'Generando {spr.stem} desde referencias y estructura ACT de su plantilla...',
-    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite,force_refresh=refresh_refs))
+   self.start(f'Generando {spr.stem} con plantilla oficial {official_template[0].stem}...',
+    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite,force_refresh=refresh_refs,official_template_pair=official_template))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -325,18 +363,20 @@ class App:
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
     return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
    self.start(f'Escalando {len(valid)} mobs a tamaño real...',job);return
+  official_template=self.choose_official_template()
+  if not official_template:return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
-  if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias de reposo, caminar, ataque, daño y muerte para {len(valid)} mobs. Se conservarán todas las acciones e intervalos del ACT plantilla y solo se rellenarán estados/direcciones con animaciones reales encontradas. Los movimientos sin fuente fiable quedarán pendientes; no se inventarán. ¿Continuar?'):return
+  if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias de reposo, caminar, ataque, daño y muerte para {len(valid)} mobs. Se usará el ACT oficial {official_template[0].stem} como estructura independiente de los ACT custom de ENTRADA. Los estados sin referencia real quedarán pendientes. ¿Continuar?'):return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
    for index,(spr,act) in enumerate(valid,1):
     try:
-     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=spr.stem,overwrite=True,force_refresh=refresh_refs)
+     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=spr.stem,overwrite=True,force_refresh=refresh_refs,official_template_pair=official_template)
      results.append({'mob':spr.stem,**result})
     except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
-  self.start(f'Generando {len(valid)} mobs con sus ACT como plantilla...',job)
+  self.start(f'Generando {len(valid)} mobs con ACT oficial {official_template[0].stem}...',job)
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
