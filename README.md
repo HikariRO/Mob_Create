@@ -1,6 +1,11 @@
 # HikariRO Automatic Mob Creator
 
 ## Historial de cambios
+### 6.16.3
+- El mapeo de plantillas informa explícitamente qué grupos semánticos (incluida muerte) carecen de referencias reales.
+- Las acciones posteriores a los primeros 40 slots se registran como acciones especiales sin perfil semántico validado; no se les inventa una función por su índice.
+- El informe de generación incorpora el perfil de acciones conocido, el mapeo aplicado, los grupos ausentes y las acciones especiales pendientes. La generación sigue marcada incompleta si faltan secuencias o hay acciones vacías.
+
 ### 6.16.2
 - CREAR DESDE CERO permite seleccionar una plantilla oficial SPR/ACT, igual que NUEVO DESDE PLANTILLA.
 - La plantilla aporta el número de acciones, los fotogramas por acción y los intervalos ACT; las imágenes del mob oficial no se copian al nuevo personaje.
