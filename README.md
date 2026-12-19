@@ -1,6 +1,13 @@
-# HikariRO Automatic Mob Creator
+# HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.18.0
+- Se reorganiza la ventana principal con un divisor vertical ajustable entre el espacio de trabajo y el panel de actividad.
+- El estado actual, la barra de progreso y el registro quedan agrupados en una zona informativa más visible, con desplazamiento vertical del log.
+- Se elimina la versión repetida de la cabecera visual; la versión se conserva en los metadatos de la aplicación.
+- Se actualiza la identidad visible a HikariRO Mob & NPC Creator y se amplían los textos para incluir mobs y NPC.
+- Se incorpora la carga asíncrona del logo oficial desde hikariro.com, guardándolo en PROYECTOS/ASSETS para reutilizarlo. Si no hay conexión, permanece visible el nombre de marca y la aplicación sigue funcionando.
+
 ### 6.16.4
 - NUEVO DESDE PLANTILLA y CREAR DESDE CERO transfieren ahora los fotogramas visibles de cada acción del ACT seleccionado al personaje nuevo; ya no se limitan a reutilizar las poses de entrada en los primeros slots.
 - La transferencia mide los cambios de escala y centro de cada fotograma compuesto de la plantilla y los aplica a la silueta del nuevo personaje, conservando el índice de acción, la secuencia temporal y el intervalo ACT.
@@ -114,7 +121,7 @@
 - Búsqueda de frames con extensiones PNG no sensibles a mayúsculas y orden natural de nombres.
 
 
-Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
+Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs, NPC y personajes de Ragnarok Online (rAthena).
 
 ## Documentación técnica de SPR/ACT
 
