@@ -349,6 +349,9 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
             target_folder = source / f"action_{action_index:03d}"
             files = sorted(source_folder.glob("*.png"))
             expected = action_frame_counts[action_index] if action_frame_counts else 0
+            # Un slot sin frames en el ACT original debe seguir vacío.
+            if action_frame_counts and expected <= 0:
+                continue
             # La plantilla marca el máximo de frames del slot. Si la referencia
             # trae más, se muestrean uniformemente para evitar decenas de poses
             # casi idénticas y mantener la duración/ritmo esperado del ACT.
