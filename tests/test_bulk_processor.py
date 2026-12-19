@@ -67,7 +67,7 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["idle_direction_frames"], 1)
             self.assertEqual(result["native_direction_slots"], [0])
             self.assertEqual(result["procedural_actions"], [])
-            self.assertTrue(any((root / "ANIMACIONES" / "idle" / "0").glob("*.png")) if (root / "ANIMACIONES" / "idle" / "0").exists() else False)
+            self.assertTrue((root / "ANIMACIONES" / "idle" / "0").is_dir())\n            self.assertEqual(len(list((root / "ANIMACIONES" / "idle" / "0").glob("*.png"))), 1)
             self.assertFalse((root / "ANIMACIONES" / "idle" / "1").exists())
             self.assertFalse((root / "ANIMACIONES" / "walk").exists())
             self.assertFalse((root / "ANIMACIONES" / "attack").exists())
