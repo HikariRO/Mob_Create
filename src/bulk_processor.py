@@ -328,26 +328,51 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
 
 
 def _map_semantic_frames_to_template(source, action_count, progress=None):
-    """Asigna grupos semánticos a los slots ACT estándar (5 estados x 8 direcciones)."""
+    """Asigna secuencias reales respetando la estructura disponible en el ACT.
+
+    ACT con menos de ocho acciones se interpreta como una lista de estados
+    (reposo, caminar, atacar, daño, muerte), no como cuatro direcciones de reposo.
+    ACT con ocho o más acciones usa grupos de ocho direcciones por estado.
+    """
     source = Path(source)
     action_order = ("idle", "walk", "attack", "damage", "death")
     assigned = {}
     for action_index in range(action_count):
         (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
-    for group_index, action in enumerate(action_order):
-        for direction in range(8):
-            action_index = group_index * 8 + direction
-            if action_index >= action_count:
-                continue
-            source_folder = source / action / str(direction)
-            if not source_folder.is_dir():
-                continue
-            target_folder = source / f"action_{action_index:03d}"
-            files = sorted(source_folder.glob("*.png"))
-            for path in files:
-                path.replace(target_folder / path.name)
-            if files:
-                assigned[str(action_index)] = len(files)
+    if action_count < 8:
+        # En ACT compactos cada acción suele representar un estado, no una
+        # dirección. Así cuatro acciones no se convierten en cuatro poses idle.
+        for action_index in range(min(action_count, len(action_order))):
+            action = action_order[action_index]
+            available = source / action / "0"
+            if not available.is_dir():
+                candidates = sorted(
+                    (path for path in (source / action).glob("*") if path.is_dir()),
+                    key=lambda path: path.name,
+                )
+                available = candidates[0] if candidates else available
+            if available.is_dir():
+                target_folder = source / f"action_{action_index:03d}"
+                files = sorted(available.glob("*.png"))
+                for path in files:
+                    path.replace(target_folder / path.name)
+                if files:
+                    assigned[str(action_index)] = len(files)
+    else:
+        for group_index, action in enumerate(action_order):
+            for direction in range(8):
+                action_index = group_index * 8 + direction
+                if action_index >= action_count:
+                    continue
+                source_folder = source / action / str(direction)
+                if not source_folder.is_dir():
+                    continue
+                target_folder = source / f"action_{action_index:03d}"
+                files = sorted(source_folder.glob("*.png"))
+                for path in files:
+                    path.replace(target_folder / path.name)
+                if files:
+                    assigned[str(action_index)] = len(files)
         import shutil
         shutil.rmtree(source / action, ignore_errors=True)
     if progress:
@@ -359,7 +384,7 @@ def _map_semantic_frames_to_template(source, action_count, progress=None):
         "assigned_slots": assigned,
         "frames_assigned": sum(assigned.values()),
         "missing_slots": [index for index in range(action_count) if str(index) not in assigned],
-        "slot_layout": "idle_walk_attack_damage_death_x_8_directions",
+        "slot_layout": ("compact_actions_as_states" if action_count < 8 else "idle_walk_attack_damage_death_x_8_directions"),
     }
 
 
@@ -398,7 +423,7 @@ def _reference_relevance(name, record):
     return score
 
 
-def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False, output_name=None, template_pair=None):
+def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False, output_name=None, template_pair=None, force_refresh=False):
     """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
     clean_name = str(name).strip()
     if not clean_name:
@@ -407,15 +432,15 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         progress(f"Buscando referencias visuales online de {clean_name}...")
     # El catálogo RO se usa para identificar el mob y ofrecer enlaces a fichas.
     # Sus imágenes no se descargan ni entran en el generador sin permiso expreso.
-    catalogue = search_spriters_resource(clean_name, root, progress=progress)
+    catalogue = search_spriters_resource(clean_name, root, progress=progress, force_refresh=force_refresh)
     if catalogue.get("reference_count") and progress:
         progress(f"Coincidencias en The Spriters Resource ({catalogue['reference_count']}):")
         for item in catalogue["references"][:5]:
             progress(f"  {item['name']} · {item['url']}")
     # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
     # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
-    refs = fetch_static_pokemon_references(clean_name, root, progress=progress)
-    web_refs = search_web_references(clean_name, root, limit=30, progress=progress, manifest_name='REFERENCIAS_WEB.json')
+    refs = fetch_static_pokemon_references(clean_name, root, progress=progress, force_refresh=force_refresh)
+    web_refs = search_web_references(clean_name, root, limit=30, progress=progress, manifest_name='REFERENCIAS_WEB.json', force_refresh=force_refresh)
     ranked = sorted(
         ((_reference_relevance(clean_name, record), record) for record in web_refs.get("references", [])),
         key=lambda item: item[0], reverse=True,
@@ -532,20 +557,21 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
 
 
 
-def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None):
+def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None, force_refresh=False):
     """Genera una identidad nueva desde referencias y toma slots/intervalos del mob seleccionado."""
     spr_path, act_path = Path(spr_path), Path(act_path)
     return _process_from_references(
         spr_path.stem, Path(root).resolve(), "_TEMPLATE", "PLANTILLA",
         progress, overwrite=overwrite, output_name=output_name or f"{_safe_folder(spr_path.stem)}_TEMPLATE",
         template_pair=(spr_path, act_path),
+        force_refresh=force_refresh,
     )
 
 
-def process_new_mob(name, root, progress=None, overwrite=False, output_name=None):
+def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False):
     """Creación desde cero; permite sobrescribir o elegir un nombre alternativo."""
     return _process_from_references(name, Path(root).resolve(), "_NEW", "PREPARACION", progress,
-                                    overwrite=overwrite, output_name=output_name)
+                                    overwrite=overwrite, output_name=output_name, force_refresh=force_refresh)
 
 def process_all_mobs(mobs, root, progress=None):
     """Procesa mobs existentes con el escalado SPR/ACT automático 2x original.
