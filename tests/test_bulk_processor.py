@@ -82,7 +82,8 @@ class BulkProcessorTests(unittest.TestCase):
             act.write_bytes(b"act")
             extraction = {"source_actions": 72, "extracted_frames": 180, "empty_actions": [], "action_intervals": [4.0] * 72}
             generated = {"output_spr": "new.spr", "output_act": "new.act",
-                         "animation_complete": True, "act_actions": 72}
+                         "animation_complete": True, "act_actions": 72, "act_frames": 180,
+                         "animation_validation": {"action_count": 72, "invalid_sprite_references": []}}
             with patch("bulk_processor._extract_act_sequences", return_value=extraction) as extract:
                 with patch("bulk_processor.create_from_pngs", return_value=generated) as build:
                     result = process_all_mobs([(spr, act)], Path(tmp))
@@ -93,6 +94,7 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue(build.call_args.kwargs["overwrite"])
             self.assertEqual(result["results"][0]["source_actions_preserved"], 72)
             self.assertTrue(result["results"][0]["source_original_animation_used"])
+            self.assertTrue(result["results"][0]["output_integrity"]["valid"])
 
     def test_create_from_pngs_skips_fully_transparent_frames(self):
         from mob_builder import _load_animation_sources
