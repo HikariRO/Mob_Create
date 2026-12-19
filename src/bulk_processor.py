@@ -764,7 +764,7 @@ def discover_official_templates(root):
                 read_spr(spr_path)
                 _, info = parse_act(act_path)
                 frame_counts = [0] * info["actions"]
-                visible_counts = [0] * info["actions]
+                visible_counts = [0] * info["actions"]
                 for frame in info["frames"]:
                     frame_counts[frame["action"]] += 1
                     if frame["layers"]:
