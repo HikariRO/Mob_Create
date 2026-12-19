@@ -488,7 +488,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "extraction": {"extracted_frames": prepared["generated_sprite_frame_estimate"], "action_frame_counts": prepared["action_frame_counts"]},
         "procedural_action_count": 0,
         "synthetic_pose_generation": False,
-        "source_original_animation_used": False,\n        "template_motion_source": "action-specific web references only; original template frames are not copied as the new character",
+        "source_original_animation_used": False,
+        "template_motion_source": "action-specific web references only; original template frames are not copied as the new character",
         "template_structure": ({
             "source_spr": str(template_pair[0]),
             "source_act": str(template_pair[1]),
