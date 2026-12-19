@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """HikariRO Automatic Mob Creator 6.17.0"""
 from __future__ import annotations
-import sys, threading, queue, subprocess, re, tempfile, shutil
+import sys, threading, queue, subprocess, re, tempfile, shutil, urllib.request
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
@@ -18,49 +18,113 @@ IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
 class App:
  def __init__(self,root):
-  self.root=root; root.title('HikariRO | Automatic Mob Creator 6.17.0'); root.geometry('1040x700'); root.minsize(900,600); root.configure(bg=BG)
+  self.root=root; root.title('HikariRO | Mob & NPC Creator'); root.geometry('1180x820'); root.minsize(1000,700); root.configure(bg=BG)
   self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.last_report_text=''; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=7)
  def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
  def ui(self):
-  h=tk.Frame(self.root,bg='#123d52',height=78); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(8,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.17.0  •  SPR/ACT CON ANIMACIONES REALES',10,'#b9dce4',True).pack(anchor='w',padx=29)
-  body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=(8,4))
-  tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); self.tab_image=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  '); tabs.add(self.tab_image,text='  CREAR DESDE IMAGEN  ')
+  h=tk.Frame(self.root,bg='#123d52',height=88); h.pack(fill='x'); h.pack_propagate(False)
+  self.logo_label=tk.Label(h,bg='#123d52',bd=0); self.logo_label.pack(side='left',padx=(22,16),pady=8)
+  brand=tk.Frame(h,bg='#123d52'); brand.pack(side='left',fill='y',pady=12)
+  self.lab(brand,'HIKARIRO',22,'white',True).pack(anchor='w')
+  self.lab(brand,'MOB & NPC CREATOR  •  SPR/ACT',10,'#b9dce4',True).pack(anchor='w')
+  self._load_brand_logo_async()
+  # Zona principal y actividad en un divisor ajustable: el registro ya no queda
+  # aplastado por una franja fija cuando la ventana está maximizada.
+  split=ttk.Panedwindow(self.root,orient='vertical')
+  split.pack(fill='both',expand=True,padx=18,pady=(8,12))
+  body=tk.Frame(split,bg=BG)
+  activity=tk.Frame(split,bg=BG)
+  split.add(body,weight=4); split.add(activity,weight=2)
+  self.root.after(180,lambda:split.sashpos(0,max(420,int(self.root.winfo_height()*0.66))))
+  tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True)
+  self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); self.tab_image=tk.Frame(tabs,bg=BG)
+  tabs.add(self.tab_existing,text='  MOB / NPC EXISTENTE  ')
+  tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
+  tabs.add(self.tab_image,text='  CREAR DESDE IMAGEN  ')
   self.existing_ui(); self.new_ui(); self.image_ui()
-  # Panel fijo inferior, separado del contenido de las pestañas.
-  foot=tk.Frame(self.root,bg=BG); foot.pack(side='bottom',fill='x',padx=22,pady=(0,12))
-  self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(side='left',anchor='w')
-  self.copy_report_btn=self.btn(foot,'COPIAR INFORME',self.copy_report,'#34566b'); self.copy_report_btn.pack(side='right'); self.copy_report_btn.configure(state='disabled')
-  self.progress=ttk.Progressbar(foot,mode='indeterminate'); self.progress.pack(fill='x',pady=(6,8))
-  self.log=tk.Text(foot,height=14,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x')
-  self.log.insert('end','Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n'); self.log.configure(state='disabled')
+  activity.configure(bg='#0c1520')
+  activity_header=tk.Frame(activity,bg='#152536'); activity_header.pack(fill='x')
+  self.lab(activity_header,'ACTIVIDAD DEL PROCESO',10,'#75cbd0',True).pack(side='left',padx=12,pady=7)
+  self.status=self.lab(activity_header,'Preparado. Selecciona un SPR/ACT o crea un mob/NPC.',9,'#b9dce4')
+  self.status.pack(side='left',fill='x',expand=True,padx=12)
+  self.copy_report_btn=self.btn(activity_header,'COPIAR INFORME',self.copy_report,'#34566b')
+  self.copy_report_btn.pack(side='right',padx=8,pady=4); self.copy_report_btn.configure(state='disabled')
+  self.progress=ttk.Progressbar(activity,mode='indeterminate')
+  self.progress.pack(fill='x',padx=10,pady=(7,5))
+  log_frame=tk.Frame(activity,bg='#081019'); log_frame.pack(fill='both',expand=True,padx=10,pady=(0,8))
+  self.log=tk.Text(log_frame,height=9,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',
+   font=('Consolas',9),wrap='word',padx=8,pady=6)
+  log_scroll=ttk.Scrollbar(log_frame,orient='vertical',command=self.log.yview)
+  self.log.configure(yscrollcommand=log_scroll.set)
+  self.log.pack(side='left',fill='both',expand=True); log_scroll.pack(side='right',fill='y')
+  self.log.insert('end','Listo. Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n')
+  self.log.configure(state='disabled')
+
+ def _load_brand_logo_async(self):
+  """Carga el logo oficial desde caché o lo descarga sin bloquear la interfaz."""
+  cache=PROJECT_DIR/'ASSETS'/'hikariro_logo.png'
+  def load_cached():
+   try:
+    with Image.open(cache) as source:
+     image=source.convert('RGBA'); image.thumbnail((190,58),Image.Resampling.LANCZOS)
+    self.root.after(0,self._apply_brand_logo,image)
+   except Exception:
+    pass
+  if cache.is_file():
+   load_cached()
+   return
+  def download():
+   try:
+    cache.parent.mkdir(parents=True,exist_ok=True)
+    request=urllib.request.Request('https://hikariro.com/themes/orange_themes/img/logo.png',
+     headers={'User-Agent':'HikariRO-Mob-NPC-Creator/6.18'})
+    with urllib.request.urlopen(request,timeout=8) as response:
+     data=response.read(2*1024*1024+1)
+    if not data or len(data)>2*1024*1024:
+     return
+    temp=cache.with_suffix('.tmp')
+    temp.write_bytes(data); temp.replace(cache)
+    load_cached()
+   except Exception:
+    # El texto de marca permanece visible si no hay Internet o falla el servidor.
+    return
+  threading.Thread(target=download,daemon=True).start()
+
+ def _apply_brand_logo(self,image):
+  try:
+   photo=ImageTk.PhotoImage(image)
+   self.logo_label.configure(image=photo)
+   self.logo_label.image=photo
+  except Exception:
+   pass
  def existing_ui(self):
   p=self.tab_existing
   top=tk.Frame(p,bg=BG); top.pack(fill='x',pady=(6,5))
   self.lab(top,'Sprites SPR + ACT detectados en ENTRADA',16,'white',True).pack(side='left')
   box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True)
   self.tree=ttk.Treeview(box,columns=('name','spr','act','state'),show='headings')
-  for col,title,width in [('name','MOB / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]:
+  for col,title,width in [('name','MOB / NPC / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]:
    self.tree.heading(col,text=title); self.tree.column(col,width=width,anchor='w')
   self.tree.pack(fill='both',expand=True,padx=8,pady=8)
   row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=(12,8))
-  self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,10))
+  self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
-  self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left')
+  self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
   self.lab(p,'Extrae todas las acciones y fotogramas del ACT original, mantiene el punto de apoyo y conserva los originales.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
-  self.lab(p,'Crear personaje automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
+  self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
   self.lab(p,'Escribe el nombre del mob. El programa buscará referencias, preparará los PNG de animación y generará el SPR/ACT.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
-  self.lab(panel,'NOMBRE DEL MOB / PERSONAJE',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
+  self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
   self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=36)
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Poring')
-  self.btn(row,'PROCESAR MOB',self.create_new,GREEN).pack(side='left')
+  self.btn(row,'CREAR MOB / NPC',self.create_new,GREEN).pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
   self.lab(warn,'Las imágenes y poses proceden de referencias del personaje. La estructura de acciones, frames e intervalos ACT se toma de una plantilla oficial seleccionable; los movimientos sin referencias reales quedan incompletos.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
 
@@ -500,7 +564,7 @@ class App:
      template_msg=(f"Plantilla ACT: {template.get('act_actions')} acciones originales → {template.get('output_act_actions',template.get('act_actions'))} acciones de salida · {template.get('frames_assigned_to_slot')} frames reales en {populated} slots; {pending} slots sin referencia." if template else '')
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
-     messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
+     messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
     elif isinstance(res,dict) and res.get('animation_analysis'):
      report=res['report']
      msg=f"Estado: {report['animation_status']}\\nAcciones: {report['action_count']} · estáticas: {len(report['static_actions'])} · vacías: {len(report['empty_actions'])} · referencias SPR inválidas: {len(report['invalid_sprite_references'])}."
