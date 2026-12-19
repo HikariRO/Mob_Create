@@ -1,6 +1,13 @@
 # HikariRO Automatic Mob Creator
 
 ## Historial de cambios
+### 6.16.4
+- NUEVO DESDE PLANTILLA y CREAR DESDE CERO transfieren ahora los fotogramas visibles de cada acción del ACT seleccionado al personaje nuevo; ya no se limitan a reutilizar las poses de entrada en los primeros slots.
+- La transferencia mide los cambios de escala y centro de cada fotograma compuesto de la plantilla y los aplica a la silueta del nuevo personaje, conservando el índice de acción, la secuencia temporal y el intervalo ACT.
+- Se incluyen todas las acciones con fotogramas visibles, también las acciones especiales de plantillas grandes como Poporing; no se asignan nombres semánticos sin verificar el perfil.
+- El informe identifica el método como transferencia geométrica global 2D. No copia los píxeles de la plantilla ni reconstruye articulaciones anatómicas; la naturalidad debe validarse visualmente en el cliente RO.
+- Se añade una prueba que verifica que dos acciones de plantilla con geometrías diferentes producen secuencias distintas en el personaje nuevo.
+
 ### 6.16.3
 - El mapeo de plantillas informa explícitamente qué grupos semánticos (incluida muerte) carecen de referencias reales.
 - Las acciones posteriores a los primeros 40 slots se registran como acciones especiales sin perfil semántico validado; no se les inventa una función por su índice.
