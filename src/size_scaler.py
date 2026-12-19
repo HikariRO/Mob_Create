@@ -55,7 +55,7 @@ def scale_pair_to_real_height(
     """Aplica altura real al sprite de entrada sin requerir un SPR humano externo.
 
     La escala base de Mob_Create aplica el escalado 2x; dentro de esa escala, 170 cm es la referencia neutral.
-    El factor físico es target_height_cm / base_height_cm. Los 94 px de capturas
+    El factor aplicado sobre la entrada es 2x × target_height_cm / base_height_cm. Los 94 px de capturas
     nunca se usan como dimensiones SPR ni como factor de conversión.
     """
     target_height_cm = float(target_height_cm)
