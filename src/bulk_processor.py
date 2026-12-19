@@ -540,6 +540,145 @@ def _transfer_template_motion_to_character(template_spr, template_act, reference
         },
     }
 
+def _retarget_template_motion(template_spr, template_act, reference_frames, destination, progress=None):
+    """Retarget local pixel motion from a compatible humanoid template onto the new mob.
+
+    The template contributes motion vectors only; its RGB pixels are never copied.
+    ACT action indices and per-action intervals are preserved verbatim.
+    """
+    try:
+        import cv2
+        import numpy as np
+    except ImportError as exc:
+        raise RuntimeError(
+            "La transferencia de movimiento requiere OpenCV. Instala las dependencias actualizadas "
+            "del programa (opencv-python-headless)."
+        ) from exc
+
+    reference_frames = Path(reference_frames)
+    destination = Path(destination)
+    motion_root = destination / "_PLANTILLA_MOTION"
+    if motion_root.exists():
+        import shutil
+        shutil.rmtree(motion_root)
+    template_report = _extract_act_sequences(template_spr, template_act, motion_root)
+    _, act_info = parse_act(template_act)
+    idle_dirs = {}
+    for direction in range(8):
+        files = sorted((reference_frames / "idle" / str(direction)).glob("*.png"))
+        if files:
+            idle_dirs[direction] = files
+    if not idle_dirs:
+        raise RuntimeError("No hay una pose base del personaje nuevo para transferir el movimiento.")
+
+    output_size = 160
+    padding = 16
+
+    def fit_canvas(path_or_image):
+        if isinstance(path_or_image, (str, Path)):
+            with Image.open(path_or_image) as opened:
+                image = opened.convert("RGBA")
+        else:
+            image = path_or_image.convert("RGBA")
+        image.thumbnail((128, 128), Image.Resampling.NEAREST)
+        canvas = Image.new("RGBA", (output_size, output_size), (0, 0, 0, 0))
+        canvas.alpha_composite(image, ((output_size-image.width)//2, output_size-padding-image.height))
+        return canvas
+
+    def gray_alpha(image):
+        rgba = np.asarray(image, dtype=np.uint8)
+        # Alpha gives a stable silhouette signal for pixel-art sprites with flat colors.
+        return rgba[:, :, 3]
+
+    template_bases = {}
+    for direction in range(8):
+        files = sorted((motion_root / f"action_{direction:03d}").glob("*.png"))
+        if files:
+            template_bases[direction] = fit_canvas(files[0])
+    if not template_bases:
+        raise RuntimeError("La plantilla no contiene poses base visibles en sus primeras ocho acciones.")
+
+    assigned = {}
+    stats = {}
+    for action_index in range(act_info["actions"]):
+        template_files = sorted((motion_root / f"action_{action_index:03d}").glob("*.png"))
+        if not template_files:
+            (destination / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
+            continue
+        direction = action_index % 8
+        base_template = template_bases.get(direction)
+        if base_template is None:
+            base_template = template_bases[min(template_bases, key=lambda value: min((value-direction) % 8, (direction-value) % 8))]
+        target_files = idle_dirs.get(direction) or idle_dirs[min(idle_dirs, key=lambda value: min((value-direction) % 8, (direction-value) % 8))]
+        target_base = fit_canvas(target_files[0])
+        base_gray = gray_alpha(base_template)
+        target_rgba = np.asarray(target_base, dtype=np.uint8)
+        folder = destination / f"action_{action_index:03d}"
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob("*.png"):
+            old.unlink()
+        for frame_index, template_path in enumerate(template_files):
+            current_template = fit_canvas(template_path)
+            current_gray = gray_alpha(current_template)
+            # Backward flow maps each output pixel to its source position in the neutral template.
+            flow = cv2.calcOpticalFlowFarneback(
+                current_gray, base_gray, None,
+                pyr_scale=0.5, levels=3, winsize=15,
+                iterations=3, poly_n=5, poly_sigma=1.1, flags=0
+            )
+            flow = np.clip(flow, -18.0, 18.0)
+            yy, xx = np.mgrid[0:output_size, 0:output_size].astype(np.float32)
+            map_x = np.clip(xx + flow[:, :, 0], 0, output_size - 1)
+            map_y = np.clip(yy + flow[:, :, 1], 0, output_size - 1)
+            warped = cv2.remap(
+                target_rgba, map_x, map_y, interpolation=cv2.INTER_NEAREST,
+                borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0)
+            )
+            result = Image.fromarray(warped, "RGBA")
+            if result.getchannel("A").getbbox() is None:
+                # A pathological flow must not produce an invisible ACT frame.
+                result = target_base.copy()
+            result.save(folder / f"frame_{frame_index:04d}.png")
+        assigned[str(action_index)] = len(template_files)
+        stats[str(action_index)] = {
+            "template_frames": len(template_files),
+            "retargeted_frames": len(template_files),
+            "direction_reference": direction,
+        }
+
+    if progress:
+        progress(
+            f"Retargeting local: {len(assigned)}/{act_info['actions']} acciones; "
+            f"{sum(assigned.values())} poses transferidas mediante flujo óptico."
+        )
+        progress("Se conservan los píxeles del personaje nuevo; la plantilla aporta únicamente el movimiento.")
+        progress("Lienzo ampliado a 160x160 para reducir recortes durante los desplazamientos.")
+
+    return {
+        "assigned_slots": assigned,
+        "selected_frame_counts": stats,
+        "duplicated_frames_by_slot": {},
+        "duplicated_frame_count": 0,
+        "frames_assigned": sum(assigned.values()),
+        "missing_slots": [index for index in range(act_info["actions"]) if str(index) not in assigned],
+        "available_semantic_groups": [],
+        "missing_semantic_groups": [],
+        "unclassified_template_actions": [],
+        "slot_layout": "exact_template_action_indices",
+        "mapping_policy": "dense_optical_flow_retargeting_from_template_to_new_character",
+        "action_intervals": template_report["action_intervals"],
+        "template_actions": act_info["actions"],
+        "template_frames": template_report["extracted_frames"],
+        "motion_transfer": {
+            "method": "opencv_farneback_dense_optical_flow",
+            "template_actions": act_info["actions"],
+            "template_frames": template_report["extracted_frames"],
+            "transferred_actions": len(assigned),
+            "anatomical_reconstruction": "motion-field retargeting; requires compatible silhouette/archetype",
+        },
+    }
+
+
 def _unique_output_name(root, base):
     """Evita que una ejecución anterior bloquee una nueva generación."""
     output = Path(root) / "RESULTADOS"
@@ -649,14 +788,14 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "source_actions": template_info["actions"],
             "source_frames": len(template_info["frames"]),
         }
-        # No se transfieren las poses geométricas de la plantilla al personaje:
-        # eso repetía una pose estática, generaba cientos de PNG y podía recortarla.
-        # Tampoco se asignan significados a índices ACT sin un perfil verificado.
+        template_mapping = _retarget_template_motion(
+            template_spr, template_act, source, source, progress=progress
+        )
+        template_intervals = template_mapping["action_intervals"]
         if progress:
             progress(
-                f"Plantilla {template_spr.stem} validada ({template_info['actions']} acciones, "
-                f"{len(template_info['frames'])} frames). Se conserva como referencia de arquetipo; "
-                "no se copian sus movimientos ni se deforman poses estáticas."
+                f"Plantilla {template_spr.stem}: retargeting de {template_mapping['frames_assigned']} "
+                "frames en los índices ACT originales."
             )
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
@@ -667,7 +806,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     output_name = _safe_folder(output_name) if output_name else output_base
     if not overwrite and output_name == output_base:
         output_name = _unique_output_name(root, output_name)
-    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
+    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite, action_intervals=template_intervals, template_info=({"source_spr": selected_template["spr"], "source_act": selected_template["act"], "actions": selected_template["source_actions"], "motion_transfer": template_mapping["motion_transfer"]} if template_mapping else None))
     report = {
         **built,
         "reference_count": refs["reference_count"],
@@ -678,8 +817,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "prepared_png_folder": str(source),
         "reference_preparation": prepared,
         "generation_method": "automatic_identity_resolved_reference_pipeline",
-        "created_without_template": not bool(template_report),
-        "created_with_template": False,
+        "created_without_template": not bool(template_mapping),
+        "created_with_template": bool(template_mapping),
         "selected_motion_reference": selected_template,
         "reference_source_type": refs.get("source_type", "wikimedia_commons_ranked"),
         "resolved_identity": refs.get("canonical_name") or refs.get("clean_name"),
@@ -690,7 +829,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "synthetic_pose_generation": False,
         "template_motion_transfer": template_mapping.get("motion_transfer") if template_mapping else None,
         "source_original_animation_used": False,
-        "template_motion_source": "template selected for archetype reference only; no unverified ACT action-index mapping or static-pose deformation is performed",
+        "template_motion_source": "template ACT action indices and intervals with dense optical-flow retargeting; template pixels are not copied",
         "template_structure": ({
             "source_spr": selected_template["spr"],
             "source_act": selected_template["act"],
