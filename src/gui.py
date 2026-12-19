@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""HikariRO Mob & NPC Creator 6.19.0"""
+"""Dead Branch Forge - Generador de mobs y NPCs"""
 from __future__ import annotations
 import sys, threading, queue, subprocess, re, tempfile, shutil, urllib.request
 from pathlib import Path
@@ -14,11 +14,16 @@ from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_t
 from size_scaler import scale_pair_to_real_height
 from creator import lookup_character_height
 ROOT=Path(__file__).resolve().parent.parent
+VERSION_FILE=ROOT/'VERSION.txt'
+try:
+ VERSION=VERSION_FILE.read_text(encoding='utf-8').strip()
+except OSError:
+ VERSION=''
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
 class App:
  def __init__(self,root):
-  self.root=root; root.title('HikariRO | Mob & NPC Creator'); root.geometry('1180x820'); root.minsize(1000,700); root.configure(bg=BG)
+  self.root=root; root.title("Dead Branch Forge - Generador de mobs y NPC's | " + VERSION); root.geometry('1180x820'); root.minsize(1000,700); root.configure(bg=BG)
   self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.last_report_text=''; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
@@ -28,8 +33,8 @@ class App:
   h=tk.Frame(self.root,bg='#123d52',height=88); h.pack(fill='x'); h.pack_propagate(False)
   self.logo_label=tk.Label(h,bg='#123d52',bd=0); self.logo_label.pack(side='left',padx=(22,16),pady=8)
   brand=tk.Frame(h,bg='#123d52'); brand.pack(side='left',fill='y',pady=12)
-  self.lab(brand,'HIKARIRO',22,'white',True).pack(anchor='w')
-  self.lab(brand,'MOB & NPC CREATOR  •  SPR/ACT',10,'#b9dce4',True).pack(anchor='w')
+  self.lab(brand,'DEAD BRANCH FORGE',22,'white',True).pack(anchor='w')
+  self.lab(brand,"GENERADOR DE MOBS Y NPC'S  •  SPR/ACT",10,'#b9dce4',True).pack(anchor='w')
   self._load_brand_logo_async()
   # Zona principal y actividad en un divisor ajustable: el registro ya no queda
   # aplastado por una franja fija cuando la ventana está maximizada.
@@ -64,47 +69,21 @@ class App:
   self.log.configure(state='disabled')
 
  def _load_brand_logo_async(self):
-  """Carga el logo desde assets/ en la raíz del programa o lo descarga."""
-  cache=ROOT/'assets'/'hikariro_logo.png'
-  legacy_cache=PROJECT_DIR/'ASSETS'/'hikariro_logo.png'
-  def load_cached():
-   try:
-    with Image.open(cache) as source:
-     image=source.convert('RGBA'); image.thumbnail((190,58),Image.Resampling.LANCZOS)
-    self.root.after(0,self._apply_brand_logo,image)
-   except Exception:
-    pass
-  if cache.is_file():
-   load_cached()
-   return
-  # Migra una copia de la ubicación anterior sin borrar el original:
-  # PROYECTOS puede limpiarse desde la aplicación y no debe contener recursos de marca.
-  if legacy_cache.is_file():
-   try:
-    cache.parent.mkdir(parents=True,exist_ok=True)
-    shutil.copy2(legacy_cache,cache)
-    load_cached()
+   """Carga el logotipo de Dead Branch Forge desde assets/ en la raíz."""
+   logo_path=ROOT/'assets'/'dead_branch_forge_logo.png'
+   if not logo_path.is_file():
     return
-   except Exception:
-    pass
-  def download():
-   try:
-    cache.parent.mkdir(parents=True,exist_ok=True)
-    request=urllib.request.Request('https://hikariro.com/themes/orange_themes/img/logo.png',
-     headers={'User-Agent':'HikariRO-Mob-NPC-Creator/6.19'})
-    with urllib.request.urlopen(request,timeout=8) as response:
-     data=response.read(2*1024*1024+1)
-    if not data or len(data)>2*1024*1024:
+   def load():
+    try:
+     with Image.open(logo_path) as source:
+      image=source.convert('RGBA')
+      image.thumbnail((190,58),Image.Resampling.LANCZOS)
+     self.root.after(0,self._apply_brand_logo,image)
+    except Exception:
      return
-    temp=cache.with_suffix('.tmp')
-    temp.write_bytes(data); temp.replace(cache)
-    load_cached()
-   except Exception:
-    # El texto de marca permanece visible si no hay Internet o falla el servidor.
-    return
-  threading.Thread(target=download,daemon=True).start()
+   threading.Thread(target=load,daemon=True).start()
 
- def _apply_brand_logo(self,image):
+  def _apply_brand_logo(self,image):
   try:
    photo=ImageTk.PhotoImage(image)
    self.logo_label.configure(image=photo)
