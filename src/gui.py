@@ -355,7 +355,7 @@ class App:
      self._show_preview(res)
      self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
     elif isinstance(res,dict) and res.get('new_mob'):
-     missing=res.get('missing_action_groups',[])
+     missing=res.get('missing_action_groups',[]) or [f'slot {slot}' for slot in res.get('missing_action_slots',[])]
      fallback_count=len(res.get('direction_fallbacks',[]))
      validation=res.get('animation_validation',{})
      static_count=len(validation.get('static_actions',[]))
