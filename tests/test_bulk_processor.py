@@ -282,21 +282,25 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue((root / "action_020" / "frame.png").is_file())
             self.assertTrue((root / "action_032" / "frame.png").is_file())
 
-    def test_compact_template_actions_map_to_distinct_states_not_idle_directions(self):
+    def test_short_template_expands_to_five_states_and_eight_directions(self):
+        from bulk_processor import _expand_template_intervals
+        intervals = _expand_template_intervals([1.0, 1.5, 2.0, 2.5], 4)
+        self.assertEqual(len(intervals), 40)
+        self.assertEqual(intervals[:4], [1.0, 1.5, 2.0, 2.5])
+        self.assertEqual(intervals[8:12], [1.0, 1.5, 2.0, 2.5])
+        self.assertTrue(all(value > 0 for value in intervals))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "ANIMACIONES"
-            for index, action in enumerate(("idle", "walk", "attack", "damage")):
-                folder = root / action / "0"
+            for action, direction in (("idle", 0), ("walk", 0), ("attack", 4), ("death", 0)):
+                folder = root / action / str(direction)
                 folder.mkdir(parents=True)
                 for frame in range(3):
-                    Image.new("RGBA", (16, 16), (40 + index * 40, 100, 180, 255)).save(
+                    Image.new("RGBA", (16, 16), (90, 120 + frame, 180, 255)).save(
                         folder / f"frame_{frame:03d}.png")
-            result = _map_semantic_frames_to_template(root, 4)
-            self.assertEqual(result["assigned_slots"], {"0": 3, "1": 3, "2": 3, "3": 3})
+            result = _map_semantic_frames_to_template(root, len(intervals))
+            self.assertEqual(result["assigned_slots"], {"0": 3, "8": 3, "20": 3, "32": 3})
             self.assertEqual(result["frames_assigned"], 12)
-            self.assertEqual(result["slot_layout"], "compact_actions_as_states")
-            for action_index in range(4):
-                self.assertEqual(len(list((root / f"action_{action_index:03d}").glob("*.png"))), 3)
+            self.assertEqual(result["slot_layout"], "idle_walk_attack_damage_death_x_8_directions")
 
 
 if __name__ == "__main__":
