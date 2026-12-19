@@ -1,6 +1,14 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.19.0
+
+- Se elimina la deformación global de una pose de reposo usando los bounding boxes de todos los frames de Raydric/plantilla: ese método generaba cientos de imágenes que parecían frames, pero no contenían movimiento anatómico real y podían recortarse.
+- La plantilla elegida se valida y queda registrada como referencia de arquetipo, pero sus índices ACT no se asignan a reposo/caminar/ataque/daño/muerte sin un perfil semántico verificado.
+- La salida provisional utiliza 5 grupos x 8 direcciones y solo rellena acciones con clips independientes reales.
+- Las acciones/direcciones ausentes permanecen vacías; nunca se rellenan con poses de reposo. El resultado se marca incompleto en lugar de simular una animación.
+- Se añade una prueba para impedir que caminar, atacar, recibir daño o morir reutilicen silenciosamente la pose idle.
+
 ### 6.18.0
 - Se reorganiza la ventana principal con un divisor vertical ajustable entre el espacio de trabajo y el panel de actividad.
 - El estado actual, la barra de progreso y el registro quedan agrupados en una zona informativa más visible, con desplazamiento vertical del log.
