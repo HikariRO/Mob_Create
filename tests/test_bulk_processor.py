@@ -346,5 +346,21 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["duplicated_frame_count"], 3)
 
 
+    def test_create_from_zero_requires_and_uses_selected_official_template(self):
+        from unittest.mock import patch
+        from bulk_processor import process_new_mob
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            template = (root / "PLANTILLAS" / "poporing.spr", root / "PLANTILLAS" / "poporing.act")
+            with self.assertRaisesRegex(ValueError, "Selecciona una plantilla"):
+                process_new_mob("NuevoMob", root)
+            with patch("bulk_processor._process_from_references", return_value={"new_mob": "NuevoMob"}) as pipeline:
+                result = process_new_mob("NuevoMob", root, official_template_pair=template)
+            self.assertEqual(result["new_mob"], "NuevoMob")
+            args, kwargs = pipeline.call_args
+            self.assertEqual(args[:4], ("NuevoMob", root.resolve(), "_NEW", "PREPARACION"))
+            self.assertEqual(kwargs["template_pair"], template)
+
+
 if __name__ == "__main__":
     unittest.main()
