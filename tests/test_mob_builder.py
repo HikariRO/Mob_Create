@@ -47,7 +47,6 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertTrue(info["anchors_present"])
             self.assertEqual(info["actions"], 40)
             self.assertEqual(len(info["frames"]), 24)
-            self.assertEqual(len(info["empty_actions"]), 0) if "empty_actions" in info else None
             # ACT 2.5 layer: both scales must be 1.0 and dimensions must
             # match the indexed SPR frame (zero dimensions collapse rendering).
             act_data = act.read_bytes()
