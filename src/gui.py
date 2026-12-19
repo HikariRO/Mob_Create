@@ -277,19 +277,19 @@ class App:
   elif mode=='real':
    settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs)
    if not settings:return
-   name=f'{spr.stem}_REAL'
-   if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
-    messagebox.showwarning('Salida existente',f'Ya existe {name} en RESULTADOS. Renombra o mueve esa salida antes de continuar.');return
+   name=spr.stem
+   overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
+   if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
    self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
     spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
     size_info=settings['sizes'][spr.stem],
-    progress=lambda m:self.q.put(('progress',m)),output_name=name))
+    progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
   else:
-   name=f'{spr.stem}_TEMPLATE'
-   if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
-    messagebox.showwarning('Salida existente',f'Ya existe {name} en RESULTADOS. Renombra o mueve esa salida antes de continuar.');return
+   name=spr.stem
+   overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
+   if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
    self.start(f'Generando {spr.stem} desde referencias y estructura ACT de su plantilla...',
-    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,force_refresh=refresh_refs))
+    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite,force_refresh=refresh_refs))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -312,27 +312,27 @@ class App:
   if mode=='real':
    settings=self.real_size_settings([spr.stem for spr,act in valid],force_refresh=refresh_refs)
    if not settings:return
-   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}_REAL.{ext}').exists() for ext in ('spr','act'))]
-   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas _REAL que se reemplazarán. ¿Continuar?'):return
+   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
+   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
    def job():
     results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
     for index,(spr,act) in enumerate(valid,1):
      try:
       result=scale_pair_to_real_height(spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
        size_info=settings['sizes'][spr.stem],
-       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_REAL',overwrite=True)
+       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=spr.stem,overwrite=True)
       results.append({'mob':spr.stem,**result})
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
     return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
    self.start(f'Escalando {len(valid)} mobs a tamaño real...',job);return
-  collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}_TEMPLATE.{ext}').exists() for ext in ('spr','act'))]
-  if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas _TEMPLATE que se reemplazarán. ¿Continuar?'):return
+  collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
+  if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
   if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias de reposo, caminar, ataque, daño y muerte para {len(valid)} mobs. Se conservarán todas las acciones e intervalos del ACT plantilla y solo se rellenarán estados/direcciones con animaciones reales encontradas. Los movimientos sin fuente fiable quedarán pendientes; no se inventarán. ¿Continuar?'):return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
    for index,(spr,act) in enumerate(valid,1):
     try:
-     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_TEMPLATE',overwrite=True,force_refresh=refresh_refs)
+     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=spr.stem,overwrite=True,force_refresh=refresh_refs)
      results.append({'mob':spr.stem,**result})
     except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
