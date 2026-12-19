@@ -35,6 +35,31 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(len(report["action_intervals"]), 72)
             self.assertTrue((Path(tmp) / "ANIMACIONES" / "action_071").is_dir())
 
+    def test_template_motion_retargeting_preserves_act_action_frames_and_canvas(self):
+        from bulk_processor import _retarget_template_motion
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "ANIMACIONES"
+            idle = source / "idle" / "0"
+            idle.mkdir(parents=True)
+            character = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+            for x in range(48, 80):
+                for y in range(28, 118):
+                    character.putpixel((x, y), (220, 80, 40, 255))
+            character.save(idle / "base.png")
+            spr = ROOT / "tests" / "fixtures" / "Poke_001_Bulbizarre.spr"
+            act = ROOT / "tests" / "fixtures" / "Poke_001_Bulbizarre.act"
+            report = _retarget_template_motion(spr, act, source, source)
+            self.assertEqual(report["template_actions"], 40)
+            self.assertGreater(report["frames_assigned"], 0)
+            output_frames = list(source.glob("action_*/*.png"))
+            self.assertEqual(len(output_frames), report["frames_assigned"])
+            self.assertTrue(output_frames)
+            with Image.open(output_frames[0]) as frame:
+                self.assertEqual(frame.size, (160, 160))
+                self.assertIsNotNone(frame.getchannel("A").getbbox())
+            self.assertEqual(report["motion_transfer"]["method"], "opencv_farneback_dense_optical_flow")
+
     def test_missing_actions_are_not_fabricated_with_2d_transforms(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "ANIMACIONES"
