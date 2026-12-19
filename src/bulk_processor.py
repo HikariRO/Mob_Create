@@ -8,6 +8,8 @@ import traceback
 import struct
 import math
 import uuid
+import hashlib
+from collections import defaultdict, OrderedDict
 from pathlib import Path
 from PIL import Image
 
@@ -15,13 +17,15 @@ from creator import search_web_references, search_spriters_resource, fetch_stati
 from hikariro_toolkit import read_spr, parse_act, indexed_image
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
+from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
+from template_builder import build_template_pair
 
 
 def _safe_folder(value):
     return re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_") or "mob"
 
 
-def _extract_act_sequences(spr_path, act_path, destination, progress=None):
+def _extract_act_sequences(spr_path, act_path, destination, progress=None, action_filter=None):
     """Extrae todas las acciones ACT sin asignarles nombres ni limitar su cantidad.
 
     Cada índice ACT se guarda como action_NNN. Todos los PNG usan un lienzo común,
@@ -36,6 +40,8 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None):
     composed = []
     bounds = []
     for frame in info["frames"]:
+        if action_filter is not None and frame["action"] not in action_filter:
+            continue
         layers = []
         for offset in frame["layers"]:
             sprite_index = int.from_bytes(act_data[offset + 8:offset + 12], "little", signed=True)
@@ -600,8 +606,14 @@ def _retarget_template_motion(template_spr, template_act, reference_frames, dest
 
     assigned = {}
     stats = {}
+    template_frames = defaultdict(list)
+    for entry in template_report["frame_map"]:
+        template_frames[entry["action"]].append(entry)
+    cache = OrderedDict()
+    yy, xx = np.mgrid[0:output_size, 0:output_size].astype(np.float32)
+    used_direction_fallbacks = set()
     for action_index in range(act_info["actions"]):
-        template_files = sorted((motion_root / f"action_{action_index:03d}").glob("*.png"))
+        template_files = template_frames[action_index]
         if not template_files:
             (destination / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
             continue
@@ -609,7 +621,10 @@ def _retarget_template_motion(template_spr, template_act, reference_frames, dest
         base_template = template_bases.get(direction)
         if base_template is None:
             base_template = template_bases[min(template_bases, key=lambda value: min((value-direction) % 8, (direction-value) % 8))]
-        target_files = idle_dirs.get(direction) or idle_dirs[min(idle_dirs, key=lambda value: min((value-direction) % 8, (direction-value) % 8))]
+        target_direction = direction if direction in idle_dirs else min(idle_dirs, key=lambda value: min((value-direction) % 8, (direction-value) % 8))
+        if target_direction != direction:
+            used_direction_fallbacks.add(direction)
+        target_files = idle_dirs[target_direction]
         target_base = fit_canvas(target_files[0])
         base_gray = gray_alpha(base_template)
         target_rgba = np.asarray(target_base, dtype=np.uint8)
@@ -617,28 +632,37 @@ def _retarget_template_motion(template_spr, template_act, reference_frames, dest
         folder.mkdir(parents=True, exist_ok=True)
         for old in folder.glob("*.png"):
             old.unlink()
-        for frame_index, template_path in enumerate(template_files):
-            current_template = fit_canvas(template_path)
-            current_gray = gray_alpha(current_template)
-            # Backward flow maps each output pixel to its source position in the neutral template.
-            flow = cv2.calcOpticalFlowFarneback(
-                current_gray, base_gray, None,
-                pyr_scale=0.5, levels=3, winsize=15,
-                iterations=3, poly_n=5, poly_sigma=1.1, flags=0
-            )
-            flow = np.clip(flow, -18.0, 18.0)
-            yy, xx = np.mgrid[0:output_size, 0:output_size].astype(np.float32)
-            map_x = np.clip(xx + flow[:, :, 0], 0, output_size - 1)
-            map_y = np.clip(yy + flow[:, :, 1], 0, output_size - 1)
-            warped = cv2.remap(
-                target_rgba, map_x, map_y, interpolation=cv2.INTER_NEAREST,
-                borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0)
-            )
-            result = Image.fromarray(warped, "RGBA")
-            if result.getchannel("A").getbbox() is None:
-                # A pathological flow must not produce an invisible ACT frame.
-                result = target_base.copy()
-            result.save(folder / f"frame_{frame_index:04d}.png")
+        for entry in template_files:
+            template_path = Path(entry["file"])
+            raw = template_path.read_bytes()
+            key = (direction, hashlib.sha256(raw).digest())
+            cached = cache.get(key)
+            if cached is None:
+                current_template = fit_canvas(template_path)
+                current_gray = gray_alpha(current_template)
+                # Flujo óptico clásico, calculado localmente; sin modelos IA.
+                flow = cv2.calcOpticalFlowFarneback(
+                    current_gray, base_gray, None,
+                    pyr_scale=0.5, levels=3, winsize=15,
+                    iterations=3, poly_n=5, poly_sigma=1.1, flags=0
+                )
+                flow = np.clip(flow, -18.0, 18.0)
+                map_x = np.clip(xx + flow[:, :, 0], 0, output_size - 1)
+                map_y = np.clip(yy + flow[:, :, 1], 0, output_size - 1)
+                warped = cv2.remap(
+                    target_rgba, map_x, map_y, interpolation=cv2.INTER_NEAREST,
+                    borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0)
+                )
+                result = Image.fromarray(warped, "RGBA")
+                if result.getchannel("A").getbbox() is None:
+                    result = target_base.copy()
+                cache[key] = result
+                if len(cache) > 256:
+                    cache.popitem(last=False)
+            else:
+                result = cached
+                cache.move_to_end(key)
+            result.save(folder / f"frame_{entry['frame']:04d}.png")
         assigned[str(action_index)] = len(template_files)
         stats[str(action_index)] = {
             "template_frames": len(template_files),
@@ -660,6 +684,7 @@ def _retarget_template_motion(template_spr, template_act, reference_frames, dest
         "duplicated_frames_by_slot": {},
         "duplicated_frame_count": 0,
         "frames_assigned": sum(assigned.values()),
+        "direction_fallbacks": sorted(used_direction_fallbacks),
         "missing_slots": [index for index in range(act_info["actions"]) if str(index) not in assigned],
         "available_semantic_groups": [],
         "missing_semantic_groups": [],
@@ -806,7 +831,11 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     output_name = _safe_folder(output_name) if output_name else output_base
     if not overwrite and output_name == output_base:
         output_name = _unique_output_name(root, output_name)
-    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite, action_intervals=template_intervals, template_info=({"source_spr": selected_template["spr"], "source_act": selected_template["act"], "actions": selected_template["source_actions"], "motion_transfer": template_mapping["motion_transfer"]} if template_mapping else None))
+    if template_mapping:
+        built = build_template_pair(source, template_pair, root, output_name,
+                                    overwrite=overwrite, progress=progress)
+    else:
+        built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
     report = {
         **built,
         "reference_count": refs["reference_count"],
@@ -826,11 +855,13 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "new_spr": built["output_spr"],
         "extraction": {"extracted_frames": prepared["generated_sprite_frame_estimate"], "action_frame_counts": prepared["action_frame_counts"]},
         "procedural_action_count": 0,
-        "synthetic_pose_generation": False,
+        "synthetic_pose_generation": bool(template_mapping),
         "template_motion_transfer": template_mapping.get("motion_transfer") if template_mapping else None,
+        "direction_fallbacks": template_mapping.get("direction_fallbacks", []) if template_mapping else built.get("direction_fallbacks", []),
         "source_original_animation_used": False,
         "template_motion_source": "template ACT action indices and intervals with dense optical-flow retargeting; template pixels are not copied",
         "template_structure": ({
+            **(built.get("template_structure") or {}),
             "source_spr": selected_template["spr"],
             "source_act": selected_template["act"],
             "act_actions": selected_template["source_actions"],
@@ -840,13 +871,13 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "reason": "Se conservan los índices y tiempos ACT originales; no se asignan nombres semánticos sin un perfil verificado.",
             "assigned_slots": template_mapping["assigned_slots"] if template_mapping else {},
             "unassigned_slots": template_mapping["missing_slots"] if template_mapping else list(range(selected_template["source_actions"])),
-            "structure_policy": "exact_template_action_indices_with_optical_flow_retargeting",
+            "structure_policy": "exact_sprite_bank_and_act_timing_with_composed_layers",
         } if selected_template else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
-            "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Se conservan todos los frames reales de los GIF y se buscan fuentes independientes para idle, walk, attack, damage y death. Las acciones/direcciones sin una fuente fiable permanecen vacías y se marcan incompletas.",
+            "La transferencia 2D produce aproximaciones, no poses anatómicas nuevas verificadas. El resultado debe inspeccionarse; la igualdad de cupos no garantiza calidad de animación.",
             "La plantilla aporta sus índices ACT, sus intervalos y un campo de flujo óptico local para transferir movimiento. No se copian sus píxeles. La transferencia 2D requiere una silueta compatible y no garantiza anatomía natural en mobs de morfología distinta."
         ]
     }
@@ -879,7 +910,7 @@ def discover_official_templates(root):
             seen.add(pair_key)
             try:
                 # La pareja solo se ofrece si ambos archivos se pueden interpretar.
-                read_spr(spr_path)
+                _, indexed, rgba, _ = read_spr(spr_path)
                 _, info = parse_act(act_path)
                 frame_counts = [0] * info["actions"]
                 visible_counts = [0] * info["actions"]
@@ -891,6 +922,8 @@ def discover_official_templates(root):
                     "name": act_path.stem, "type": template_type,
                     "spr": spr_path, "act": act_path,
                     "actions": info["actions"], "total_frames": len(info["frames"]),
+                    "indexed_sprites": len(indexed), "rgba_sprites": len(rgba),
+                    "spr_frames": len(indexed) + len(rgba),
                     "visible_frames": sum(visible_counts), "frame_counts": frame_counts,
                     "nonempty_actions": sum(1 for count in visible_counts if count),
                 })
@@ -909,11 +942,7 @@ def default_official_template(templates, archetype="melee"):
         for item in templates
         if not item.get("error") and item.get("type", "MOB") in ("MOB", "LEGACY")
     }
-    preferred = {
-        "melee": ("raydric", "c_raydric"),
-        "ranged": ("raydric_archer", "c_raydric_archer"),
-        "jumping": ("poporing",),
-    }.get(str(archetype).casefold())
+    preferred = ARCHETYPES.get(str(archetype).casefold())
     if preferred is None:
         raise ValueError(f"Arquetipo de movimiento no reconocido: {archetype}")
     for name in preferred:
@@ -924,16 +953,75 @@ def default_official_template(templates, archetype="melee"):
     return None
 
 
-def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):
-    """Genera un mob custom usando un ACT oficial independiente como estructura."""
-    spr_path, act_path = Path(spr_path), Path(act_path)
-    selected_pair = tuple(map(Path, official_template_pair)) if official_template_pair else (spr_path, act_path)
-    return _process_from_references(
-        spr_path.stem, Path(root).resolve(), "_TEMPLATE", "PLANTILLA",
-        progress, overwrite=overwrite, output_name=output_name or _safe_folder(spr_path.stem),
-        template_pair=selected_pair,
-        force_refresh=force_refresh,
-    )
+def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False,
+                              output_name=None, force_refresh=False, official_template_pair=None,
+                              classification=None):
+    """Genera desde la pareja local y una plantilla de movimiento, sin red ni IA."""
+    spr_path, act_path, root = Path(spr_path), Path(act_path), Path(root).resolve()
+    if official_template_pair is None:
+        classification = select_mob_template(spr_path.stem, discover_official_templates(root), load_profiles(root))
+        official_template_pair = classification["pair"]
+    selected_pair = tuple(map(Path, official_template_pair))
+    name = output_name or _safe_folder(spr_path.stem)
+    project = root / "PROYECTOS" / _safe_folder(spr_path.stem) / "PLANTILLA" / "EJECUCIONES" / uuid.uuid4().hex[:12]
+    source = project / "ANIMACIONES"
+    source.mkdir(parents=True, exist_ok=False)
+    local = _extract_act_sequences(spr_path, act_path, project / "POSES_ORIGINALES", action_filter=set(range(8)))
+    for direction in range(8):
+        entry = next((f for f in local["frame_map"] if f["action"] == direction), None)
+        if entry is None:
+            continue
+        with Image.open(entry["file"]) as image:
+            image = image.convert("RGBA")
+            bbox = image.getchannel("A").getbbox()
+            if bbox is None:
+                continue
+            image = image.crop(bbox)
+            # Escala entera de pixel art, sin inventar detalle ni reducirlo.
+            if max(image.size) <= 64:
+                image = image.resize((image.width * 2, image.height * 2), Image.Resampling.NEAREST)
+            folder = source / "idle" / str(direction)
+            folder.mkdir(parents=True, exist_ok=True)
+            image.save(folder / "base.png")
+    if progress:
+        progress(f"{spr_path.stem}: plantilla {selected_pair[0].stem}; poses de ENTRADA, procesamiento local.")
+    mapping = _retarget_template_motion(*selected_pair, source, source, progress=progress)
+    result = build_template_pair(source, selected_pair, root, name, overwrite=overwrite, progress=progress)
+    result["template_structure"].update({"assigned_slots": mapping["assigned_slots"],
+                                          "unassigned_slots": mapping["missing_slots"]})
+    result["reference_source_type"] = "local_existing_spr_act"
+    result["reference_folder"] = str(project / "POSES_ORIGINALES")
+    result["generation_method"] = "local_optical_flow_and_exact_template_counts"
+    result["template_motion_transfer"] = mapping["motion_transfer"]
+    result["direction_fallbacks"] = mapping.get("direction_fallbacks", [])
+    result["classification"] = {k:v for k,v in (classification or {"source":"manual"}).items() if k != "pair"}
+    (project / "PROCESAMIENTO_REFERENCIA.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    return result
+
+
+def process_template_batch(mobs, root, progress=None, overwrite=False):
+    """Una clasificación por pareja. Casos dudosos: error por mob, no diálogo por lote."""
+    templates = discover_official_templates(root)
+    profiles = load_profiles(root)
+    results, errors = [], []
+    for index, (spr, act) in enumerate(mobs, 1):
+        try:
+            if act is None:
+                raise ValueError("Falta ACT correspondiente en ENTRADA.")
+            selected = select_mob_template(spr.stem, templates, profiles)
+            def log(msg):
+                if progress:
+                    progress(f"[{index}/{len(mobs)}] {msg}")
+            log(f"{spr.stem}: {selected['archetype']} → {selected['template']} ({selected['confidence']}).")
+            result = process_mob_from_template(spr,act,root,progress=log,overwrite=overwrite,
+                                               output_name=spr.stem,official_template_pair=selected["pair"],
+                                               classification=selected)
+            results.append({"mob":spr.stem,**result})
+        except Exception as exc:
+            errors.append({"mob":spr.stem,"error":str(exc)})
+    return {"processed":len(results),"total":len(mobs),"results":results,"errors":errors,
+            "animation_complete":sum(bool(r.get("animation_complete")) for r in results),
+            "incomplete":sum(not r.get("animation_complete") for r in results)}
 
 
 def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):

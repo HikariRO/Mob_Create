@@ -1,6 +1,15 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.21.0
+
+- NUEVO DESDE PLANTILLA clasifica automáticamente cada mob del lote mediante perfiles locales editables: cuerpo a cuerpo, distancia, saltarín, terrestre, volador y flotante.
+- Se incorporan los 151 identificadores del catálogo inicial de Pokémon; los casos con morfología aproximada quedan señalados. Un mob desconocido sin regla compatible se informa sin bloquear el resto del lote.
+- Se reutilizan las poses del SPR/ACT de ENTRADA y se transfiere el movimiento mediante OpenCV en el PC, sin descargar referencias, IA ni servicios externos.
+- El nuevo constructor conserva exactamente la cantidad de imágenes de cada banco SPR, los índices de acción, la cantidad de fotogramas por acción, los fotogramas vacíos y los intervalos ACT de la plantilla. Compone una capa por fotograma visible; no replica las capas, eventos, sonidos ni anclajes originales.
+- Se reutilizan poses similares para respetar el presupuesto SPR y se informa de las celdas sobrantes. La coincidencia estructural no implica que la animación anatómica esté verificada.
+- El escalado a tamaño real puede regenerar con el perfil individual sin modificar la calibración 6.20.2.
+
 ### 6.19.0
 
 - Se elimina la deformación global de una pose de reposo usando los bounding boxes de todos los frames de Raydric/plantilla: ese método generaba cientos de imágenes que parecían frames, pero no contenían movimiento anatómico real y podían recortarse.
@@ -185,6 +194,23 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
+#### Nuevo desde plantilla (6.21.0)
+
+En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente.
+
+| Perfil | Plantilla predeterminada |
+|---|---|
+| Cuerpo a cuerpo | Raydric |
+| A distancia | C. Raydric Archer |
+| Saltarín | Poporing |
+| Terrestre / cuadrúpedo | Cramp |
+| Volador | Creamy |
+| Flotante / acuático (aproximación) | Crystal 1 o 2 |
+
+La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. El proceso de animación de mobs existentes es completamente local. El flujo de tamaño real puede seguir consultando alturas públicas si no están almacenadas.
+
+Se conserva el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla, aunque sus capas originales se sustituyen por poses compuestas del mob de entrada. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
+
 ### CREAR DESDE IMAGEN (preparación)
 La tercera pestaña incorpora la selección de una imagen local desde el PC o la introducción de una URL. Esta parte es únicamente la base de interfaz: el botón de generación permanece desactivado hasta implementar y validar el flujo completo.
 
@@ -198,9 +224,9 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Antes de generar, selecciona una plantilla oficial de `PLANTILLAS` (o utiliza la opción automática). Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT usando la estructura del ACT oficial seleccionado.
+Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Antes de generar, se propone una plantilla oficial local según el perfil; puedes cambiarla manualmente. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT usando la estructura del ACT oficial seleccionado.
 
-La plantilla aporta sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
+La plantilla aporta el presupuesto de imágenes SPR por banco y sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
 
 No hay que elegir carpetas ni proporcionar un SPR/ACT de entrada del personaje nuevo; la plantilla oficial se selecciona desde el catálogo local. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente.
 

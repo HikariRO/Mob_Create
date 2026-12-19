@@ -10,9 +10,10 @@ from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
-from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences, discover_official_templates, default_official_template
+from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height
+from mob_profiles import load_profiles, select_mob_template, LABELS
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
 try:
@@ -177,8 +178,9 @@ class App:
   if not name:
    messagebox.showinfo('Nombre necesario','Escribe el nombre del mob o personaje.')
    return
-  official_template=self.choose_official_template()
-  if not official_template:return
+  selection=self.choose_template_for_mob(name)
+  if not selection:return
+  official_template=selection["pair"]
   base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
   collision=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act'))
   overwrite=False; output_name=None
@@ -358,7 +360,7 @@ class App:
   def finish(value):
    choice.set(value); win.destroy()
   self.btn(row,'ESCALAR SPR/ACT EXISTENTE A TAMAÑO REAL',lambda:finish('scale'),'#456078').pack(fill='x',padx=6,pady=4)
-  self.btn(row,'GENERAR SPR/ACT DESDE CERO A TAMAÑO REAL',lambda:finish('generate'),GREEN).pack(fill='x',padx=6,pady=4)
+  self.btn(row,'REGENERAR DESDE PLANTILLA A TAMAÑO REAL',lambda:finish('generate'),GREEN).pack(fill='x',padx=6,pady=4)
   tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
   win.wait_window()
   return choice.get()
@@ -394,6 +396,20 @@ class App:
    return None
   return {'sizes':sizes,'calibration':calibration}
 
+ def choose_template_for_mob(self,name):
+  try:
+   detected=select_mob_template(name,discover_official_templates(ROOT),load_profiles(ROOT))
+  except (ValueError,OSError,KeyError,TypeError) as exc:
+   self._log(str(exc))
+   pair=self.choose_official_template()
+   return {'pair':pair,'source':'manual','confidence':'explicit'} if pair else None
+  self._log(f"{name}: {LABELS.get(detected['archetype'],detected['archetype'] or 'Perfil personalizado')} → {detected['template']} ({detected['confidence']}).")
+  choice=messagebox.askyesnocancel('Plantilla automática',f"{name}: {LABELS.get(detected['archetype'],detected['archetype'] or 'Perfil personalizado')} → {detected['template']}.\n\nSí: usar la detección automática.\nNo: elegir otra plantilla manualmente.\nCancelar: detener.")
+  if choice is None:return None
+  if choice:return detected
+  pair=self.choose_official_template(default_archetype=detected['archetype'] or 'melee')
+  return {'pair':pair,'source':'manual','confidence':'explicit'} if pair else None
+
  def choose_official_template(self, default_archetype="melee"):
   """Permite elegir plantilla y preselecciona la adecuada al arquetipo."""
   templates=[item for item in discover_official_templates(ROOT) if not item.get('error')]
@@ -409,6 +425,9 @@ class App:
    'Cuerpo a cuerpo — Raydric':'melee',
    'Ataque a distancia — Raydric Archer':'ranged',
    'Saltos / slime — Poporing':'jumping',
+   'Terrestre / cuadrúpedo — Cramp':'quadruped',
+   'Volador — Creamy':'flying',
+   'Flotante — Crystal':'floating',
    'Elegir plantilla manualmente':'manual',
   }
   reverse={value:key for key,value in archetypes.items()}
@@ -423,10 +442,10 @@ class App:
   listing=tk.Listbox(win,bg='#0c1520',fg=TEXT,selectbackground=TEAL,selectforeground='white',
    relief='flat',bd=0,font=('Segoe UI',10),height=12,exportselection=False)
   for item in rows:
-   label=f"[{item.get('type','MOB')}] {item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} con contenido"
+   label=f"[{item.get('type','MOB')}] {item['name']} — {item.get('spr_frames','?')} SPR · {item['actions']} acciones · {item['total_frames']} frames ACT"
    listing.insert('end',label)
   listing.pack(fill='both',expand=True,padx=16,pady=8)
-  note=tk.Label(win,text='La plantilla aporta estructura de acciones, direcciones, fotogramas e intervalos ACT; no se copian sus imágenes. La transferencia actual todavía no reconstruye articulaciones anatómicas.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
+  note=tk.Label(win,text='La plantilla aporta cupos SPR, acciones, fotogramas e intervalos ACT. La transferencia local aproxima movimiento; no copia imágenes ni reconstruye anatomía.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
   note.pack(fill='x',padx=16,pady=6)
   def apply_default(*_):
    archetype=archetypes[archetype_var.get()]
@@ -481,8 +500,9 @@ class App:
    if not real_mode:return
    official_template=None
    if real_mode=='generate':
-    official_template=self.choose_official_template()
-    if not official_template:return
+    selection=self.choose_template_for_mob(spr.stem)
+    if not selection:return
+    official_template=selection["pair"]
    settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs)
    if not settings:return
    name=spr.stem
@@ -495,20 +515,22 @@ class App:
      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
    else:
     def generate_real_size():
-     process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),
-      output_name=name,overwrite=overwrite,force_refresh=refresh_refs,official_template_pair=official_template)
-     return scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
+     generated=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),
+      output_name=name,overwrite=overwrite,official_template_pair=official_template,classification=selection)
+     scaled=scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
       settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],calibration=settings['calibration'],
       progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=True)
-    self.start(f'Generando {spr.stem} desde cero y ajustando su escala real...',generate_real_size)
+     return {**generated,**scaled}
+    self.start(f'Regenerando {spr.stem} desde plantilla y ajustando su escala real...',generate_real_size)
   else:
-   official_template=self.choose_official_template()
-   if not official_template:return
+   selection=self.choose_template_for_mob(spr.stem)
+   if not selection:return
+   official_template=selection["pair"]
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
    if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
    self.start(f'Generando {spr.stem} con plantilla oficial {official_template[0].stem}...',
-    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite,force_refresh=refresh_refs,official_template_pair=official_template))
+    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite,official_template_pair=official_template,classification=selection))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -531,10 +553,13 @@ class App:
   if mode=='real':
    real_mode=self.choose_real_size_mode()
    if not real_mode:return
-   official_template=None
    if real_mode=='generate':
-    official_template=self.choose_official_template()
-    if not official_template:return
+    try:
+     templates=discover_official_templates(ROOT)
+     profiles=load_profiles(ROOT)
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+     messagebox.showerror('Perfiles de mobs',str(exc))
+     return
    settings=self.real_size_settings([spr.stem for spr,act in valid],force_refresh=refresh_refs)
    if not settings:return
    collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
@@ -545,10 +570,12 @@ class App:
      try:
       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}'))
       if real_mode=='generate':
-       process_new_mob(spr.stem,ROOT,progress=progress,output_name=spr.stem,
-        overwrite=True,force_refresh=refresh_refs,official_template_pair=official_template)
+       selected=select_mob_template(spr.stem,templates,profiles)
+       generated=process_mob_from_template(spr,act,ROOT,progress=progress,output_name=spr.stem,
+        overwrite=True,official_template_pair=selected["pair"],classification=selected)
        source_spr,source_act=OUT_DIR/f'{spr.stem}.spr',OUT_DIR/f'{spr.stem}.act'
       else:
+       generated={}
        source_spr,source_act=spr,act
       result=scale_pair_to_real_height(source_spr,source_act,ROOT,settings['sizes'][spr.stem]['height_cm'],
        size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],progress=progress,output_name=spr.stem,overwrite=True)
@@ -565,9 +592,9 @@ class App:
       if validation.get('empty_actions'):issues.append(f"{len(validation['empty_actions'])} acciones vacías.")
       if validation.get('static_actions'):issues.append(f"{len(validation['static_actions'])} acciones estáticas.")
       valid_output=not validation.get('invalid_sprite_references')
-      complete=valid_output and not validation.get('empty_actions') and not validation.get('static_actions')
+      complete=valid_output and not validation.get('empty_actions') and not validation.get('static_actions') and generated.get('animation_complete',True)
       results.append({
-       **result,'mob':spr.stem,'factor':scaling.get('factor'),
+       **generated,**result,'mob':spr.stem,'factor':scaling.get('factor'),
        'act_actions':action_count,'act_frames':frame_count,
        'spr_dimensions_before':before_dims,'spr_dimensions_after':after_dims,
        'animation_validation':validation,'output_integrity':{'valid':valid_output,'issues':issues},
@@ -577,22 +604,13 @@ class App:
     return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,
      'animation_complete':sum(1 for item in results if item.get('animation_complete')),
      'incomplete':sum(1 for item in results if not item.get('animation_complete'))}
-   action='generando desde cero y ajustando a tamaño real' if real_mode=='generate' else 'escalando a tamaño real'
+   action='regenerando desde plantilla y ajustando a tamaño real' if real_mode=='generate' else 'escalando a tamaño real'
    self.start(f'{action.capitalize()} {len(valid)} mobs...',job);return
-  official_template=self.choose_official_template()
-  if not official_template:return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
-  if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias de reposo, caminar, ataque, daño y muerte para {len(valid)} mobs. Se usará el ACT oficial {official_template[0].stem} como estructura independiente de los ACT custom de ENTRADA. Los estados sin referencia real quedarán pendientes. ¿Continuar?'):return
-  def job():
-   results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
-   for index,(spr,act) in enumerate(valid,1):
-    try:
-     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=spr.stem,overwrite=True,force_refresh=refresh_refs,official_template_pair=official_template)
-     results.append({'mob':spr.stem,**result})
-    except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
-   return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
-  self.start(f'Generando {len(valid)} mobs con ACT oficial {official_template[0].stem}...',job)
+  if not messagebox.askyesno('Generación automática desde plantilla',f'Se clasificará cada uno de los {len(valid)} mobs y se elegirá una plantilla compatible. Se usarán las poses de ENTRADA y procesamiento local sin IA ni descargas. Los mobs sin perfil reconocido se informarán al final, sin detener el lote. ¿Continuar?'):return
+  self.start(f'Generando {len(valid)} mobs con selección automática de plantilla...',lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True))
+
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
@@ -632,7 +650,7 @@ class App:
      animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan: {missing_label} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
      populated=len(template.get('assigned_slots',{}))
      pending=len(template.get('unassigned_slots',[]))
-     template_msg=(f"Referencia de arquetipo: {Path(template.get('source_spr','')).stem} ({template.get('act_actions')} acciones oficiales). Salida provisional: {template.get('output_act_actions')} slots semánticos; solo se incluyen clips reales verificados y los demás quedan vacíos. La plantilla aún no aporta poses anatómicas." if template else '')
+     template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Cupos exactos: {'sí' if template.get('exact_counts') else 'sin verificar'}. Movimiento 2D aproximado; revisar en cliente." if template else '')
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
@@ -658,6 +676,12 @@ class App:
       report_lines.append(f"{item['mob']}: factor {factor}x · {item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames")
       report_lines.append(f"  SPR: {item.get('output_spr','—')}")
       report_lines.append(f"  ACT: {item.get('output_act','—')}")
+      classification=item.get('classification',{})
+      template=item.get('template_structure') or {}
+      if template:
+       report_lines.append(f"  Arquetipo: {classification.get('archetype','manual')} · plantilla: {Path(template.get('source_spr','')).stem} · confianza: {classification.get('confidence','manual')}")
+       report_lines.append(f"  SPR: {template.get('output_indexed_sprites','?')} indexadas + {template.get('output_rgba_sprites','?')} RGBA · cupos exactos: {'sí' if template.get('exact_counts') else 'sin verificar'}")
+       report_lines.append(f"  Poses distintas conservadas: {template.get('retained_unique_poses','?')} · celdas de reserva sin pose distinta: {template.get('spare_sprite_slots','?')}")
       report_lines.append(f"  Dimensiones SPR: {item.get('spr_dimensions_before',[])} → {item.get('spr_dimensions_after',[])}")
       scaling=item.get('scaling',{})
       if scaling:

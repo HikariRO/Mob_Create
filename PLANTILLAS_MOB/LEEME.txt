@@ -1,4 +1,4 @@
-PLANTILLAS DE MOBS — HIKARIRO AUTOMATIC MOB CREATOR 6.2
+PLANTILLAS DE MOBS — HIKARIRO AUTOMATIC MOB CREATOR 6.21
 
 Copia aquí los pares de archivos de mobs que quieras utilizar como plantilla:
   NombreMob.spr
@@ -6,7 +6,9 @@ Copia aquí los pares de archivos de mobs que quieras utilizar como plantilla:
 
 Los dos archivos deben compartir el mismo nombre base. Se pueden organizar en
 subcarpetas. La aplicación detectará los pares y permitirá elegir una plantilla
-en la pestaña CREAR DESDE CERO.
+en NUEVO DESDE PLANTILLA o CREAR DESDE CERO. En lote, la elección se realiza
+individualmente según PERFILES_MOBS.json. Añade el nombre base de cada plantilla
+a su arquetipo o a una excepción del mob para usarla automáticamente.
 
 Los archivos de esta carpeta se utilizan solo como origen de lectura. El
 programa no los modifica. También se pueden seleccionar pares SPR/ACT de ENTRADA.

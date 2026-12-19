@@ -22,14 +22,40 @@ rAthena y bases de datos como Divine Pride publican la categoría de tamaño Sma
 
 ## Nuevo desde plantilla: animaciones
 
-1. Se usa el mob seleccionado como plantilla de estructura: se conservan exactamente las acciones e intervalos originales, sin ampliar automáticamente a 40.
-2. Se consultan referencias del personaje y búsquedas específicas para reposo, caminar, atacar, recibir daño y morir.
-3. Los GIF se leen completos, sin reducirlos a cuatro fotogramas (máximo de seguridad: 1000 frames por archivo).
-4. Los grupos semánticos se asignan únicamente a los índices que existen en el ACT: bloques de ocho direcciones por estado. Se respeta también el número de frames de cada acción del ACT como máximo de frames para la secuencia web.
-5. Si no se encuentra una referencia animada fiable para caminar, atacar, daño, muerte o una dirección, el slot permanece vacío y el informe lo marca como incompleto. No se repite una pose estática para fingir movimiento ni se inventa una animación mediante deformaciones 2D.
-6. Las acciones del ACT que no tienen una referencia animada compatible quedan vacías y se enumeran en el informe. Si el ACT de entrada solo contiene reposo, el resultado no puede incluir caminar/atacar/morir sin utilizar una plantilla con esas acciones.
+Desde 6.21.0 se clasifica cada mob de forma independiente, con perfiles locales de `PERFILES_MOBS.json`.
 
-La salida conserva el nombre original: `<nombre>.spr` + `<nombre>.act`. Los originales de `ENTRADA` no se modifican. `RESULTADOS` contiene únicamente los pares SPR/ACT; los informes y archivos auxiliares se guardan en `PROYECTOS`.
+| Arquetipo | Plantilla | Imágenes SPR | Acciones / fotogramas ACT |
+|---|---|---:|---:|
+| melee | raydric | 72 | 40 / 544 |
+| ranged | c_raydric_archer | 64 | 40 / 512 |
+| jumping | poporing | 49 | 72 / 968 |
+| quadruped | cramp | 28 | 40 / 600 |
+| flying | creamy | 36 | 40 / 720 |
+| floating | crystal_1 o crystal_2 | 18 | 40 / 400 |
+
+Las cifras corresponden a las parejas del catálogo actual y se calculan leyendo cada archivo, no se fijan en el constructor.
+
+1. El perfil se resuelve por excepción explícita, identidad del catálogo (151 Pokémon originales) o una regla de nombre no ambigua. Si no hay perfil o plantilla compatible, se informa el error de ese mob y se continúa el lote. En modo individual se permite la selección manual.
+2. Se extraen las poses de reposo direccionales del material de ENTRADA. Si no están todas, se registra la dirección usada como fallback. No se consultan imágenes en Internet.
+3. Se componen las poses de la plantilla en un lienzo común. OpenCV calcula flujo óptico Farneback por dirección y fotograma y lo aplica exclusivamente a los píxeles de ENTRADA. Se reutilizan resultados de poses repetidas para reducir cálculo.
+4. Se seleccionan poses representativas para respetar la cantidad de imágenes indexadas y RGBA de la plantilla. Cada fotograma visible referencia una de esas celdas; se priorizan poses de la dirección correspondiente. Si hay menos poses únicas que celdas disponibles, se registran celdas sobrantes duplicadas que no tienen que estar referenciadas.
+5. Se escribe un SPR 2.0 y ACT 2.5 que conservan exactamente los conteos de ambos bancos SPR, índices de acción, número y orden de fotogramas por acción (incluidos vacíos) e intervalos de la plantilla. Cada frame visible usa una capa compuesta con dimensiones explícitas. No se copian capas, arte, paleta, anclajes, sonidos ni eventos de la plantilla.
+6. Se reabren los archivos, se verifican conteos, intervalos y referencias SPR. La estructura exacta no garantiza calidad visual: las poses son aproximadas y requieren comprobarse en el cliente.
+
+La salida conserva el nombre original y los originales de ENTRADA no se modifican. RESULTADOS contiene los pares SPR/ACT; el diagnóstico de cada ejecución queda en PROYECTOS/<nombre>/PLANTILLA/EJECUCIONES.
+
+### Personalizar perfiles
+
+En `PERFILES_MOBS.json`, `archetypes` contiene las plantillas preferidas en orden, `pokemon` asocia identificadores de catálogo con arquetipos y `approximate_ids` señala morfologías sin una plantilla suficientemente específica. Las excepciones en `overrides` tienen prioridad, por ejemplo:
+
+```json
+"overrides": {
+  "MiMob": {"archetype": "flying", "template": "creamy"},
+  "OtroMob": "quadruped"
+}
+```
+
+Para añadir una plantilla, copia su pareja SPR/ACT a PLANTILLAS_MOB y añade su nombre base al perfil compatible o a una excepción. No es necesario instalar modelos de IA. La clasificación describe un movimiento representativo, no las estadísticas AttackRange del emulador. Para serpientes, criaturas acuáticas y otras siluetas especiales conviene añadir plantillas específicas.
 
 ## Fuentes de datos
 
@@ -41,7 +67,7 @@ La salida conserva el nombre original: `<nombre>.spr` + `<nombre>.act`. Los orig
 ## Correcciones tras pruebas de usuario
 
 - **Tamaño real:** no extrae cada frame del ACT para volver a reconstruir un SPR. Conserva cada celda original o la amplía una sola vez (2x seguro), conserva paleta y cantidad de imágenes, y aplica la geometría y los multiplicadores de capa ACT según la calibración visual. El número de acciones y frames ACT debe ser idéntico antes y después.
-- **Nuevo desde plantilla:** no amplía automáticamente un ACT corto a 40 acciones. Conserva exactamente las acciones, sus intervalos y el número de frames por acción del ACT de entrada. Las referencias web se asignan solo a los slots que existen; si un GIF supera el número de frames del slot, se seleccionan frames distribuidos uniformemente.
+- **Nuevo desde plantilla:** conserva los conteos SPR y la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles de las poses proceden de ENTRADA.
 - **Nombres:** los archivos SPR/ACT de salida conservan el nombre base original, sin sufijos `_REAL` ni `_TEMPLATE`. Si ya existen, la interfaz pregunta antes de reemplazarlos; nunca modifica ENTRADA.
 - **RESULTADOS:** únicamente los dos archivos SPR y ACT; informes y caché permanecen en PROYECTOS.
 
@@ -54,8 +80,8 @@ La salida conserva el nombre original: `<nombre>.spr` + `<nombre>.act`. Los orig
 - La casilla **Actualizar referencias online** permite ignorar la caché expresamente y volver a buscar. Por defecto no se repiten búsquedas.
 - Las carpetas de referencias descargadas no se eliminan al regenerar las animaciones; solo se reconstruye la subcarpeta temporal `ANIMACIONES`.
 
-Los índices ACT representan variantes direccionales: cada estado se organiza en bloques de ocho direcciones (reposo 0–7, caminar 8–15, atacar 16–23, daño 24–31 y muerte 32–39). Se conserva exactamente el número de acciones del ACT de entrada; no se inventan acciones para completar 40. Los índices disponibles se interpretan en bloques de ocho direcciones por estado. Se registra también el número de frames de cada acción del ACT original. Cada secuencia se rellena únicamente con referencias animadas reales. Si una referencia tiene más frames que los indicados por el ACT de plantilla, se selecciona una muestra uniforme hasta el máximo original; nunca se multiplica una secuencia para rellenar frames. Se extraen todos los frames del GIF original, no miniaturas aplanadas, y no se crean poses artificiales para rellenar estados sin referencias.
+Los índices ACT se conservan sin atribuirles un significado universal. Los bloques de ocho direcciones se usan para seleccionar las poses base, no para inventar estados o acciones que no existan en la plantilla.
 
 ## Procesamiento masivo
 
-La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob utiliza su propio SPR/ACT como plantilla.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante los perfiles locales y utiliza su propio SPR/ACT de ENTRADA como fuente visual. Solo CREAR DESDE CERO depende de la búsqueda de referencias visuales públicas; no utiliza servicios de IA.
