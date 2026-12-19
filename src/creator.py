@@ -375,7 +375,7 @@ def search_spriters_resource(name, root, limit=12, progress=None):
     return result
 
 
-def search_web_references(name, root, limit=20, progress=None):
+def search_web_references(name, root, limit=20, progress=None, manifest_name='REFERENCIAS.json'):
     """Busca imágenes en Wikimedia Commons con consultas amplias y registra los fallos."""
     query = str(name).strip()
     if not query:
@@ -474,14 +474,14 @@ def search_web_references(name, root, limit=20, progress=None):
         'search_errors': errors,
         'important': 'Resultados de búsqueda visual; pueden no corresponder al mob y no son necesariamente sprites de juego ni animaciones utilizables.',
     }
-    (folder / 'REFERENCIAS.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
+    (folder / manifest_name).write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     return {
         'name': query,
         'clean_name': clean_name,
         'reference_folder': str(folder),
         'reference_count': len(records),
         'references': records,
-        'manifest': str(folder / 'REFERENCIAS.json'),
+        'manifest': str(folder / manifest_name),
         'search_variants': searches,
         'search_errors': errors,
     }
