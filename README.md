@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.21.2
+
+- El informe distingue los SPR/ACT estructuralmente validados y pendientes de revisión visual de los resultados con incidencias reales. La generación desde plantilla ya no cuenta automáticamente como incompleta.
+- El resumen masivo conserva los errores y las incidencias de validación. Se muestran los indicios de diagnóstico (acciones estáticas, vacías, secuencias repetidas o direcciones reutilizadas) sin presentarlos como una prueba visual dentro del cliente.
+- El informe copiado utiliza saltos de línea reales, oculta campos de escala no aplicables y muestra las dimensiones máximas de las celdas generadas.
+- No se cambia el motor de animación, los límites SPR, la compresión, los tiempos ACT ni la calibración física de 6.21.1.
+
 ### 6.21.1
 
 - Las imágenes SPR de la plantilla pasan a ser un límite máximo por banco, no un número obligatorio. No se crean celdas de relleno ni se dejan imágenes sin referencia ACT.

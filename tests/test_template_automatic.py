@@ -110,6 +110,12 @@ class AutomaticTemplateTests(unittest.TestCase):
             self.assertEqual(result["classification"]["template"],"cramp")
             self.assertTrue(result["template_structure"]["within_sprite_budget"])
             self.assertTrue(result["template_structure"]["exact_act_counts"])
+            self.assertTrue(result["visual_review_pending"])
+            from processing_report import summarize_results
+            summary=summarize_results([result],[],1)
+            self.assertEqual(summary["structure_validated"],1)
+            self.assertEqual(summary["visual_review_pending"],1)
+            self.assertEqual(summary["incomplete"],0)
             self.assertLessEqual(result["indexed_sprites"],28)
             self.assertEqual((result["act_actions"],result["act_frames"]),(40,600))
             self.assertEqual(before,(self.fixture.read_bytes(),self.fixture.with_suffix(".act").read_bytes()))

@@ -1,0 +1,169 @@
+"""Estado estructural y diagnóstico de animación: dos comprobaciones distintas.
+
+La validación de SPR/ACT nunca equivale a una prueba visual dentro del cliente.
+Las secuencias transferidas localmente requieren esa revisión aunque sean válidas.
+"""
+from pathlib import Path
+
+
+def result_status(report):
+    """No convertir la revisión visual pendiente en un error de generación."""
+    integrity = report.get("output_integrity") or {}
+    validation = report.get("animation_validation") or {}
+    template = report.get("template_structure") or {}
+    invalid = integrity.get("valid") is False or bool(validation.get("invalid_sprite_references"))
+    if invalid:
+        return "structural_issue"
+    if template:
+        if (integrity.get("valid") is True
+                and template.get("within_sprite_budget") is True
+                and template.get("exact_act_counts") is True
+                and template.get("intervals_preserved") is True):
+            return "visual_review_pending"
+        # Una plantilla que no haya superado las comprobaciones de estructura
+        # no debe confundirse con una generación validada.
+        return "incomplete"
+    if report.get("animation_complete") is True:
+        return "diagnostic_ok"
+    if report.get("animation_complete") is False:
+        return "incomplete"
+    # Un escalado individual sin diagnóstico no permite afirmar que la
+    # animación esté completa o incompleta.
+    return "unverified"
+
+
+LABELS = {
+    "visual_review_pending": "ESTRUCTURA VALIDADA · revisión visual pendiente",
+    "diagnostic_ok": "SIN ALERTAS AUTOMÁTICAS",
+    "incomplete": "INCIDENCIAS DE ANIMACIÓN O VALIDACIÓN",
+    "structural_issue": "INCIDENCIA ESTRUCTURAL",
+    "unverified": "ANIMACIÓN NO EVALUADA",
+}
+
+
+def summarize_results(results, errors, total):
+    """Los contadores de revisión y de incidencias son mutuamente excluyentes."""
+    states = [result_status(item) for item in results]
+    validated = sum(state == "visual_review_pending" or (
+        state != "structural_issue" and not item.get("template_structure")
+        and (item.get("output_integrity") or {}).get("valid") is True)
+        for state,item in zip(states,results))
+    return {
+        "processed": len(results), "total": total, "results": results, "errors": errors,
+        "structure_validated": validated,
+        "visual_review_pending": states.count("visual_review_pending"),
+        "animation_complete": states.count("diagnostic_ok"),
+        "incomplete": states.count("incomplete") + states.count("structural_issue"),
+        "unverified": states.count("unverified"),
+    }
+
+
+def format_batch_summary(report):
+    # Recalcular desde los resultados para admitir informes antiguos.
+    info = summarize_results(report["results"], report.get("errors", []), report["total"])
+    parts = [f"Procesamiento masivo terminado: {info['processed']}/{info['total']} generados",
+             f"{info['structure_validated']} con estructura validada"]
+    if info["visual_review_pending"]:
+        parts.append(f"{info['visual_review_pending']} pendientes de revisión visual")
+    if info["animation_complete"]:
+        parts.append(f"{info['animation_complete']} sin alertas automáticas")
+    if info["unverified"]:
+        parts.append(f"{info['unverified']} sin diagnóstico de animación")
+    parts.extend([f"{info['incomplete']} incidencias de generación", f"{len(info['errors'])} errores"])
+    return "; ".join(parts) + "."
+
+
+def item_summary(item):
+    parts = [str(item.get("mob") or item.get("new_mob") or "Mob/NPC")]
+    factor = item.get("factor")
+    if factor is None:
+        factor = (item.get("scaling") or {}).get("factor")
+    if isinstance(factor, (int,float)):
+        parts.append(f"factor {factor:g}x")
+    if item.get("act_actions") is not None:
+        parts.append(f"{item['act_actions']} acciones")
+    if item.get("act_frames") is not None:
+        parts.append(f"{item['act_frames']} frames")
+    parts.append(LABELS[result_status(item)])
+    return parts[0] + ": " + " · ".join(parts[1:])
+
+
+def animation_details(item):
+    """Las alertas son indicios para revisar, no prueba de un fallo anatómico."""
+    validation = item.get("animation_validation") or {}
+    fields = [
+        ("Acciones estáticas", validation.get("static_actions")),
+        ("Acciones vacías", validation.get("empty_actions")),
+        ("Secuencias repetidas", validation.get("repeated_action_sequences")),
+        ("Direcciones con fallback", item.get("direction_fallbacks")),
+        ("Referencias SPR inválidas", validation.get("invalid_sprite_references")),
+    ]
+    text = [f"{label}: {len(values)}" for label,values in fields if values]
+    template = item.get("template_structure") or {}
+    if template and template.get("unassigned_slots"):
+        text.append(f"Acciones sin poses transferidas (incluye vacías de plantilla): {len(template['unassigned_slots'])}")
+    if item.get("missing_action_groups"):
+        text.append("Grupos sin referencias: " + ", ".join(item["missing_action_groups"]))
+    if text:
+        return " · ".join(text)
+    return ""
+
+
+def item_report(item):
+    lines = [item_summary(item)]
+    for ext in ("spr","act"):
+        if item.get(f"output_{ext}"):
+            lines.append(f"  {ext.upper()}: {item[f'output_{ext}']}")
+    classification = item.get("classification") or {}
+    template = item.get("template_structure") or {}
+    if template:
+        lines.append(f"  Arquetipo: {classification.get('archetype') or 'manual'} · plantilla: "
+                     f"{Path(template.get('source_spr','')).stem} · confianza: {classification.get('confidence','manual')}")
+        if classification.get("confidence") == "approximate":
+            lines.append("  Perfil aproximado: comprobar si la locomoción corresponde a la criatura.")
+        if template.get("output_indexed_sprites") is not None:
+            lines.append(f"  SPR: {template['output_indexed_sprites']} indexadas + "
+                         f"{template.get('output_rgba_sprites',0)} RGBA · límite SPR respetado: "
+                         f"{'sí' if template.get('within_sprite_budget') else 'sin verificar'}")
+        if template.get("retained_unique_poses") is not None:
+            parts = [f"Poses distintas conservadas: {template['retained_unique_poses']}"]
+            if template.get("unused_budget") is not None:
+                parts.append(f"Celdas de plantilla no necesarias: {template['unused_budget']}")
+            if template.get("spr_bytes") is not None:
+                parts.append(f"Peso SPR: {template['spr_bytes']/1024:.1f} KiB")
+            if template.get("spr_version"):
+                parts.append(template["spr_version"])
+            lines.append("  " + " · ".join(parts))
+    before = item.get("spr_dimensions_before")
+    after = item.get("spr_dimensions_after")
+    if before and after:
+        lines.append(f"  Dimensiones SPR: {before} → {after}")
+    elif template.get("max_sprite_dimensions"):
+        w,h = template["max_sprite_dimensions"]
+        lines.append(f"  Dimensiones máximas de celdas SPR: {w} × {h} px")
+    scaling = item.get("scaling") or {}
+    if scaling:
+        lines.append(f"  Figura visible: {scaling['source_visible_height_px']:g} → "
+                     f"{scaling['actual_visible_height_px']:g} px (objetivo {scaling['target_visible_height_px']:g} px)")
+        lines.append(f"  Referencia global: {scaling['reference_min_height_cm']:g}–"
+                     f"{scaling['reference_max_height_cm']:g} cm = {scaling['reference_visible_height_px']:g}–"
+                     f"{scaling['reference_max_visible_height_px']:g} px visibles")
+        lines.append(f"  Escala SPR: {scaling['spr_raster_factor']:g}x · "
+                     f"escala de capa ACT: {scaling['act_layer_factor']:g}x")
+    diagnostics = animation_details(item)
+    if diagnostics:
+        lines.append("  Diagnóstico: " + diagnostics)
+    for issue in (item.get("output_integrity") or {}).get("issues", []):
+        lines.append("  Verificación: " + issue)
+    return lines
+
+
+def format_batch_report(report):
+    lines = ["INFORME DE PROCESAMIENTO MASIVO", format_batch_summary(report), ""]
+    for item in report["results"]:
+        lines.extend(item_report(item))
+        lines.append("")
+    for error in report.get("errors", []):
+        label = error.get("mob",error.get("file","?"))
+        lines.append(f"ERROR {label}: {error['error']}")
+    return "\n".join(lines)

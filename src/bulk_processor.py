@@ -19,6 +19,7 @@ from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
+from processing_report import summarize_results
 
 
 def _safe_folder(value):
@@ -1021,9 +1022,7 @@ def process_template_batch(mobs, root, progress=None, overwrite=False):
             results.append({"mob":spr.stem,**result})
         except Exception as exc:
             errors.append({"mob":spr.stem,"error":str(exc)})
-    return {"processed":len(results),"total":len(mobs),"results":results,"errors":errors,
-            "animation_complete":sum(bool(r.get("animation_complete")) for r in results),
-            "incomplete":sum(not r.get("animation_complete") for r in results)}
+    return summarize_results(results, errors, len(mobs))
 
 
 def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):
@@ -1102,11 +1101,4 @@ def process_all_mobs(mobs, root, progress=None):
             errors.append({"mob": name, "error": str(exc), "traceback": traceback.format_exc()})
             if progress:
                 progress(f"[{index}/{total}] ERROR {name}: {exc}")
-    return {
-        "processed": len(results),
-        "total": total,
-        "results": results,
-        "errors": errors,
-        "animation_complete": sum(1 for item in results if item.get("animation_complete")),
-        "incomplete": sum(1 for item in results if not item.get("animation_complete")),
-    }
+    return summarize_results(results, errors, total)

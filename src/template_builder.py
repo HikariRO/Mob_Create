@@ -276,6 +276,7 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
               "act_actions":check["actions"],"act_frames":len(check["frames"]),
               "output_spr":str(spr_path), "output_act":str(act_path), "template_structure":structure,
               "animation_validation":validation, "animation_complete":False,
+              "visual_review_pending":True,
               "output_integrity":{"valid":True,"issues":[]},
               "note":"Cupos SPR y tiempos ACT verificados; la calidad de movimiento requiere prueba visual."}
     if progress:

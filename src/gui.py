@@ -10,6 +10,8 @@ from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
+from processing_report import (summarize_results, format_batch_summary, format_batch_report,
+                               item_summary, result_status, LABELS as STATUS_LABELS, animation_details)
 from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height
@@ -68,7 +70,7 @@ class App:
   log_scroll=ttk.Scrollbar(log_frame,orient='vertical',command=self.log.yview)
   self.log.configure(yscrollcommand=log_scroll.set)
   self.log.pack(side='left',fill='both',expand=True); log_scroll.pack(side='right',fill='y')
-  self.log.insert('end','Listo. Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n')
+  self.log.insert('end','Listo. Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\n')
   self.log.configure(state='disabled')
 
  def _load_brand_logo_async(self):
@@ -384,7 +386,7 @@ class App:
    if info is None:
     height=simpledialog.askfloat(
      'Altura del mob',
-     f'No se encontró una altura física verificable para «{name}».\\nIntroduce su altura corporal en cm:',
+     f'No se encontró una altura física verificable para «{name}».\nIntroduce su altura corporal en cm:',
      minvalue=1,maxvalue=3000,parent=self.root)
     if height is None:return None
     info={'height_cm':height,'source':'manual','source_url':'','matched_name':name,'confidence':'user_supplied'}
@@ -541,7 +543,7 @@ class App:
   missing=[spr.name for spr,act in mobs if not act]
   valid=[(spr,act) for spr,act in mobs if act]
   if mode=='2x':
-   details=(f'\\n\\n{len(missing)} mob(s) no tienen ACT y se registrarán como error.' if missing else '')
+   details=(f'\n\n{len(missing)} mob(s) no tienen ACT y se registrarán como error.' if missing else '')
    if not messagebox.askyesno('Procesar todos los mobs',f'¿Procesar los {len(mobs)} mobs con el escalado 2x original? Los originales no se modifican.'+details):return
    existing=[spr.stem for spr,act in valid if (OUT_DIR/f'{spr.stem}.spr').exists() or (OUT_DIR/f'{spr.stem}.act').exists()]
    if existing and not messagebox.askyesno('Sobrescribir salidas',f'Ya existen salidas para {len(existing)} mobs. ¿Quieres reemplazarlas?'):return
@@ -601,9 +603,7 @@ class App:
        'animation_complete':complete,
       })
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
-    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,
-     'animation_complete':sum(1 for item in results if item.get('animation_complete')),
-     'incomplete':sum(1 for item in results if not item.get('animation_complete'))}
+    return summarize_results(results,errors,len(mobs))
    action='regenerando desde plantilla y ajustando a tamaño real' if real_mode=='generate' else 'escalando a tamaño real'
    self.start(f'{action.capitalize()} {len(valid)} mobs...',job);return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
@@ -634,74 +634,35 @@ class App:
      self._show_preview(res)
      self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
     elif isinstance(res,dict) and res.get('new_mob'):
-     missing=res.get('missing_action_groups',[])
-     fallback_count=len(res.get('direction_fallbacks',[]))
-     validation=res.get('animation_validation',{})
-     static_count=len(validation.get('static_actions',[]))
-     repeated_count=len(validation.get('repeated_action_sequences',[]))
      scale=res.get('scaling',{})
      lookup=scale.get('size_lookup',{})
      scale_msg=(f"Altura encontrada: {scale.get('target_height_cm')} cm · factor aplicado: {scale.get('factor')}x · fuente: {lookup.get('source','—')} · figura visible: {scale.get('actual_visible_height_px')} px (objetivo {scale.get('target_visible_height_px')} px)." if scale else '')
      template=res.get('template_structure') or {}
-     if template:
-      missing_label=f"{len(template.get('unassigned_slots',[]))} slots ACT sin referencia animada"
-     else:
-      missing_label=', '.join(missing) or 'ninguna'
-     animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan: {missing_label} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
-     populated=len(template.get('assigned_slots',{}))
-     pending=len(template.get('unassigned_slots',[]))
+     animation_msg=STATUS_LABELS[result_status(res)]
+     details=animation_details(res)
+     if details:animation_msg+='\n'+details
      template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Movimiento 2D aproximado; revisar en cliente." if template else '')
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
     elif isinstance(res,dict) and res.get('animation_analysis'):
      report=res['report']
-     msg=f"Estado: {report['animation_status']}\\nAcciones: {report['action_count']} · estáticas: {len(report['static_actions'])} · vacías: {len(report['empty_actions'])} · referencias SPR inválidas: {len(report['invalid_sprite_references'])}."
+     msg=f"Estado: {report['animation_status']}\nAcciones: {report['action_count']} · estáticas: {len(report['static_actions'])} · vacías: {len(report['empty_actions'])} · referencias SPR inválidas: {len(report['invalid_sprite_references'])}."
      self.status.configure(text=f"Análisis terminado: {report['animation_status']}."); self._log(msg)
      for action in report['actions']:
       self._log(f"  Acción {action['action']:02d}: {action['frames']} frames, {action['unique_visual_frames']} visuales distintos" + (" · ESTÁTICA" if action['visually_static'] else "") + (" · VACÍA" if action['empty'] else ""))
-     messagebox.showinfo('Diagnóstico de animación',msg+'\\n\\nNo se han modificado los archivos.')
+     messagebox.showinfo('Diagnóstico de animación',msg+'\n\nNo se han modificado los archivos.')
     elif isinstance(res,dict) and res.get('total') is not None and res.get('results') is not None:
-     msg=(f"Procesamiento masivo terminado: {res['processed']}/{res['total']} mobs; "
-          f"{res.get('animation_complete',0)} completos; {res.get('incomplete',0)} incompletos; "
-          f"{len(res.get('errors',[]))} errores.")
-     report_lines=['INFORME DE PROCESAMIENTO MASIVO',msg,'']
+     msg=format_batch_summary(res)
      self.status.configure(text=msg); self._log(msg)
      for item in res.get('results',[]):
-      factor=item.get('factor',item.get('scaling',{}).get('factor','?'))
-      valid=item.get('output_integrity',{}).get('valid',bool(item.get('output_spr') and item.get('output_act')))
-      self._log(f"  {item['mob']}: factor {factor}x · "
-                f"{item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames · "
-                f"{'VALIDADO' if valid else 'REVISAR'}")
-      report_lines.append(f"{item['mob']}: factor {factor}x · {item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames")
-      report_lines.append(f"  SPR: {item.get('output_spr','—')}")
-      report_lines.append(f"  ACT: {item.get('output_act','—')}")
-      classification=item.get('classification',{})
-      template=item.get('template_structure') or {}
-      if template:
-       report_lines.append(f"  Arquetipo: {classification.get('archetype','manual')} · plantilla: {Path(template.get('source_spr','')).stem} · confianza: {classification.get('confidence','manual')}")
-       report_lines.append(f"  SPR: {template.get('output_indexed_sprites','?')} indexadas + {template.get('output_rgba_sprites','?')} RGBA · límite SPR respetado: {'sí' if template.get('within_sprite_budget') else 'sin verificar'}")
-       report_lines.append(f"  Poses distintas conservadas: {template.get('retained_unique_poses','?')} · celdas de plantilla no necesarias: {template.get('unused_budget','?')} · peso SPR: {template.get('spr_bytes',0)/1024:.1f} KiB · {template.get('spr_version','?')}")
-      report_lines.append(f"  Dimensiones SPR: {item.get('spr_dimensions_before',[])} → {item.get('spr_dimensions_after',[])}")
-      scaling=item.get('scaling',{})
-      if scaling:
-       report_lines.append(f"  Figura visible: {scaling['source_visible_height_px']:g} → {scaling['actual_visible_height_px']:g} px (objetivo {scaling['target_visible_height_px']:g} px)")
-       report_lines.append(f"  Referencia global: {scaling['reference_min_height_cm']:g}–{scaling['reference_max_height_cm']:g} cm = {scaling['reference_visible_height_px']:g}–{scaling['reference_max_visible_height_px']:g} px visibles")
-       report_lines.append(f"  Escala SPR: {scaling['spr_raster_factor']:g}x · escala de capa ACT: {scaling['act_layer_factor']:g}x")
-      integrity=item.get('output_integrity',{})
-      if integrity.get('issues'):
-       for issue in integrity['issues']:
-        report_lines.append('  Verificación: '+issue)
-        self._log('    VERIFICACIÓN: '+issue)
-      report_lines.append('')
-      
+      self._log("  "+item_summary(item))
      for err in res.get('errors',[]):
       label=err.get('mob',err.get('file','?'))
       self._log(f"  ERROR {label}: {err['error']}")
-      report_lines.append(f"ERROR {label}: {err['error']}")
-     self.last_report_text='\\n'.join(report_lines)
+     self.last_report_text=format_batch_report(res)
      self.copy_report_btn.configure(state='normal')
-     messagebox.showinfo('Procesamiento masivo',msg+'\\n\\nPulsa COPIAR INFORME para copiar el resumen y el detalle de cada mob.')
+     messagebox.showinfo('Procesamiento masivo',msg+'\n\nPulsa COPIAR INFORME para copiar el resumen y el detalle de cada mob.')
      self.refresh()
     elif isinstance(res,dict) and res.get('searched') is not None:
      msg=(f"Lote terminado: {res['searched']} mobs revisados; {res['successful']} con referencias; "
@@ -711,7 +672,7 @@ class App:
      for error in res.get('errors',[]): self._log(f"  {error['name']}: {error['error']}")
      messagebox.showinfo('Búsqueda de todos los mobs',msg)
     elif isinstance(res,dict) and res.get('reference_count') is not None:
-     msg=f"Referencias encontradas para {res['name']}: {res['reference_count']} imagen(es).\\nCarpeta: {res['reference_folder']}\\nÍndice: {res['manifest']}\\n\\nSon referencias visuales; no se han sustituido los sprites ni modificado los archivos originales."
+     msg=f"Referencias encontradas para {res['name']}: {res['reference_count']} imagen(es).\nCarpeta: {res['reference_folder']}\nÍndice: {res['manifest']}\n\nSon referencias visuales; no se han sustituido los sprites ni modificado los archivos originales."
      self.status.configure(text=f"Referencias online descargadas: {res['reference_count']}."); self._log(msg)
      for ref in res.get('references',[]):
       self._log(f"  {ref['file']} · {ref.get('license') or 'licencia no indicada'} · {ref.get('source_url') or ''}")

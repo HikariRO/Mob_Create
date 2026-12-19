@@ -1,0 +1,89 @@
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+from processing_report import (result_status, summarize_results, format_batch_summary,
+                               format_batch_report, item_summary, animation_details)
+
+TEMPLATE_REPORT = {
+    "mob": "GeneratedMob",
+    "act_actions": 40, "act_frames": 720,
+    "output_spr": "RESULTADOS/GeneratedMob.spr",
+    "output_act": "RESULTADOS/GeneratedMob.act",
+    "animation_complete": False,
+    "output_integrity": {"valid": True, "issues": []},
+    "template_structure": {
+        "source_spr":"PLANTILLAS_MOB/creamy.spr",
+        "within_sprite_budget": True,"exact_act_counts":True,"intervals_preserved":True,
+        "output_indexed_sprites": 36,"output_rgba_sprites":0,"retained_unique_poses":36,
+        "unused_budget":0,"spr_bytes":46611,"spr_version":"0x0201",
+        "max_sprite_dimensions":[64,78],
+    },
+    "classification": {"archetype":"flying","confidence":"profile"},
+    "animation_validation":{"static_actions":[2],"empty_actions":[],
+                             "invalid_sprite_references":[],"repeated_action_sequences":[]},
+    "direction_fallbacks":[4],
+}
+
+
+class ProcessingReportTests(unittest.TestCase):
+    def test_all_151_valid_sprites_are_pending_review_not_incomplete(self):
+        results=[{**TEMPLATE_REPORT,"mob":f"Mob_{n:03}"} for n in range(151)]
+        report=summarize_results(results,[],151)
+        self.assertEqual(report["structure_validated"],151)
+        self.assertEqual(report["visual_review_pending"],151)
+        self.assertEqual(report["animation_complete"],0)
+        self.assertEqual(report["incomplete"],0)
+        summary=format_batch_summary(report)
+        self.assertIn("151/151 generados",summary)
+        self.assertIn("151 con estructura validada",summary)
+        self.assertIn("151 pendientes de revisión visual",summary)
+        self.assertIn("0 incidencias",summary)
+        self.assertIn("0 errores",summary)
+
+    def test_failed_checks_are_not_hidden_by_review_status(self):
+        for key in ["within_sprite_budget","exact_act_counts","intervals_preserved"]:
+            item=copy.deepcopy(TEMPLATE_REPORT)
+            item["template_structure"][key]=False
+            self.assertEqual(result_status(item),"incomplete")
+        item=copy.deepcopy(TEMPLATE_REPORT)
+        item["animation_validation"]["invalid_sprite_references"]=[1]
+        self.assertEqual(result_status(item),"structural_issue")
+        item=copy.deepcopy(TEMPLATE_REPORT)
+        item["output_integrity"]["valid"]=False
+        self.assertEqual(result_status(item),"structural_issue")
+        summary=summarize_results([item],[],1)
+        self.assertEqual(summary["incomplete"],1)
+        self.assertEqual(summary["structure_validated"],0)
+        self.assertEqual(summary["visual_review_pending"],0)
+
+    def test_original_animation_incidents_remain_distinct(self):
+        items=[
+            TEMPLATE_REPORT,
+            {"animation_complete":True,"output_integrity":{"valid":True}},
+            {"animation_complete":False,"output_integrity":{"valid":True}},
+            {"animation_complete":False,"output_integrity":{"valid":False}},
+        ]
+        summary=summarize_results(items,[{"mob":"MissingAct","error":"Falta ACT"}],5)
+        self.assertEqual(summary["structure_validated"],3)
+        self.assertEqual(summary["visual_review_pending"],1)
+        self.assertEqual(summary["animation_complete"],1)
+        self.assertEqual(summary["incomplete"],2)
+        self.assertEqual(len(summary["errors"]),1)
+
+    def test_report_uses_real_newlines_and_hides_nonapplicable_scale(self):
+        text=format_batch_report(summarize_results([TEMPLATE_REPORT],[],1))
+        self.assertIn("\n  SPR: RESULTADOS/",text)
+        self.assertNotIn(r"\n",text)
+        self.assertNotIn("factor ?x",text)
+        self.assertNotIn("[] → []",text)
+        self.assertIn("Dimensiones máximas de celdas SPR: 64 × 78 px",text)
+        self.assertIn("Acciones estáticas: 1",text)
+        self.assertIn("Direcciones con fallback: 1",text)
+        self.assertIn("factor 2x",item_summary({**TEMPLATE_REPORT,"factor":2}))
+        self.assertIn("ANIMACIÓN NO EVALUADA",item_summary({"new_mob":"ScaleOnly"}))
+
+if __name__=="__main__":
+    unittest.main()

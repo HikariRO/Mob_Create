@@ -86,4 +86,7 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 
 ## Procesamiento masivo
 
+Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No es necesario regenerar los pares producidos correctamente por 6.21.1 para corregir este mensaje.
+
+
 La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante los perfiles locales y utiliza su propio SPR/ACT de ENTRADA como fuente visual. Solo CREAR DESDE CERO depende de la búsqueda de referencias visuales públicas; no utiliza servicios de IA.
