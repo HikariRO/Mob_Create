@@ -248,6 +248,11 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
                         frames.append(frame)
                 if not frames:
                     continue
+                # Para caminar/atacar/daño/muerte se exige una animación real
+                # con al menos dos imágenes distintas; una ilustración estática
+                # encontrada por una búsqueda de acción no cuenta como movimiento.
+                if action != "idle" and (not animated or len(frames) < 2):
+                    continue
                 has_alpha = frames[0].getchannel("A").getextrema()[0] < 255
                 score = (int(animated), int(has_alpha), len(frames), frames[0].width * frames[0].height)
                 candidates.append((action, direction, score, str(record.get("title", path.name)), frames, raw_count, record))
