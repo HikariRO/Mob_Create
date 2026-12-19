@@ -364,25 +364,6 @@ def _map_semantic_frames_to_template(source, action_count, progress=None):
     }
 
 
-def _expand_template_intervals(intervals, source_actions, minimum_actions=40):
-    """Amplía ACT cortos al bloque estándar de cinco estados x ocho direcciones.
-
-    Los intervalos existentes se conservan. Los slots nuevos heredan el intervalo
-    de la misma dirección cuando existe; si no, usan la media de la plantilla.
-    """
-    values = [float(value) for value in intervals]
-    if len(values) != source_actions or not values:
-        raise ValueError("La plantilla ACT no contiene un intervalo válido por acción.")
-    target_actions = max(source_actions, minimum_actions)
-    if target_actions == source_actions:
-        return values
-    average = sum(values) / len(values)
-    expanded = list(values)
-    for index in range(source_actions, target_actions):
-        direction = index % 8
-        expanded.append(values[direction] if direction < min(source_actions, 8) else average)
-    return expanded
-
 
 def _unique_output_name(root, base):
     """Evita que una ejecución anterior bloquee una nueva generación."""
@@ -489,15 +470,18 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             struct.unpack_from("<f", template_data, template_info["intervals_off"] + index * 4)[0]
             for index in range(template_info["actions"])
         ]
-        template_intervals = _expand_template_intervals(source_intervals, template_info["actions"])
+        action_frame_counts = [0] * template_info["actions"]
+        for frame in template_info["frames"]:
+            action_frame_counts[frame["action"]] += 1
         template_report = {
             "source_actions": template_info["actions"],
-            "output_actions": len(template_intervals),
+            "output_actions": template_info["actions"],
             "source_action_intervals": source_intervals,
-            "action_intervals": template_intervals,
-            "expanded_to_standard_layout": len(template_intervals) > template_info["actions"],
+            "action_intervals": source_intervals,
+            "source_action_frame_counts": action_frame_counts,
+            "expanded_to_standard_layout": False,
         }
-        template_mapping = _map_semantic_frames_to_template(source, template_report["output_actions"], progress)
+        template_mapping = _map_semantic_frames_to_template(source, template_info["actions"], progress)
         if progress:
             progress(
                 f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones e intervalos ACT conservados. "
@@ -537,13 +521,14 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "source_act": str(template_pair[1]),
             "act_actions": template_report["source_actions"],
             "output_act_actions": template_report["output_actions"],
-            "expanded_to_standard_layout": template_report["expanded_to_standard_layout"],
+            "expanded_to_standard_layout": False,
+            "source_action_frame_counts": template_report["source_action_frame_counts"],
             "action_intervals": template_report["action_intervals"],
             "frames_assigned_to_slot": template_mapping["frames_assigned"],
             "assigned_slots": template_mapping["assigned_slots"],
             "unassigned_slots": template_mapping["missing_slots"],
             "slot_layout": template_mapping["slot_layout"],
-            "structure_policy": "action_count_and_intervals_preserved; only real action/direction reference frames assigned; remaining slots explicitly empty",
+            "structure_policy": "exact_source_action_count_intervals_and_per_action_frame_counts_recorded; semantic web sequences mapped only to action slots present in source ACT; no synthetic extra actions",
         } if template_report else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
@@ -564,7 +549,7 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
     spr_path, act_path = Path(spr_path), Path(act_path)
     return _process_from_references(
         spr_path.stem, Path(root).resolve(), "_TEMPLATE", "PLANTILLA",
-        progress, overwrite=overwrite, output_name=output_name or f"{_safe_folder(spr_path.stem)}_TEMPLATE",
+        progress, overwrite=overwrite, output_name=output_name or _safe_folder(spr_path.stem),
         template_pair=(spr_path, act_path),
         force_refresh=force_refresh,
     )
