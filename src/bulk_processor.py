@@ -407,7 +407,14 @@ def process_new_mob(name, root, progress=None, overwrite=False, output_name=None
                                     overwrite=overwrite, output_name=output_name)
 
 def process_all_mobs(mobs, root, progress=None):
-    """Reconstruye cada mob desde sus propios SPR/ACT y conserva todas sus acciones."""
+    """Procesa mobs existentes con el escalado SPR/ACT automático 2x original.
+
+    No rasteriza y vuelve a cuantizar los sprites ni reconstruye el ACT desde PNG:
+    process_pair conserva los frames/paleta SPR y escala las dimensiones y
+    coordenadas ACT como hacía el flujo individual anterior.
+    """
+    from hikariro_toolkit import process_pair
+
     root = Path(root).resolve()
     results, errors = [], []
     total = len(mobs)
@@ -420,55 +427,43 @@ def process_all_mobs(mobs, root, progress=None):
             if not act.is_file():
                 raise FileNotFoundError(f"No se encuentra el ACT de entrada: {act}")
             if progress:
-                progress(f"[{index}/{total}] {name}: leyendo todas las acciones y direcciones del ACT original...")
-            project = root / "PROYECTOS" / _safe_folder(name) / "RECONSTRUCCION_LOCAL"
-            source = project / "ANIMACIONES"
-            if source.exists():
-                import shutil
-                shutil.rmtree(source)
-            source.mkdir(parents=True, exist_ok=True)
-            extraction = _extract_act_sequences(spr, act, source, progress=progress)
-            if progress:
-                progress(f"[{index}/{total}] {name}: reconstruyendo SPR/ACT con {extraction['source_actions']} acciones...")
-            report = create_from_pngs(source, root, name, progress=progress, overwrite=True, action_intervals=extraction["action_intervals"])
-            report["mob"] = name
-            report["original_spr"] = str(spr)
-            report["original_act"] = str(act)
-            report["extraction"] = extraction
-            report["animation_quality"] = "SOURCE_ACT_ACTIONS_AND_FRAMES_PRESERVED_WITH_STABLE_CANVAS"
-            report["source_original_animation_used"] = True
-            report["source_actions_preserved"] = extraction["source_actions"]
-            integrity_issues = []
-            if report.get("act_actions") != extraction["source_actions"]:
-                integrity_issues.append(
-                    f"El ACT generado tiene {report.get('act_actions')} acciones; se esperaban {extraction['source_actions']}."
+                progress(f"[{index}/{total}] {name}: aplicando escalado SPR/ACT automático 2x...")
+            report = process_pair(spr, act, root, progress=progress)
+            output_spr = root / "RESULTADOS" / spr.name
+            output_act = root / "RESULTADOS" / act.name
+            validation = analyze_pair(output_spr, output_act)
+            report.update({
+                "mob": name,
+                "original_spr": str(spr),
+                "original_act": str(act),
+                "output_spr": str(output_spr),
+                "output_act": str(output_act),
+                "animation_validation": validation,
+                "output_integrity": {
+                    "valid": (
+                        report.get("act_actions") == validation.get("action_count")
+                        and not validation.get("invalid_sprite_references")
+                        and report.get("act_frames") == validation.get("total_frames")
+                    ),
+                    "issues": []
+                }
+            })
+            if not report["output_integrity"]["valid"]:
+                report["output_integrity"]["issues"].append(
+                    "La validación de salida detecta diferencias en acciones, frames o referencias SPR."
                 )
-            if report.get("act_frames") != extraction["extracted_frames"]:
-                integrity_issues.append(
-                    f"El ACT generado tiene {report.get('act_frames')} frames; se esperaban {extraction['extracted_frames']}."
-                )
-            output_validation = report.get("animation_validation", {})
-            if output_validation.get("action_count") != extraction["source_actions"]:
-                integrity_issues.append("La validación del ACT generado detecta un número de acciones distinto al original.")
-            if output_validation.get("invalid_sprite_references"):
-                integrity_issues.append(
-                    f"El ACT generado contiene {len(output_validation['invalid_sprite_references'])} referencias SPR inválidas."
-                )
-            report["output_integrity"] = {"valid": not integrity_issues, "issues": integrity_issues}
             report["animation_complete"] = (
-                report.get("animation_complete", False)
-                and not extraction["empty_actions"]
-                and not integrity_issues
+                report["output_integrity"]["valid"]
+                and not validation.get("static_actions")
+                and not validation.get("empty_actions")
             )
-            report["limitations"] = [
-                "Se conservan todos los índices de acción del ACT original; no se presupone que existan solo cinco grupos.",
-                "Los fotogramas se componen sobre un lienzo común para evitar que el punto de apoyo salte entre poses.",
-                "Las acciones sin capas visibles se mantienen vacías y se notifican; no se sustituyen por reposo ni por poses inventadas.",
-                "La validación estructural debe complementarse con una prueba en el cliente Ragnarok Online."
-            ]
+            report["animation_quality"] = "ORIGINAL_SPR_FRAMES_AND_PALETTE_PRESERVED_ACT_COORDINATES_SCALED"
             results.append(report)
             if progress:
-                progress(f"[{index}/{total}] {name}: {extraction['source_actions']} acciones, {extraction['extracted_frames']} frames recuperados.")
+                progress(
+                    f"[{index}/{total}] {name}: SPR ampliado a {report.get('factor', 2)}x; "
+                    f"{report.get('act_actions', 0)} acciones y {report.get('act_frames', 0)} frames verificados."
+                )
         except Exception as exc:
             errors.append({"mob": name, "error": str(exc), "traceback": traceback.format_exc()})
             if progress:
@@ -481,4 +476,3 @@ def process_all_mobs(mobs, root, progress=None):
         "animation_complete": sum(1 for item in results if item.get("animation_complete")),
         "incomplete": sum(1 for item in results if not item.get("animation_complete")),
     }
-
