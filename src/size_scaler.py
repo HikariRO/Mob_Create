@@ -65,8 +65,10 @@ def scale_pair_to_real_height(
         raise FileNotFoundError("Falta el SPR o el ACT de entrada.")
 
     factor = DEFAULT_GENERATED_SCALE * target_height_cm / base_height_cm
-    if not 0.1 <= factor <= 8:
-        raise ValueError(f"El factor calculado ({factor:.3f}x) queda fuera del rango seguro 0,1–8x.")
+    if not 0.1 <= factor <= 32:
+        raise ValueError(f"El factor calculado ({factor:.3f}x) queda fuera del rango seguro 0,1–32x.")
+    # El límite efectivo se aplica a cada celda SPR (máximo 2048 px).
+    # No bloquear por un factor fijo: mobs grandes como Onix pueden necesitar >8x.
 
     version, indexed, rgba, palette = read_spr(spr_path)
     act_data, act_info = parse_act(act_path)
