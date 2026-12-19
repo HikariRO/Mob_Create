@@ -150,6 +150,31 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             _, indexed, _, _ = read_spr(root / "RESULTADOS" / "SEVENTY_TWO.spr")
             self.assertTrue(all((w, h) == (64, 80) for w, h, _ in indexed))
 
+    def test_builder_records_official_template_metadata_in_validation_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            frames = root / "actions"
+            action = frames / "action_000"
+            self._frames(action, 2)
+            template_info = {
+                "source_actions": 1,
+                "output_actions": 1,
+                "source_action_frame_counts": [2],
+                "action_intervals": [3.5],
+            }
+            result = create_from_pngs(
+                frames, root, "WITH_TEMPLATE",
+                action_intervals=[3.5], template_info=template_info)
+            self.assertFalse(result["created_without_template"])
+            self.assertTrue(result["created_with_template"])
+            self.assertEqual(result["template_structure"], template_info)
+            report_path = root / "PROYECTOS" / "CREAR_WITH_TEMPLATE" / "VALIDACION_GENERACION.json"
+            import json
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertFalse(report["created_without_template"])
+            self.assertTrue(report["created_with_template"])
+            self.assertEqual(report["template_structure"], template_info)
+
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
