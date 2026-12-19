@@ -282,5 +282,22 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue((root / "action_020" / "frame.png").is_file())
             self.assertTrue((root / "action_032" / "frame.png").is_file())
 
+    def test_compact_template_actions_map_to_distinct_states_not_idle_directions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ANIMACIONES"
+            for index, action in enumerate(("idle", "walk", "attack", "damage")):
+                folder = root / action / "0"
+                folder.mkdir(parents=True)
+                for frame in range(3):
+                    Image.new("RGBA", (16, 16), (40 + index * 40, 100, 180, 255)).save(
+                        folder / f"frame_{frame:03d}.png")
+            result = _map_semantic_frames_to_template(root, 4)
+            self.assertEqual(result["assigned_slots"], {"0": 3, "1": 3, "2": 3, "3": 3})
+            self.assertEqual(result["frames_assigned"], 12)
+            self.assertEqual(result["slot_layout"], "compact_actions_as_states")
+            for action_index in range(4):
+                self.assertEqual(len(list((root / f"action_{action_index:03d}").glob("*.png"))), 3)
+
+
 if __name__ == "__main__":
     unittest.main()
