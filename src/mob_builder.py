@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import struct
 from pathlib import Path
@@ -125,7 +126,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
                 image = image.crop(visible)
             # Reutilizar un único índice SPR cuando varios fotogramas son idénticos.
             # El ACT conserva todos sus tiempos/frames; solo se evita duplicar píxeles en el SPR.
-            cache_key = (image.size, image.tobytes())
+            cache_key = (image.size, hashlib.sha256(image.tobytes()).digest())
             sprite_index = image_cache.get(cache_key)
             if sprite_index is None:
                 sprite_index = len(images)
