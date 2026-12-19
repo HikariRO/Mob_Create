@@ -447,7 +447,7 @@ class BulkProcessorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Selecciona una plantilla"):
                 process_new_mob("NuevoMob", root)
             with patch("bulk_processor._process_from_references", return_value={"new_mob": "NuevoMob"}) as pipeline:
-                result = process_new_mob("NuevoMob", root, official_template_pair=template)
+                result = process_new_mob("NuevoMob", root, official_template_pair=template,generation_mode="references")
             self.assertEqual(result["new_mob"], "NuevoMob")
             args, kwargs = pipeline.call_args
             self.assertEqual(args[:4], ("NuevoMob", root.resolve(), "_NEW", "PREPARACION"))

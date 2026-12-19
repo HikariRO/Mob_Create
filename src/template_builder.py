@@ -18,7 +18,7 @@ from mob_builder import safe_name, _build_act
 from animation_validator import analyze_pair
 
 
-def _trim_pose(image):
+def _trim_pose(image, anchor=None):
     """Recorta transparencia y devuelve la nueva posición ACT, sin desplazar píxeles.
 
     Conserva la paridad de cada dimensión del lienzo (como máximo un píxel
@@ -37,8 +37,9 @@ def _trim_pose(image):
     pixels = np.array(cropped, dtype=np.uint8)
     pixels[pixels[:, :, 3] == 0] = 0
     cropped = Image.fromarray(pixels, "RGBA")
-    x = left + cropped.width // 2 - width // 2
-    y = -(height // 2) + top + cropped.height // 2 - height // 2
+    anchor_x, anchor_y = anchor if anchor is not None else (width//2,2*(height//2))
+    x = left + cropped.width // 2 - anchor_x
+    y = top + cropped.height // 2 - anchor_y
     return cropped, (x, y)
 
 
@@ -52,7 +53,7 @@ def _feature(image, dimensions):
     return np.concatenate((small[:, :, :3] * alpha, alpha * 2), axis=2).ravel()
 
 
-def _choose_bank(images, groups, count):
+def _choose_bank(images, groups, count, action_groups=None):
     """Farthest-point sampling reproducible; al menos una vista por dirección."""
     dimensions = (max(im.width for im in images), max(im.height for im in images))
     features = np.stack([_feature(image, dimensions) for image in images])
@@ -73,6 +74,19 @@ def _choose_bank(images, groups, count):
         candidates = [i for i, group in enumerate(groups) if direction in group]
         if not any(direction in groups[i] for i in chosen):
             add(candidates[0])
+    if action_groups is not None:
+        # Presupuesto pequeño: asegurar el reposo por dirección, después
+        # priorizar la silueta de caída, ataque y locomoción antes que adornos.
+        # Farthest point elige la pose representativa del gesto; no añade cupo.
+        priority=[4,2,1,3]+sorted({group for row in action_groups for group in row if group>4})
+        for action_group in priority:
+            for direction in sorted({d for row in groups for d in row}):
+                if len(chosen)>=count:break
+                candidates=[i for i,row in enumerate(groups)
+                            if direction in row and action_group in action_groups[i]]
+                if candidates and not any(i in chosen for i in candidates):
+                    add(max(candidates,key=lambda i:min_dist[i]))
+            if len(chosen)>=count:break
     while len(chosen) < min(count, len(images)):
         add(int(np.argmax(min_dist)))
     return chosen, features
@@ -117,11 +131,13 @@ def _spr_encoding(indexed):
     return 0x0200
 
 
-def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None, output_dir=None):
+def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None, output_dir=None, frame_provider=None):
     """Limita ambos bancos SPR y conserva acciones, frames (incluidos vacíos) y tiempos.
 
     La salida ACT 2.5 usa una capa compuesta por frame; no se atribuyen al nuevo
     personaje las armaduras, armas, sonidos ni efectos de la plantilla.
+    El proveedor procedural opcional devuelve (imagen RGBA, punto de apoyo,
+    traslación ACT) y evita escribir un PNG por cada fotograma.
     """
     template_spr, template_act = map(Path, template_pair)
     _, original_indexed, original_rgba, _ = read_spr(template_spr)
@@ -131,24 +147,30 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
     if not sprite_budget:
         raise ValueError("La plantilla no contiene celdas SPR.")
     images, group_sets, hashes, positions = [], [], {}, {}
+    action_groups, base_offsets, shifts = [], [], {}
     sequences = [[] for _ in range(info["actions"])]
     offsets = [[] for _ in range(info["actions"])]
     frame_counts = [0] * info["actions"]
     for frame in info["frames"]:
         action = frame["action"]
         frame_counts[action] += 1
-        path = Path(frames_dir) / f"action_{action:03d}" / f"frame_{frame['frame']:04d}.png"
         visible = any(struct.unpack_from("<i", template_bytes, off + 8)[0] >= 0
                       for off in frame["layers"])
         if not visible:
             sequences[action].append(None)
             offsets[action].append(None)
             continue
-        if not path.is_file():
-            raise RuntimeError(f"No se generó el frame {action}:{frame['frame']} de la plantilla.")
-        with Image.open(path) as opened:
-            picture = opened.convert("RGBA")
-        picture, xy = _trim_pose(picture)
+        translation=(0,0)
+        if frame_provider is not None:
+            picture,anchor,translation=frame_provider(frame)
+            picture,xy=_trim_pose(picture,anchor=anchor)
+        else:
+            path = Path(frames_dir) / f"action_{action:03d}" / f"frame_{frame['frame']:04d}.png"
+            if not path.is_file():
+                raise RuntimeError(f"No se generó el frame {action}:{frame['frame']} de la plantilla.")
+            with Image.open(path) as opened:
+                picture = opened.convert("RGBA")
+            picture, xy = _trim_pose(picture)
         key = (picture.size, hashlib.sha256(picture.tobytes()).digest())
         index = hashes.get(key)
         if index is None:
@@ -156,14 +178,20 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
             hashes[key] = index
             images.append(picture)
             group_sets.append(set())
+            action_groups.append(set())
+            base_offsets.append(xy)
         group_sets[index].add(action % 8)
-        positions[(action,len(sequences[action]))] = index
+        action_groups[index].add(action//8)
+        pos=len(sequences[action])
+        positions[(action,pos)] = index
+        shifts[(action,pos)]=translation
         sequences[action].append(index)
         # La traslación se almacena en ACT, no como una celda SPR adicional.
-        offsets[action].append(xy)
+        offsets[action].append((xy[0]+translation[0],xy[1]+translation[1]))
     if not images:
         raise ValueError("No hay poses visibles para empaquetar.")
-    chosen, features = _choose_bank(images, group_sets, sprite_budget)
+    chosen, features = _choose_bank(images, group_sets, sprite_budget,
+                                   action_groups if frame_provider is not None else None)
     # Reducir solamente si hay más poses distintas que celdas de referencia.
     # Buscar la pose más cercana de la misma dirección para no cambiar la vista.
     selected_features = features[chosen]
@@ -174,13 +202,26 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
         if original in chosen_lookup:
             idx = chosen_lookup[original]
         else:
-            cache_key = (original, direction)
+            group=action//8
+            cache_key = (original, direction, group) if frame_provider is not None else (original,direction)
             if cache_key not in mapping:
                 candidates = [i for i, c in enumerate(chosen) if direction in group_sets[c]]
                 candidates = candidates or list(range(len(chosen)))
+                if frame_provider is not None:
+                    # Preferir gesto y dirección. Si no cabe una pose viva,
+                    # no mapear caminar/ataque/daño a la silueta de muerte.
+                    matching=[i for i in candidates if group in action_groups[chosen[i]]]
+                    if not matching and group!=4:
+                        matching=[i for i in candidates if any(g!=4 for g in action_groups[chosen[i]])]
+                    candidates=matching or candidates
                 delta = selected_features[candidates] - features[original]
                 mapping[cache_key] = candidates[int(np.argmin(np.sum(delta * delta, axis=1)))]
             idx = mapping[cache_key]
+            if frame_provider is not None:
+                # Punto de apoyo de la pose representativa y desplazamiento
+                # del frame original (no el centro de una silueta diferente).
+                xy=base_offsets[chosen[idx]];dx,dy=shifts[(action,pos)]
+                offsets[action][pos]=(xy[0]+dx,xy[1]+dy)
         sequences[action][pos] = idx
     bank = [images[i] for i in chosen]
     # El límite es un máximo, nunca se crean celdas de relleno.

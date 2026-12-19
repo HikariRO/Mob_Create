@@ -15,7 +15,7 @@ class TemplateMenuTests(unittest.TestCase):
         spr=root/"Poke_017_Roucoups.spr"; act=spr.with_suffix(".act")
         app.items=[("id",spr,act)]
         app.tree=Mock();app.tree.selection.return_value=["id"]
-        app.choose_operation=Mock(return_value=("template",False))
+        app.choose_operation=Mock(return_value=("template",False,3))
         app.choose_template_for_mob=Mock(return_value={"pair":(Path("creamy.spr"),Path("creamy.act"))})
         app.real_size_settings=Mock(return_value={"sizes":{spr.stem:{"height_cm":110}},
                                                 "calibration":{"test":True}})
@@ -49,9 +49,11 @@ class TemplateMenuTests(unittest.TestCase):
             with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
                  patch.object(gui,"process_template_at_real_size") as generate:
                 app.one()
-            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False)
+            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
             generate.assert_called_once()
             self.assertEqual(generate.call_args.args[:5],(spr,act,root,{"height_cm":110},{"test":True}))
+            self.assertEqual(generate.call_args.kwargs["generation_mode"],"procedural")
+            self.assertEqual(generate.call_args.kwargs["variant"],3)
 
     def test_batch_menu_uses_combined_pipeline_without_submenu(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -64,10 +66,12 @@ class TemplateMenuTests(unittest.TestCase):
                  patch.object(gui.messagebox,"askyesno",return_value=True), \
                  patch.object(gui,"process_template_batch") as generate:
                 app.all()
-            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False)
+            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
             generate.assert_called_once()
             self.assertEqual(generate.call_args.args[:2],([(spr,act)],root))
             self.assertEqual(generate.call_args.kwargs["size_settings"]["sizes"][spr.stem]["height_cm"],110)
+            self.assertEqual(generate.call_args.kwargs["generation_mode"],"procedural")
+            self.assertEqual(generate.call_args.kwargs["variant"],3)
 
 if __name__=="__main__":
     unittest.main()

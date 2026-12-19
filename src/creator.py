@@ -220,9 +220,9 @@ def cache_character_height(name, root, result):
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def lookup_character_height(name, progress=None, root=None, force_refresh=False):
+def lookup_character_height(name, progress=None, root=None, force_refresh=False, offline=False):
     """Reutiliza caché o catálogo local; consulta la red solo si es necesario."""
-    if root is not None and not force_refresh:
+    if root is not None and (not force_refresh or offline):
         cache_file = Path(root) / "PROYECTOS" / slug(str(name)) / "ALTURA_FISICA.json"
         if cache_file.is_file():
             try:
@@ -236,7 +236,10 @@ def lookup_character_height(name, progress=None, root=None, force_refresh=False)
             except (OSError, ValueError, TypeError, KeyError):
                 pass
     bundled = _bundled_pokemon_height(name, root)
-    if bundled and not force_refresh:
+    if offline and bundled is None:
+        if progress:progress(f"{name}: no hay altura guardada localmente; introducir altura de diseño.")
+        return None
+    if bundled and (not force_refresh or offline):
         result = bundled
         if progress:
             progress(f"Catálogo local: {name}, {result['height_cm']} cm (Pokédex).")

@@ -112,22 +112,31 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla busca referencias en Wikimedia y Openverse y adapta su tamaño real.',9,MUTED).pack(anchor='w')
+  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla crea un diseño original local y lo adapta a tamaño real.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Escribe el nombre. Busca en Wikimedia y Openverse o utiliza una referencia autorizada importada anteriormente.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
+  self.lab(p,'Genera criaturas originales locales por identificador y plantilla; las referencias visuales son opcionales.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
   self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
   self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=36)
-  self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Poring')
+  self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Centinela melee')
   self.btn(row,'CREAR MOB / NPC',self.create_new,GREEN).pack(side='left')
+  self.new_mode=tk.StringVar(value='procedural')
+  options=tk.Frame(panel,bg=PANEL); options.pack(fill='x',padx=18,pady=(0,8))
+  tk.Radiobutton(options,text='Diseño original procedural',variable=self.new_mode,value='procedural',
+   bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left',padx=(0,18))
+  tk.Radiobutton(options,text='Referencia gráfica web / importada',variable=self.new_mode,value='references',
+   bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left')
+  variant_row=tk.Frame(panel,bg=PANEL);variant_row.pack(fill='x',padx=18,pady=(0,8))
+  self.lab(variant_row,'Variante de diseño:',9,MUTED).pack(side='left',padx=(0,8))
+  self.new_variant=tk.StringVar(value='0')
+  tk.Spinbox(variant_row,from_=0,to=999999,textvariable=self.new_variant,width=8).pack(side='left',padx=(0,14))
   self.new_refresh=tk.BooleanVar(value=False)
-  tk.Checkbutton(panel,text='Actualizar referencias online',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,8))
-  warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
-  self.lab(warn,'Se conserva la estructura temporal de la plantilla y se aplica tamaño real. Si no existe material reutilizable, importa tu propia imagen autorizada; no se copian sprites de juegos automáticamente.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+  tk.Checkbutton(variant_row,text='Actualizar referencias online (solo modo referencia)',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(side='left')
+  self.lab(p,'Se conservan los tamaños y la estructura ACT. El diseño procedural es original y reproducible; cambiar la variante crea otra apariencia.',9,MUTED).pack(anchor='w',padx=28,pady=8)
 
 
  def image_ui(self):
@@ -160,7 +169,7 @@ class App:
   self.image_generate_btn=self.btn(actions,'GENERAR SPR/ACT A TAMAÑO REAL',self.create_image,GREEN)
   self.image_generate_btn.pack(side='left',padx=(0,10))
   self.btn(actions,'IMPORTAR CARPETA DE REFERENCIAS',self.import_image_folder,'#456078').pack(side='left')
-  self.lab(p,'La imagen autorizada queda guardada para reutilizarla al crear desde nombre o plantilla. Una sola vista no produce perspectivas nuevas reales.',9,MUTED).pack(anchor='w',padx=28,pady=(8,0))
+  self.lab(p,'La imagen autorizada se guarda para reutilizarla en el modo referencia gráfica. Una sola vista no produce perspectivas nuevas reales.',9,MUTED).pack(anchor='w',padx=28,pady=(8,0))
   self._update_image_source()
 
  def import_image_folder(self):
@@ -222,13 +231,18 @@ class App:
     if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
      messagebox.showwarning('Nombre ocupado','Ese nombre también existe en RESULTADOS. Vuelve a intentarlo con otro nombre.')
      return
-  force_refresh=self.new_refresh.get()
-  settings=self.real_size_settings([name],force_refresh=force_refresh)
+  generation_mode=self.new_mode.get()
+  try:variant=self.validate_variant(self.new_variant.get()) if generation_mode=='procedural' else 0
+  except ValueError as exc:
+   messagebox.showwarning('Variante de diseño',str(exc));return
+  force_refresh=self.new_refresh.get() if generation_mode=='references' else False
+  settings=self.real_size_settings([name],force_refresh=force_refresh,offline=generation_mode=='procedural')
   if not settings:return
-  self.start(f'Buscando referencias reutilizables para {name}; generando a tamaño real...',
+  self.start(f'Generando {name} a tamaño real ({generation_mode})...',
     lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
      output_name=output_name,official_template_pair=official_template,force_refresh=force_refresh,
-     size_info=settings['sizes'][name],calibration=settings['calibration'],classification=selection))
+     size_info=settings['sizes'][name],calibration=settings['calibration'],classification=selection,
+     generation_mode=generation_mode,variant=variant))
 
  def create_image(self):
   name=self.image_name.get().strip()
@@ -383,26 +397,46 @@ class App:
   if not messagebox.askyesno('Buscar todos los mobs',f'¿Buscar referencias online para los {len(names)} mobs detectados? El proceso puede tardar y guardará cada resultado en su propia carpeta.'):
    return
   self.start(f'Buscando referencias online para {len(names)} mobs...',lambda:search_all_mob_references(names,ROOT,progress=lambda m:self.q.put(('progress',m))))
+ @staticmethod
+ def validate_variant(value):
+  try:variant=int(value)
+  except (ValueError,TypeError):
+   raise ValueError('Introduce un número de variante entre 0 y 999999.')
+  if not 0<=variant<=999999:
+   raise ValueError('Introduce un número de variante entre 0 y 999999.')
+  return variant
+
  def choose_operation(self):
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   refresh_refs=tk.BooleanVar(value=False)
+  variant_var=tk.StringVar(value='0')
+  variant_selection=[0]
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Tamaño real conserva la animación existente. Nuevo desde plantilla utiliza referencias gráficas nuevas y ajusta el tamaño real.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
-  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
+  self.lab(win,'Tamaño real conserva el original. Nuevo desde plantilla genera una criatura distinta, sin Internet.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
+   if value=='template':
+    try:variant_selection[0]=self.validate_variant(variant_var.get())
+    except ValueError as exc:
+     messagebox.showwarning('Variante de diseño',str(exc),parent=win);return
    choice.set(value); win.destroy()
   self.btn(row,'ESCALADO 2X',lambda:finish('2x'),'#456078').pack(fill='x',padx=6,pady=4)
   self.btn(row,'TAMAÑO REAL',lambda:finish('real'),GREEN).pack(fill='x',padx=6,pady=4)
-  self.btn(row,'NUEVO DESDE PLANTILLA',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
-  tk.Checkbutton(win,text='Actualizar referencias online (ignorar caché de PROYECTOS)',variable=refresh_refs,
+  self.btn(row,'NUEVO DESDE PLANTILLA (PROCEDURAL)',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
+  options=tk.Frame(row,bg=PANEL);options.pack(fill='x',padx=6,pady=4)
+  self.lab(options,'Variante:',9,MUTED).pack(side='left',padx=(0,8))
+  tk.Spinbox(options,from_=0,to=999999,textvariable=variant_var,width=9).pack(side='left')
+  self.btn(row,'NUEVO DESDE REFERENCIA GRÁFICA',lambda:finish('template_reference'),'#456078').pack(fill='x',padx=6,pady=4)
+  tk.Checkbutton(win,text='Actualizar referencias o altura online (no procedural)',variable=refresh_refs,
    bg=PANEL,fg=TEXT,activebackground=PANEL,activeforeground=TEXT,selectcolor=PANEL2,
    font=('Segoe UI',9)).pack(anchor='w',padx=18,pady=(0,10))
   tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
   win.wait_window()
-  return choice.get(), refresh_refs.get()
+  mode=choice.get()
+  return mode, refresh_refs.get() if mode in ('template_reference','real') else False, variant_selection[0]
 
- def real_size_settings(self,names,force_refresh=False):
+ def real_size_settings(self,names,force_refresh=False,offline=False):
   """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
   try:
    calibration=load_real_size_calibration(ROOT)
@@ -415,13 +449,14 @@ class App:
    info=None
    try:
     self._log(f'Resolviendo altura física de {name}...')
-    info=lookup_character_height(name,progress=self._log,root=ROOT,force_refresh=force_refresh)
+    info=lookup_character_height(name,progress=self._log,root=ROOT,force_refresh=force_refresh,offline=offline)
    except Exception as exc:
     self._log(f'{name}: consulta online no disponible ({exc}).')
    if info is None:
     height=simpledialog.askfloat(
      'Altura del mob',
-     f'No se encontró una altura física verificable para «{name}».\nIntroduce su altura corporal en cm:',
+     (f'No hay una altura local para «{name}».\nIntroduce la altura de diseño en cm:' if offline else
+      f'No se encontró una altura física verificable para «{name}».\nIntroduce su altura corporal en cm:'),
      minvalue=1,maxvalue=3000,parent=self.root)
     if height is None:return None
     info={'height_cm':height,'source':'manual','source_url':'','matched_name':name,'confidence':'user_supplied'}
@@ -483,7 +518,7 @@ class App:
    label=f"[{item.get('type','MOB')}] {item['name']} — {item.get('spr_frames','?')} SPR · {item['actions']} acciones · {item['total_frames']} frames ACT"
    listing.insert('end',label)
   listing.pack(fill='both',expand=True,padx=16,pady=8)
-  note=tk.Label(win,text='La plantilla aporta cupos SPR, acciones, fotogramas e intervalos ACT. La transferencia local aproxima movimiento; no copia imágenes ni reconstruye anatomía.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
+  note=tk.Label(win,text='La plantilla aporta cupos SPR, acciones, fotogramas e intervalos ACT. El motor procedural anima articulaciones propias; el modo referencia aproxima movimiento sin copiar imágenes de la plantilla.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
   note.pack(fill='x',padx=16,pady=6)
   def apply_default(*_):
    archetype=archetypes[archetype_var.get()]
@@ -526,17 +561,19 @@ class App:
    messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.'); return
   if not item[2]:
    messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.'); return
-  mode,refresh_refs=self.choose_operation()
+  mode,refresh_refs,variant=self.choose_operation()
   if not mode:return
   spr,act=item[1],item[2]
   if mode=='2x':
    output=OUT_DIR/f'{spr.stem}.spr'
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
-  elif mode in ('real','template'):
-   selection=self.choose_template_for_mob(spr.stem) if mode=='template' else None
-   if mode=='template' and not selection:return
-   settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs)
+  elif mode in ('real','template','template_reference'):
+   is_template=mode!='real'
+   generation_mode='procedural' if mode=='template' else 'references'
+   selection=self.choose_template_for_mob(spr.stem) if is_template else None
+   if is_template and not selection:return
+   settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs,offline=mode=='template')
    if not settings:return
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
@@ -550,13 +587,14 @@ class App:
     self.start(f'Generando {spr.stem} desde plantilla a tamaño real...',lambda:process_template_at_real_size(
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
-     official_template_pair=selection['pair'],classification=selection,force_refresh=refresh_refs))
+     official_template_pair=selection['pair'],classification=selection,force_refresh=refresh_refs,
+     generation_mode=generation_mode,variant=variant))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
   if not mobs:
    messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.');return
-  mode,refresh_refs=self.choose_operation()
+  mode,refresh_refs,variant=self.choose_operation()
   if not mode:return
   missing=[spr.name for spr,act in mobs if not act]
   valid=[(spr,act) for spr,act in mobs if act]
@@ -570,10 +608,12 @@ class App:
     result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
-  if mode not in ('real','template'):return
+  if mode not in ('real','template','template_reference'):return
+  is_template=mode!='real'
+  generation_mode='procedural' if mode=='template' else 'references'
   # Para el lote de plantilla no preguntar por alturas de criaturas que no
   # puedan clasificarse. Se informan como error al procesar cada pareja.
-  if mode=='template':
+  if is_template:
    try:
     templates=discover_official_templates(ROOT)
     profiles=load_profiles(ROOT)
@@ -586,17 +626,20 @@ class App:
      names.append(spr.stem)
     except ValueError as exc:
      self._log(str(exc))
+   detail=(f'Se crearán criaturas originales y distintas de las de ENTRADA, sin conexión ni IA, con variante {variant}.' if mode=='template' else
+           'Se buscarán imágenes reutilizables o importadas; los mobs sin referencia quedarán pendientes.')
    if not messagebox.askyesno('Generación automática desde plantilla',
-    f'Se regenerarán {len(names)} mobs con su plantilla individual y se ajustarán a la escala común de tamaño real. Se buscarán imágenes reutilizables o importadas y se animarán localmente, sin IA. Los mobs sin referencias adecuadas se informarán al final (sin reutilizar su SPR original). ¿Continuar?'):return
+    f'Se generarán {len(names)} mobs con su plantilla individual y la escala común de tamaño real. {detail} ¿Continuar?'):return
   else:
    names=[spr.stem for spr,act in valid]
-  settings=self.real_size_settings(names,force_refresh=refresh_refs)
+  settings=self.real_size_settings(names,force_refresh=refresh_refs,offline=mode=='template')
   if not settings:return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
-  if mode=='template':
+  if is_template:
    self.start(f'Generando {len(names)} mobs desde plantilla a tamaño real...',
-    lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,size_settings=settings,force_refresh=refresh_refs))
+    lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,
+     size_settings=settings,force_refresh=refresh_refs,generation_mode=generation_mode,variant=variant))
    return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
@@ -648,7 +691,7 @@ class App:
      self.status.configure(text=msg); self._log(msg)
      for item in res['pending']:
       self._log(f"  PENDIENTE {item['mob']}: {item['error']}")
-     messagebox.showinfo('Importación de referencias',msg+'\n\nEjecuta PROCESAR TODOS LOS SPR/ACT → NUEVO DESDE PLANTILLA para generar con las imágenes importadas. Pulsa COPIAR INFORME para revisar los pendientes.')
+     messagebox.showinfo('Importación de referencias',msg+'\n\nEjecuta PROCESAR TODOS LOS SPR/ACT → NUEVO DESDE REFERENCIA GRÁFICA para generar con las imágenes importadas. Pulsa COPIAR INFORME para revisar los pendientes.')
     elif isinstance(res,dict) and res.get('new_mob'):
      scale=res.get('scaling',{})
      lookup=scale.get('size_lookup',{})
@@ -657,8 +700,10 @@ class App:
      animation_msg=STATUS_LABELS[result_status(res)]
      details=animation_details(res)
      if details:animation_msg+='\n'+details
-     template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Movimiento 2D aproximado; revisar en cliente." if template else '')
-     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
+     template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Revisar movimiento en el cliente." if template else '')
+     design=res.get('procedural_design') or {}
+     design_msg=(f"Diseño original: {design['family']} · {design['palette_name']} · variante {design['variant']}.\nVistas: {res.get('preview_path','—')}" if design else f"Referencias: {res.get('reference_folder','—')}")
+     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('act_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\n{design_msg}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
     elif isinstance(res,dict) and res.get('animation_analysis'):

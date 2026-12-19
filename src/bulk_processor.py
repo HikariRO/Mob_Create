@@ -22,6 +22,7 @@ from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
 from processing_report import summarize_results
 from visual_references import search_visual_references, import_visual_reference, MissingVisualReference
+from procedural_creatures import make_design, infer_archetype, ProceduralFrames
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 
 
@@ -844,6 +845,66 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     return result
 
 
+def _process_procedural(name,root,output_suffix,project_folder,progress=None,overwrite=False,
+                        output_name=None,template_pair=None,output_dir=None,classification=None,variant=0):
+    """Genera una criatura nueva con un modelo articulado, no con arte de referencia."""
+    clean_name=str(name).strip()
+    if not clean_name:
+        raise ValueError("Escribe el nombre o identificador del mob.")
+    if not template_pair:
+        raise ValueError("Selecciona una plantilla SPR/ACT de movimiento.")
+    selected_pair=tuple(map(Path,template_pair))
+    kind=infer_archetype(selected_pair,classification,load_profiles(root))
+    design=make_design(clean_name,kind,variant)
+    project=Path(root)/"PROYECTOS"/_safe_folder(clean_name)/project_folder/"EJECUCIONES"/uuid.uuid4().hex[:12]
+    project.mkdir(parents=True,exist_ok=False)
+    frames=ProceduralFrames(design,selected_pair[1])
+    metadata=design.metadata()
+    manifest=project/"DISENO_PROCEDURAL.json"
+    manifest.write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding="utf-8")
+    preview=project/"VISTAS.png"
+    frames.save_preview(preview)
+    if progress:
+        progress(f"Diseño original: {design.family} · {design.palette_name} · variante {variant} · {kind}.")
+    out=_safe_folder(output_name) if output_name else _safe_folder(clean_name)+output_suffix
+    if not overwrite and output_name is None and output_dir is None:
+        out=_unique_output_name(root,out)
+    result=build_template_pair(None,selected_pair,root,out,overwrite=overwrite,
+                               progress=progress,output_dir=output_dir,frame_provider=frames)
+    report_path=project/"PROCESAMIENTO_PROCEDURAL.json"
+    metadata.update({"rasterized_unique_poses":len(frames.cache),"preview":str(preview)})
+    manifest.write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding="utf-8")
+    report_class={k:v for k,v in (classification or {"source":"manual"}).items() if k!="pair"}
+    report_class.update({"archetype":kind,"template":selected_pair[0].stem})
+    result.update({
+        "reference_source_type":"procedural_original","reference_count":0,"search_providers":{},
+        "reference_folder":str(project),"reference_manifest":str(manifest),
+        "procedural_design":metadata,"generation_report_path":str(report_path),
+        "generation_method":"articulated_original_pixel_creature","source_original_animation_used":False,
+        "source_original_pixels_used":False,"direction_fallbacks":[],
+        "classification":report_class,"preview_path":str(preview),
+        "limitations":["Diseño original reproducible, no recrea la apariencia del nombre de ENTRADA.",
+                       "La plantilla aporta estructura ACT y presupuesto SPR; el movimiento es articulación propia.",
+                       "La compresión de poses puede simplificar algunos gestos; revisar en el cliente."],
+    })
+    report_path.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    return result
+
+
+def _generate_visual(name,root,suffix,project,progress=None,*,generation_mode="procedural",variant=0,
+                     overwrite=False,output_name=None,template_pair=None,force_refresh=False,
+                     output_dir=None,classification=None):
+    if generation_mode=="procedural":
+        return _process_procedural(name,root,suffix,project,progress,overwrite=overwrite,
+                output_name=output_name,template_pair=template_pair,output_dir=output_dir,
+                classification=classification,variant=variant)
+    if generation_mode=="references":
+        return _process_from_references(name,root,suffix,project,progress,overwrite=overwrite,
+                output_name=output_name,template_pair=template_pair,force_refresh=force_refresh,
+                output_dir=output_dir,classification=classification)
+    raise ValueError(f"Modo de generación desconocido: {generation_mode}.")
+
+
 def discover_official_templates(root):
     """Descubre parejas SPR/ACT oficiales de MOB y NPC (con compatibilidad legacy)."""
     root = Path(root).resolve()
@@ -958,16 +1019,16 @@ def process_mob_from_local_poses(spr_path, act_path, root, progress=None, overwr
 
 def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False,
                               output_name=None, force_refresh=False, official_template_pair=None,
-                              classification=None, output_dir=None):
-    """Identifica por el nombre de ENTRADA, nunca por sus píxeles."""
+                              classification=None, output_dir=None, generation_mode="procedural",variant=0):
+    """Identifica por nombre de ENTRADA; genera arte original de forma predeterminada."""
     spr_path=Path(spr_path)
     if official_template_pair is None:
         classification=select_mob_template(spr_path.stem,discover_official_templates(root),load_profiles(root))
         official_template_pair=classification["pair"]
-    return _process_from_references(spr_path.stem,Path(root),"","PLANTILLA",progress,
+    return _generate_visual(spr_path.stem,Path(root),"","PLANTILLA",progress,
                     overwrite=overwrite,output_name=output_name or spr_path.stem,
                     template_pair=official_template_pair,force_refresh=force_refresh,
-                    output_dir=output_dir,classification=classification)
+                    output_dir=output_dir,classification=classification,generation_mode=generation_mode,variant=variant)
 
 
 def _visual_at_real_size(generate, name, root, size_info, calibration, progress=None, overwrite=False):
@@ -1002,16 +1063,17 @@ def _visual_at_real_size(generate, name, root, size_info, calibration, progress=
 
 
 def process_template_at_real_size(spr,act,root,size_info,calibration,progress=None,
-                                  overwrite=False,official_template_pair=None,classification=None,force_refresh=False):
+                                  overwrite=False,official_template_pair=None,classification=None,force_refresh=False,
+                                  generation_mode="procedural",variant=0):
     spr,act=Path(spr),Path(act)
     return _visual_at_real_size(
         lambda stage:process_mob_from_template(spr,act,root,progress=progress,overwrite=False,
                             official_template_pair=official_template_pair,classification=classification,
-                            force_refresh=force_refresh,output_dir=stage),
+                            force_refresh=force_refresh,output_dir=stage,generation_mode=generation_mode,variant=variant),
         spr.stem,root,size_info,calibration,progress,overwrite)
 
 
-def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings, force_refresh=False):
+def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings, force_refresh=False,generation_mode="procedural",variant=0):
     """Una clasificación y una altura por pareja; todas con calibración común."""
     templates = discover_official_templates(root)
     profiles = load_profiles(root)
@@ -1030,7 +1092,8 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
             log(f"{spr.stem}: {selected['archetype']} → {selected['template']} ({selected['confidence']}).")
             result = process_template_at_real_size(
                 spr, act, root, size_info, size_settings["calibration"], progress=log,
-                overwrite=overwrite, official_template_pair=selected["pair"], classification=selected, force_refresh=force_refresh)
+                overwrite=overwrite, official_template_pair=selected["pair"], classification=selected, force_refresh=force_refresh,
+                generation_mode=generation_mode,variant=variant)
             results.append({"mob":spr.stem,**result})
         except MissingVisualReference as exc:
             pending.append({"mob":spr.stem,"status":exc.status,"providers":exc.providers,"error":str(exc)})
@@ -1040,21 +1103,23 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
 
 
 def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False,
-                    official_template_pair=None, size_info=None, calibration=None, classification=None):
-    """Creación por nombre; utiliza el mismo motor que NUEVO DESDE PLANTILLA."""
+                    official_template_pair=None, size_info=None, calibration=None, classification=None,
+                    generation_mode="procedural",variant=0):
+    """Creación por identificador con generación procedural predeterminada."""
     if not official_template_pair:
         raise ValueError("Selecciona una plantilla SPR/ACT para definir la animación.")
     root=Path(root).resolve()
     if size_info is None or calibration is None:
         # API histórica sin escalado; la interfaz siempre aporta tamaño real.
-        return _process_from_references(name,root,"_NEW","PREPARACION",progress,
+        return _generate_visual(name,root,"_NEW","PREPARACION",progress,
                     overwrite=overwrite,output_name=output_name,template_pair=official_template_pair,
-                    force_refresh=force_refresh)
+                    force_refresh=force_refresh,classification=classification,
+                    generation_mode=generation_mode,variant=variant)
     out=_safe_folder(output_name) if output_name else _safe_folder(name)+"_NEW"
-    return _visual_at_real_size(lambda stage:_process_from_references(
+    return _visual_at_real_size(lambda stage:_generate_visual(
             name,root,"_NEW","PREPARACION",progress,output_name=out,
             template_pair=official_template_pair,force_refresh=force_refresh,
-            output_dir=stage,classification=classification),
+            output_dir=stage,classification=classification,generation_mode=generation_mode,variant=variant),
         out,root,size_info,calibration,progress,overwrite)
 
 

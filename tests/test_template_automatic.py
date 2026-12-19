@@ -135,7 +135,7 @@ class AutomaticTemplateTests(unittest.TestCase):
             import_visual_reference(self.fixture.stem,tmp,str(art),"pc",True)
             result=process_template_at_real_size(
                 self.fixture,self.fixture.with_suffix(".act"),tmp,{"height_cm":70,"source":"test"},
-                calibration,official_template_pair=selection["pair"],classification=selection)
+                calibration,official_template_pair=selection["pair"],classification=selection,generation_mode="references")
             self.assertTrue(result["output_integrity"]["valid"])
             self.assertTrue(result["visual_review_pending"])
             self.assertEqual(result["scaling"]["spr_raster_factor"],1)

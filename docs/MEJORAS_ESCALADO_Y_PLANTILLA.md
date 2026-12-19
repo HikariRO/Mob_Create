@@ -1,5 +1,9 @@
 # Tamaño físico y animaciones desde plantilla
 
+## Generación procedural (6.24.0)
+
+El modo predeterminado **NUEVO DESDE PLANTILLA** genera dibujos originales con un modelo articulado en ocho direcciones. El modo de referencia gráfica conserva el flujo basado en imágenes documentado a continuación. Ambos conservan la escala real común y los límites SPR/ACT. Consulta [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
+
 ## Escalar a tamaño real
 
 La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa píxeles de capturas de pantalla.
@@ -92,4 +96,4 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No era necesario regenerar los pares producidos por 6.21.1 para corregir ese mensaje; las parejas creadas solo desde plantilla con versiones anteriores a 6.21.3 sí necesitan ajustar su tamaño real.
 
 
-La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante los perfiles locales y prepara una referencia visual nueva con el mismo motor que CREAR DESDE CERO y CREAR DESDE IMAGEN. Si no encuentra una referencia adecuada, informa del mob pendiente y continúa el lote. No utiliza servicios de IA.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla procedural, cada mob selecciona su patrón de movimiento mediante perfiles locales y genera su diseño original sin buscar imágenes. En el modo secundario de referencia gráfica, se prepara una imagen nueva y se informa de los pendientes si falta material apto. CREAR DESDE IMAGEN sigue usando referencias importadas. No utiliza servicios de IA.

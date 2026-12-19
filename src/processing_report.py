@@ -149,6 +149,14 @@ def item_report(item):
             if template.get("spr_version"):
                 parts.append(template["spr_version"])
             lines.append("  " + " · ".join(parts))
+    design=item.get("procedural_design") or {}
+    if design:
+        lines.append(f"  Diseño original procedural: {design.get('family')} · {design.get('palette_name')} "
+                     f"· variante {design.get('variant')}")
+        lines.append(f"  Semilla: {design.get('seed')} · motor: {design.get('engine')}")
+        if item.get("preview_path"):
+            lines.append("  Vistas: "+str(item["preview_path"]))
+        lines.append("  Sin imágenes externas ni píxeles de ENTRADA; movimiento articulado propio.")
     reference = item.get("selected_reference") or {}
     if reference:
         def plain(value):

@@ -1,6 +1,15 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.24.0
+
+- **Nuevo desde plantilla (procedural)** y **Crear desde cero** generan por defecto diseños originales locales, sin imágenes externas, IA ni consultas a buscadores.
+- Motor articulado proyectado a ocho direcciones, con seis familias de locomoción y tres morfologías por familia. La semilla depende únicamente del identificador, arquetipo y variante: no reconstruye personajes de juegos ni reutiliza sus píxeles.
+- Animaciones de reposo, desplazamiento, ataque, daño y caída; gestos propios para acciones adicionales. Se preservan exactamente el número de acciones, fotogramas, huecos e intervalos ACT de la plantilla. Cupos SPR por banco, deduplicación, RLE y escala real común permanecen vigentes.
+- La altura procede del catálogo local o de la caché; en criaturas nuevas sin dato local se introduce explícitamente la altura de diseño. No se busca en Internet en modo procedural.
+- Se añade una variante reproducible (0–999999), ficha JSON de parámetros y hoja PNG con ocho vistas en PROYECTOS. El SPR/ACT final conserva el nombre de salida elegido.
+- El modo secundario **Nuevo desde referencia gráfica** conserva la búsqueda Wikimedia/Openverse y la importación autorizada. CREAR DESDE IMAGEN mantiene su funcionamiento. La calidad y semántica visual deben revisarse en el cliente.
+
 ### 6.23.0
 
 - Buscador alternativo Openverse, usando su API pública v1 sin claves ni servicios de IA. Se consulta automáticamente cuando Wikimedia Commons no proporciona una ilustración apta; Openverse indexa varias colecciones.
@@ -239,9 +248,9 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
-#### Nuevo desde plantilla (6.22.0)
+#### Nuevo desde plantilla (6.24.0)
 
-El botón **NUEVO DESDE PLANTILLA** regenera y ajusta automáticamente la altura a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. No requiere un tercer paso. El catálogo inicial de 151 Pokémon dispone de sus alturas locales verificadas. Si falta la altura de otra criatura, se consulta la caché o fuentes públicas y se permite introducirla manualmente.
+El botón **NUEVO DESDE PLANTILLA (PROCEDURAL)** crea una criatura original y ajusta automáticamente la altura de diseño a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. El catálogo inicial de 151 identificadores dispone de alturas locales; se conservan como dimensiones de diseño, sin recrear su apariencia. Si falta la altura de otra criatura, se reutiliza la caché o se solicita una altura manual, sin conexión.
 
 En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente.
 
@@ -254,9 +263,9 @@ En el procesamiento masivo no se solicita un arquetipo común: cada mob seleccio
 | Volador | Creamy |
 | Flotante / acuático (aproximación) | Crystal 1 o 2 |
 
-La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. La generación y el procesamiento de gráficos se realizan localmente; las referencias visuales y las alturas pueden requerir Internet si no están almacenadas.
+La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. La generación procedural se realiza localmente. El identificador y número de catálogo no determinan ninguna característica visual concreta: son semillas reproducibles, y los perfiles solo aportan locomoción y tamaño.
 
-Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses de la nueva referencia visual; no se reutilizan píxeles de ENTRADA. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
+Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses de primitivas articuladas originales en ocho direcciones. El modo opcional **NUEVO DESDE REFERENCIA GRÁFICA** sí usa referencias visuales; nunca se reutilizan píxeles de ENTRADA. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
 
 ### CREAR DESDE IMAGEN
 Introduce el nombre, selecciona una imagen propia o que puedas adaptar (archivo del PC o URL HTTPS pública) y confirma la autorización. La imagen debe tener un fondo transparente o simple. Se valida, recorta y adapta a la plantilla de movimiento y al tamaño real. Se guarda una copia y su procedencia en PROYECTOS para reutilizarla por nombre en las otras dos rutas.
@@ -264,20 +273,19 @@ Introduce el nombre, selecciona una imagen propia o que puedas adaptar (archivo 
 Una única imagen aporta una única vista real: las demás direcciones y poses son aproximaciones mediante transferencia de movimiento 2D y necesitan revisión. No se generan perspectivas nuevas. Consulta [CREAR DESDE IMAGEN](docs/PLAN_CREAR_DESDE_IMAGEN.md).
 
 ### Catálogo de The Spriters Resource
-Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
+En los flujos que consultan referencias web (no en el motor procedural), Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
 
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Se propone una plantilla local según el perfil; puedes cambiarla manualmente. La aplicación normaliza el nombre y sus alias (por ejemplo, `Poke_004_Salameche` identifica Charmander), reutiliza primero material propio/autorizado importado o busca ilustraciones originales reutilizables (CC0/CC BY) en Wikimedia Commons y, si no encuentra una referencia apta, en Openverse. Las búsquedas de personajes de juegos de terceros solo sirven como identificación y enlaces; para su generación se necesita material propio/autorizado. No se reutiliza la antigua caché de sprites de juegos. Si no hay una imagen apropiada, se informa y no se genera una pareja falsa. El mismo motor se usa desde NUEVO DESDE PLANTILLA y CREAR DESDE IMAGEN.
+Escribe un nombre o identificador de diseño, elige el perfil/plantilla y proporciona una altura si no existe localmente. Por defecto el programa genera un diseño original procedural. La variante 0 es determinista; cambia el número de variante para obtener otro diseño original. La hoja de vistas y el manifiesto están en PROYECTOS.
 
-La plantilla aporta el límite máximo de imágenes SPR por banco y sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
+Opcionalmente selecciona **Referencia gráfica web / importada** para buscar ilustraciones originales reutilizables (CC0/CC BY) en Wikimedia Commons y Openverse o usar material propio/autorizado. Este modo anterior usa transferencia de movimiento 2D y puede requerir Internet. Las búsquedas de personajes de juegos de terceros no se usan para recrear sus imágenes.
 
-No hay que elegir carpetas ni proporcionar un SPR/ACT de entrada del personaje nuevo; la plantilla oficial se selecciona desde el catálogo local. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente.
+Ambos motores comparten el empaquetador SPR/ACT, el presupuesto de imágenes y la calibración real. La calidad visual y la semántica de acciones deben verificarse en el cliente RO. La generación procedural no es un sistema de IA ni reconstruye personajes conocidos.
 
-**Límite visual:** una imagen estática no contiene ocho vistas ni poses de combate reales. El retargeting aplica campos de movimiento 2D de una plantilla compatible; no sustituye un modelo anatómico ni genera perspectivas nuevas. Hay que revisar el resultado en el cliente RO.
+En RESULTADOS se guardan las parejas SPR/ACT finales. Los informes y las vistas de revisión quedan en PROYECTOS. Consulta [la documentación del motor procedural](docs/MOTOR_PROCEDURAL.md).
 
-En `RESULTADOS` se guardan exclusivamente los archivos finales `.spr` y `.act`, listos para copiar al servidor. Los PNG preparados, informes y datos auxiliares quedan en `PROYECTOS`.
 
 ## Pruebas
 
@@ -291,7 +299,7 @@ La validación automática comprueba estructura y variedad de referencias, pero 
 
 ## Retargeting de movimiento desde plantilla (6.20.0)
 
-En el flujo **Nuevo desde plantilla**, el programa extrae las secuencias compuestas de cada índice ACT y conserva el número de acciones, el orden de fotogramas y los intervalos originales. La plantilla no aporta píxeles de color al sprite nuevo: se calcula un campo de flujo óptico denso (OpenCV Farneback) entre la pose neutra de referencia y cada fotograma, y ese campo de desplazamiento se aplica a la imagen del personaje nuevo.
+En el flujo opcional **Nuevo desde referencia gráfica** (motor de retargeting 2D), el programa extrae las secuencias compuestas de cada índice ACT y conserva el número de acciones, el orden de fotogramas y los intervalos originales. La plantilla no aporta píxeles de color al sprite nuevo: se calcula un campo de flujo óptico denso (OpenCV Farneback) entre la pose neutra de referencia y cada fotograma, y ese campo de desplazamiento se aplica a la imagen del personaje nuevo.
 
 El lienzo de salida se amplía a 160×160 para dejar margen a los desplazamientos y reducir recortes. Las secuencias se guardan como `action_NNN`, por lo que el constructor conserva los índices ACT originales. Se requiere `opencv-python-headless`.
 

@@ -124,7 +124,7 @@ class VisualReferenceTests(unittest.TestCase):
                  patch("bulk_processor.discover_official_templates",return_value=discover_official_templates(ROOT)), \
                  patch("bulk_processor.load_profiles",return_value=load_profiles(ROOT)):
                 report=process_template_batch([(root/(name+".spr"),root/(name+".act"))],root,
-                    size_settings={"sizes":{name:{"height_cm":70}},"calibration":load_real_size_calibration(ROOT)})
+                    size_settings={"sizes":{name:{"height_cm":70}},"calibration":load_real_size_calibration(ROOT)},generation_mode="references")
             self.openverse.assert_not_called()
             self.assertEqual(report["processed"],0)
             self.assertEqual(report["errors"],[])
@@ -264,7 +264,7 @@ class VisualReferenceTests(unittest.TestCase):
             with patch("bulk_processor.search_visual_references",return_value={"reference_count":0}), \
                  patch("bulk_processor._extract_act_sequences") as extract:
                 with self.assertRaisesRegex(RuntimeError,"No hay referencias"):
-                    process_mob_from_template(spr,act,root,official_template_pair=(Path("x.spr"),Path("x.act")))
+                    process_mob_from_template(spr,act,root,official_template_pair=(Path("x.spr"),Path("x.act")),generation_mode="references")
             extract.assert_not_called()
             self.assertFalse((root/"RESULTADOS").exists())
 
@@ -279,9 +279,9 @@ class VisualReferenceTests(unittest.TestCase):
             # input pair need not even contain readable original art.
             with patch("visual_references.get_json",side_effect=AssertionError("network")):
                 second=process_new_mob(name,root,output_name="OwnCreatureByName",size_info={"height_cm":100},
-                                       calibration=calibration,official_template_pair=pair)
+                                       calibration=calibration,official_template_pair=pair,generation_mode="references")
                 third=process_mob_from_template(root/"OwnCreature.spr",root/"OwnCreature.act",root,
-                                                 official_template_pair=pair,output_name="OwnCreatureByTemplate")
+                                                 official_template_pair=pair,output_name="OwnCreatureByTemplate",generation_mode="references")
             for r in (first,second,third):
                 self.assertEqual(r["reference_source_type"],"user_authorized_image")
                 self.assertTrue(r["output_integrity"]["valid"])
