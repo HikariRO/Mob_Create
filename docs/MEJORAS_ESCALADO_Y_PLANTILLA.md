@@ -8,21 +8,21 @@ La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa p�
 2. Para Pokémon identificados por número/nombre, consulta PokéAPI (altura en decímetros).
 3. Para otras criaturas, consulta Wikidata y solo acepta una altura física asociada a una entidad cuyo nombre coincide. Si no encuentra una medida fiable, permite introducir centímetros manualmente.
 4. También conserva las estimaciones de referencia aportadas al proyecto: Arch Mage 170 cm, Cardinal/Arch Bishop 168 cm y Deep Sea Sedora 128 cm. Estas estimaciones tienen incertidumbre aproximada de ±5–15% y se identifican como estimaciones, no como medidas oficiales.
-5. La escala base de Mob_Create aplica el escalado 2x; dentro de esa escala, 170 cm es la referencia neutral. Se aplica el factor `2 × altura_encontrada_cm / 170` sobre todos los frames extraídos del SPR/ACT de entrada. Se mantienen el número de acciones y sus intervalos ACT.
-6. La salida se guarda como `*_REAL.spr` + `*_REAL.act`; la fuente, altura y factor quedan en `PROYECTOS/CREAR_<nombre>/ESCALADO_TAMANO_REAL.json`.
+5. La escala base de Mob_Create aplica el escalado 2x; dentro de esa escala, 170 cm es la referencia neutral. Se aplica el factor `2 × altura_encontrada_cm / 170` directamente a cada imagen SPR (una sola vez) y a las coordenadas/dimensiones/anclajes ACT. No se rasterizan ni reconstruyen los frames ACT.
+6. La salida conserva el nombre original: `<nombre>.spr` + `<nombre>.act`; la fuente, altura y factor quedan en `PROYECTOS/<nombre>/ESCALADO_TAMANO_REAL.json`.
 
 **Importante:** rAthena y bases de datos como Divine Pride publican la categoría de tamaño Small/Medium/Large para reglas de juego; esa categoría no es una altura en centímetros y no se convierte automáticamente a una medida física. La altura base de 170 cm es el patrón de escala del generador, no una equivalencia universal de píxeles SPR. Validar en el cliente Ragnarok Online.
 
 ## Nuevo desde plantilla: animaciones
 
-1. Se usa el mob seleccionado como plantilla de estructura: se conservan todas las acciones e intervalos originales; si tiene menos de 40 acciones, la salida se amplía al bloque estándar de 5 estados × 8 direcciones.
+1. Se usa el mob seleccionado como plantilla de estructura: se conservan exactamente las acciones e intervalos originales, sin ampliar automáticamente a 40.
 2. Se consultan referencias del personaje y búsquedas específicas para reposo, caminar, atacar, recibir daño y morir.
 3. Los GIF se leen completos, sin reducirlos a cuatro fotogramas (máximo de seguridad: 1000 frames por archivo).
-4. Los grupos semánticos se asignan a los slots de estado/dirección estándar del constructor: 5 estados × 8 direcciones. Se asigna únicamente una dirección cuando solo existe esa referencia; las demás quedan vacías.
+4. Los grupos semánticos se asignan únicamente a los índices que existen en el ACT: bloques de ocho direcciones por estado. Se respeta también el número de frames de cada acción del ACT como máximo de frames para la secuencia web.
 5. Si no se encuentra una referencia animada fiable para caminar, atacar, daño, muerte o una dirección, el slot permanece vacío y el informe lo marca como incompleto. No se repite una pose estática para fingir movimiento ni se inventa una animación mediante deformaciones 2D.
-6. Si la plantilla ya tiene 40 o más acciones, se conserva su número total; las acciones por encima de los cinco estados estándar se mantienen, con sus intervalos, pero quedan sin asignar hasta disponer de referencias compatibles.
+6. Las acciones del ACT que no tienen una referencia animada compatible quedan vacías y se enumeran en el informe. Si el ACT de entrada solo contiene reposo, el resultado no puede incluir caminar/atacar/morir sin utilizar una plantilla con esas acciones.
 
-La salida se guarda como `*_TEMPLATE.spr` + `*_TEMPLATE.act`. Los originales de `ENTRADA` no se modifican. `RESULTADOS` contiene únicamente los pares SPR/ACT; los informes y archivos auxiliares se guardan en `PROYECTOS`.
+La salida conserva el nombre original: `<nombre>.spr` + `<nombre>.act`. Los originales de `ENTRADA` no se modifican. `RESULTADOS` contiene únicamente los pares SPR/ACT; los informes y archivos auxiliares se guardan en `PROYECTOS`.
 
 ## Fuentes de datos
 
