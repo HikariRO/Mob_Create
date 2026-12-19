@@ -412,6 +412,130 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
 
 
 
+
+def _transfer_template_motion_to_character(template_spr, template_act, reference_frames, destination, progress=None):
+    """Transfiere el ritmo y la geometría global de cada frame ACT al personaje nuevo.
+
+    No copia píxeles del mob plantilla: usa sus frames compuestos para medir
+    cambios de escala y centro, y aplica esos cambios a la silueta del personaje.
+    Es una transferencia geométrica 2D (no una reconstrucción anatómica).
+    """
+    reference_frames = Path(reference_frames)
+    destination = Path(destination)
+    motion_root = destination / "MOVIMIENTO_PLANTILLA"
+    if motion_root.exists():
+        import shutil
+        shutil.rmtree(motion_root)
+    template_report = _extract_act_sequences(template_spr, template_act, motion_root, progress)
+    _, template_info = parse_act(template_act)
+    neutral_by_direction = {}
+    for direction in range(8):
+        files = sorted((reference_frames / "idle" / str(direction)).glob("*.png"))
+        if files:
+            neutral_by_direction[direction] = files
+    if not neutral_by_direction:
+        raise RuntimeError("No hay una pose base del personaje nuevo para transferir el movimiento de la plantilla.")
+
+    def alpha_bbox(path):
+        with Image.open(path) as im:
+            rgba = im.convert("RGBA")
+            return rgba, rgba.getchannel("A").getbbox()
+
+    base_template_files = sorted((motion_root / "action_000").glob("*.png"))
+    if not base_template_files:
+        raise RuntimeError("La plantilla no contiene un frame visible en su primera acción; no se puede calcular la pose neutra.")
+    _, base_bbox = alpha_bbox(base_template_files[0])
+    if not base_bbox:
+        raise RuntimeError("La pose neutra de la plantilla está completamente transparente.")
+    base_tw = max(1, base_bbox[2] - base_bbox[0])
+    base_th = max(1, base_bbox[3] - base_bbox[1])
+    base_tc_x = (base_bbox[0] + base_bbox[2]) / 2
+    base_tc_y = (base_bbox[1] + base_bbox[3]) / 2
+
+    assigned = {}
+    transfer_stats = {}
+    for action_index in range(template_info["actions"]):
+        template_files = sorted((motion_root / f"action_{action_index:03d}").glob("*.png"))
+        if not template_files:
+            continue
+        direction = action_index % 8
+        available = neutral_by_direction.get(direction)
+        if not available:
+            nearest = min(neutral_by_direction, key=lambda value: min((value-direction) % 8, (direction-value) % 8))
+            available = neutral_by_direction[nearest]
+        target_folder = destination / f"action_{action_index:03d}"
+        target_folder.mkdir(parents=True, exist_ok=True)
+        for old in target_folder.glob("*.png"):
+            old.unlink()
+        output_count = 0
+        for frame_index, template_path in enumerate(template_files):
+            _, bbox = alpha_bbox(template_path)
+            if not bbox:
+                continue
+            tw = max(1, bbox[2] - bbox[0])
+            th = max(1, bbox[3] - bbox[1])
+            tc_x = (bbox[0] + bbox[2]) / 2
+            tc_y = (bbox[1] + bbox[3]) / 2
+            scale_x = max(0.45, min(1.8, tw / base_tw))
+            scale_y = max(0.45, min(1.8, th / base_th))
+            shift_x = (tc_x - base_tc_x) / base_tw
+            shift_y = (tc_y - base_tc_y) / base_th
+
+            with Image.open(available[frame_index % len(available)]) as source_image:
+                character = source_image.convert("RGBA")
+            char_bbox = character.getchannel("A").getbbox()
+            if not char_bbox:
+                continue
+            sprite = character.crop(char_bbox)
+            sprite = sprite.resize((
+                max(1, round(sprite.width * scale_x)),
+                max(1, round(sprite.height * scale_y)),
+            ), Image.Resampling.BICUBIC)
+            canvas = Image.new("RGBA", character.size, (0, 0, 0, 0))
+            base_cx = (char_bbox[0] + char_bbox[2]) / 2
+            base_cy = (char_bbox[1] + char_bbox[3]) / 2
+            center_x = base_cx + shift_x * max(1, char_bbox[2] - char_bbox[0])
+            center_y = base_cy + shift_y * max(1, char_bbox[3] - char_bbox[1])
+            canvas.alpha_composite(sprite, (round(center_x - sprite.width / 2), round(center_y - sprite.height / 2)))
+            canvas.save(target_folder / f"frame_{frame_index:04d}.png")
+            output_count += 1
+        if output_count:
+            assigned[str(action_index)] = output_count
+            transfer_stats[str(action_index)] = {
+                "template_frames": len(template_files),
+                "transferred_frames": output_count,
+                "source_character_frames": len(available),
+                "direction_source": direction,
+            }
+
+    if progress:
+        progress(
+            f"Movimiento transferido desde la plantilla: {len(assigned)}/{template_info['actions']} acciones, "
+            f"{sum(assigned.values())} frames adaptados al personaje nuevo."
+        )
+        progress("Se transfieren los cambios globales de pose del ACT; no se copian imágenes del mob plantilla.")
+
+    return {
+        "assigned_slots": assigned,
+        "selected_frame_counts": transfer_stats,
+        "duplicated_frames_by_slot": {},
+        "duplicated_frame_count": 0,
+        "frames_assigned": sum(assigned.values()),
+        "missing_slots": [index for index in range(template_info["actions"]) if str(index) not in assigned],
+        "available_semantic_groups": [],
+        "missing_semantic_groups": [],
+        "unclassified_template_actions": [],
+        "slot_layout": "exact_template_action_indices_without_assuming_semantic_names",
+        "mapping_policy": "visible_template_action_frames_transferred_by_normalized_global_pose_geometry",
+        "motion_transfer": {
+            "method": "template_frame_bbox_scale_and_center_delta",
+            "template_actions": template_info["actions"],
+            "template_frames": template_report["extracted_frames"],
+            "transferred_actions": len(assigned),
+            "anatomical_reconstruction": False,
+        },
+    }
+
 def _unique_output_name(root, base):
     """Evita que una ejecución anterior bloquee una nueva generación."""
     output = Path(root) / "RESULTADOS"
@@ -541,14 +665,17 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
                 "profile_basis": "validated_common_five_groups_only; special_action_semantics_not_inferred_from_action_count",
             },
         }
-        template_mapping = _map_semantic_frames_to_template(source, template_info["actions"], progress, action_frame_counts)
+        template_mapping = _transfer_template_motion_to_character(
+            template_spr, template_act, source, source, progress
+        )
         template_report["mapping"] = template_mapping
+        template_report["motion_transfer"] = template_mapping["motion_transfer"]
         if progress:
             progress(
-                f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones e intervalos ACT conservados. "
-                "Se asignan solo acciones/direcciones con referencias animadas reales. "
-                f"Grupos semánticos ausentes: {', '.join(template_mapping['missing_semantic_groups']) or 'ninguno'}. "
-                f"Acciones especiales sin perfil validado: {len(template_mapping['unclassified_template_actions'])}."
+                f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones y "
+                f"{sum(action_frame_counts)} frames originales. Se transfieren los frames visibles de cada "
+                "acción al personaje nuevo mediante sus cambios geométricos de pose; no se usan únicamente "
+                "las ocho poses originales de la entrada."
             )
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
@@ -579,8 +706,9 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "extraction": {"extracted_frames": prepared["generated_sprite_frame_estimate"], "action_frame_counts": prepared["action_frame_counts"]},
         "procedural_action_count": 0,
         "synthetic_pose_generation": False,
+        "template_motion_transfer": template_mapping.get("motion_transfer") if template_mapping else None,
         "source_original_animation_used": False,
-        "template_motion_source": "action-specific web references only; original template frames are not copied as the new character",
+        "template_motion_source": "all visible template ACT frames drive normalized global pose transforms on the new character; template pixels are never copied",
         "template_structure": ({
             "source_spr": str(template_pair[0]),
             "source_act": str(template_pair[1]),
@@ -596,7 +724,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "assigned_slots": template_mapping["assigned_slots"],
             "unassigned_slots": template_mapping["missing_slots"],
             "slot_layout": template_mapping["slot_layout"],
-            "structure_policy": "exact_source_action_count_intervals_and_per_action_frame_counts_recorded; semantic web sequences mapped only to action slots present in source ACT; no synthetic extra actions",
+            "structure_policy": "exact_source_action_count_intervals_and_per_action_frame_counts; visible template action frames transferred per original action index using measured global pose geometry",
         } if template_report else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
