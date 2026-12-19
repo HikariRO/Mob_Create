@@ -182,18 +182,22 @@ El factor físico actual se calcula con la referencia base del proyecto (170 cm 
 
 ### 7.3 NUEVO DESDE PLANTILLA
 
-La plantilla aporta estructura ACT, no movimientos nuevos por arte de magia.
+Este modo separa la identidad del mob custom de la estructura de animación oficial. El ACT del mob custom de ENTRADA no debe decidir qué acciones tendrá el resultado.
 
-1. Leer el ACT de plantilla y registrar acciones, fotogramas por acción, capas, intervalos, eventos y anclajes.
-2. Obtener las referencias animadas reales del nuevo personaje.
-3. Asociar una secuencia a un slot solo cuando exista una correspondencia de acción/dirección justificada.
-4. Mantener los límites de fotogramas y las acciones vacías de la plantilla.
-5. Sustituir las referencias de imagen por índices del SPR nuevo y adaptar geometría/anclajes.
-6. Informar qué acciones/direcciones se han cubierto y cuáles siguen incompletas.
+Flujo esperado:
+1. Identificar el mob custom de ENTRADA, que proporciona el nombre/identidad que se va a reconstruir.
+2. Descubrir las parejas SPR/ACT válidas de `PLANTILLAS`.
+3. Permitir elegir una plantilla oficial o usar la selección automática, que prioriza el ACT con más acciones y fotogramas.
+4. Analizar el ACT oficial seleccionado: acciones, fotogramas por acción, intervalos y acciones con contenido.
+5. Buscar y preparar referencias visuales animadas del personaje custom.
+6. Asociar secuencias reales a los slots semánticos reconocidos por el perfil de mapeo actual (idle, walk, attack, damage y death, con ocho direcciones por grupo).
+7. Para cada slot con una fuente válida, mantener exactamente el número de fotogramas del ACT oficial. Si la fuente tiene más poses, se muestrean; si tiene menos, se reutilizan poses reales para completar el conteo. Esta repetición conserva la estructura temporal, pero no crea movimiento nuevo y debe quedar registrada.
+8. Los slots sin una fuente válida o cuya semántica no se reconoce permanecen pendientes; no se rellenan con el sprite del mob oficial ni se presentan como animaciones completas.
+9. Construir un SPR nuevo y un ACT nuevo con referencias válidas, intervalos oficiales y el número de acciones del ACT seleccionado.
 
-La asignación actual por bloques de ocho direcciones (reposo, caminar, ataque, daño y muerte) es una **convención de mapeo de Mob_Create**, no una propiedad universal del ACT. Solo es válida cuando la plantilla concreta sigue ese orden. Para plantillas con otra organización hace falta un perfil de mapeo explícito o una inspección/confirmación; no se debe adivinar.
+**Importante sobre las capas:** el generador actual compone cada pose de referencia como una imagen completa y reconstruye una capa centrada por fotograma. Por tanto, usa la estructura temporal (acciones, cantidad de frames e intervalos) del ACT oficial, pero todavía no conserva la composición anatómica multicapa ni los anclajes originales del mob plantilla. Copiar literalmente las capas oficiales haría que aparecieran partes del mob oficial en el personaje custom. Una futura reconstrucción multicapa necesitará segmentación o asignación explícita de partes del personaje; no debe simularse copiando las referencias SPR del mob oficial.
 
-Si la plantilla tiene ocho acciones, eso no demuestra que incluya ocho movimientos distintos: podrían ser direcciones de un único estado, o una estructura específica. Hay que inspeccionar el ACT y validar en el juego.
+La selección automática solo elige la plantilla con más acciones y, como desempate, más fotogramas. No implica que sus acciones tengan la semántica ideal para todos los mobs. El perfil actual de cinco grupos por ocho direcciones es una convención del generador, no una regla universal del formato ACT. Las acciones adicionales de plantillas grandes (por ejemplo, acciones especiales) se informan como pendientes mientras no exista un mapeo semántico validado para ellas.
 
 ### 7.4 CREAR DESDE CERO
 
