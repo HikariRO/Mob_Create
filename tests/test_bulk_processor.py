@@ -90,7 +90,7 @@ class BulkProcessorTests(unittest.TestCase):
             }
             validation = {
                 "action_count": 72,
-                "total_frames": 180,
+                "actions": [{"frames": 180}],
                 "invalid_sprite_references": [],
                 "static_actions": [],
                 "empty_actions": [],
@@ -118,7 +118,7 @@ class BulkProcessorTests(unittest.TestCase):
             report = {"factor": 2, "act_actions": 71, "act_frames": 179}
             validation = {
                 "action_count": 72,
-                "total_frames": 180,
+                "actions": [{"frames": 180}],
                 "invalid_sprite_references": [3],
                 "static_actions": [],
                 "empty_actions": [],
