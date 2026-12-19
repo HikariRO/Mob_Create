@@ -178,7 +178,7 @@ Esta operación no necesita extraer cada fotograma ACT ni generar imágenes nuev
 6. Conservar intervalos, eventos, flags, tintes, índices, tipo de imagen, escalas y rotaciones.
 7. Volver a abrir ambos archivos y comprobar la integridad estructural.
 
-El factor físico actual se calcula con la referencia base del proyecto (170 cm y base de generación 2x): `factor = 2 × altura_cm / 170`. Esa fórmula es una convención de escala del generador, no una equivalencia universal entre centímetros y píxeles de pantalla. La altura debe venir de una fuente física fiable o de una entrada manual identificada en el informe. La validación final siempre debe hacerse en el cliente.
+La escala física utiliza la calibración global de `ESCALA_TAMANO_REAL.json`: 20 cm = 26,5 px visibles, derivados de la altura mínima del catálogo original y la silueta de Pidgeotto con el escalado anterior. La altura visible de referencia de un mob se mide mediante la mediana de la extensión vertical opaca de los fotogramas ACT de reposo, excluyendo transparencia y respetando capas y transformaciones. Se calcula `factor = (altura_cm × 26,5 / 20) / altura_visible_original_px`. Es una escala común en píxeles del sprite, no de pantalla; solo se aplica un factor uniforme por pareja SPR/ACT. La altura física debe venir de una fuente fiable o de una entrada manual identificada en el informe. No se recortan ni limitan individualmente las criaturas para forzar un tamaño: si se excede un límite de formato, se informa del error. La validación final siempre debe hacerse en el cliente. Consulta [la calibración del tamaño real](MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
 ### 7.3 NUEVO DESDE PLANTILLA
 

@@ -11,7 +11,7 @@ from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences, discover_official_templates, default_official_template
-from size_scaler import scale_pair_to_real_height
+from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
@@ -365,6 +365,12 @@ class App:
 
  def real_size_settings(self,names,force_refresh=False):
   """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
+  try:
+   calibration=load_real_size_calibration(ROOT)
+  except (OSError,ValueError,TypeError,KeyError) as exc:
+   messagebox.showerror('Referencia de tamaño real',f'No se pudo leer {CALIBRATION_FILE}: {exc}',parent=self.root)
+   return None
+  self._log(f"Referencia global: {calibration['reference_min_height_cm']:g} cm = {calibration['reference_visible_height_px']:g} px visibles.")
   sizes={}
   for name in names:
    info=None
@@ -382,7 +388,11 @@ class App:
     info={'height_cm':height,'source':'manual','source_url':'','matched_name':name,'confidence':'user_supplied'}
    sizes[name]=info
    self._log(f"{name}: {info['height_cm']} cm · fuente: {info['source']}.")
-  return {'sizes':sizes}
+  smaller=[name for name,info in sizes.items() if info['height_cm']<calibration['reference_min_height_cm']]
+  if smaller:
+   messagebox.showerror('Referencia de tamaño real',f"Hay {len(smaller)} mob(s) por debajo de la referencia física global de {calibration['reference_min_height_cm']:g} cm (por ejemplo, {smaller[0]}). Ajusta {CALIBRATION_FILE} y vuelve a generar todos los mobs para mantener las proporciones.",parent=self.root)
+   return None
+  return {'sizes':sizes,'calibration':calibration}
 
  def choose_official_template(self, default_archetype="melee"):
   """Permite elegir plantilla y preselecciona la adecuada al arquetipo."""
@@ -481,14 +491,14 @@ class App:
    if real_mode=='scale':
     self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
      spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-     size_info=settings['sizes'][spr.stem],
+     size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
    else:
     def generate_real_size():
      process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),
       output_name=name,overwrite=overwrite,force_refresh=refresh_refs,official_template_pair=official_template)
      return scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
-      settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],
+      settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],calibration=settings['calibration'],
       progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=True)
     self.start(f'Generando {spr.stem} desde cero y ajustando su escala real...',generate_real_size)
   else:
@@ -541,16 +551,13 @@ class App:
       else:
        source_spr,source_act=spr,act
       result=scale_pair_to_real_height(source_spr,source_act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-       size_info=settings['sizes'][spr.stem],progress=progress,output_name=spr.stem,overwrite=True)
+       size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],progress=progress,output_name=spr.stem,overwrite=True)
       scaling=result.get('scaling',{})
       output_spr=Path(result.get('output_spr',OUT_DIR/f'{spr.stem}.spr'))
       output_act=Path(result.get('output_act',OUT_DIR/f'{spr.stem}.act'))
       validation=analyze_pair(output_spr,output_act)
-      from hikariro_toolkit import read_spr
-      _,before_indexed,before_rgba,_=read_spr(source_spr)
-      _,after_indexed,after_rgba,_=read_spr(output_spr)
-      before_dims=sorted({(w,h) for w,h,_ in before_indexed+before_rgba})
-      after_dims=sorted({(w,h) for w,h,_ in after_indexed+after_rgba})
+      before_dims=scaling.get('spr_dimensions_before',[])
+      after_dims=scaling.get('spr_dimensions_after',[])
       action_count=scaling.get('act_actions_after',validation.get('action_count',0))
       frame_count=scaling.get('act_frames_after',sum(a.get('frames',0) for a in validation.get('actions',[])))
       issues=[]
@@ -616,7 +623,7 @@ class App:
      repeated_count=len(validation.get('repeated_action_sequences',[]))
      scale=res.get('scaling',{})
      lookup=scale.get('size_lookup',{})
-     scale_msg=(f"Altura encontrada: {scale.get('target_height_cm')} cm · factor aplicado: {scale.get('factor')}x · fuente: {lookup.get('source','—')} (base 170 cm)." if scale else '')
+     scale_msg=(f"Altura encontrada: {scale.get('target_height_cm')} cm · factor aplicado: {scale.get('factor')}x · fuente: {lookup.get('source','—')} · figura visible: {scale.get('actual_visible_height_px')} px (objetivo {scale.get('target_visible_height_px')} px)." if scale else '')
      template=res.get('template_structure') or {}
      if template:
       missing_label=f"{len(template.get('unassigned_slots',[]))} slots ACT sin referencia animada"
@@ -652,6 +659,10 @@ class App:
       report_lines.append(f"  SPR: {item.get('output_spr','—')}")
       report_lines.append(f"  ACT: {item.get('output_act','—')}")
       report_lines.append(f"  Dimensiones SPR: {item.get('spr_dimensions_before',[])} → {item.get('spr_dimensions_after',[])}")
+      scaling=item.get('scaling',{})
+      if scaling:
+       report_lines.append(f"  Figura visible: {scaling['source_visible_height_px']:g} → {scaling['actual_visible_height_px']:g} px (objetivo {scaling['target_visible_height_px']:g} px)")
+       report_lines.append(f"  Referencia global: {scaling['reference_min_height_cm']:g} cm = {scaling['reference_visible_height_px']:g} px visibles")
       integrity=item.get('output_integrity',{})
       if integrity.get('issues'):
        for issue in integrity['issues']:
