@@ -3,6 +3,8 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.error
+from urllib.parse import urlparse, parse_qs
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image,ImageDraw
@@ -10,7 +12,9 @@ from PIL import Image,ImageDraw
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from visual_references import import_visual_reference, search_visual_references, name_variants, import_reference_folder, missing_reference_message
-from bulk_processor import process_mob_from_template, process_image_mob, process_new_mob
+from bulk_processor import process_mob_from_template, process_image_mob, process_new_mob, process_template_batch, discover_official_templates
+from mob_profiles import load_profiles
+from visual_references import _openverse_query, _OpenverseUnavailable, MissingVisualReference
 from size_scaler import load_real_size_calibration
 
 
@@ -28,6 +32,105 @@ def page(title,license_url="https://creativecommons.org/licenses/by/4.0/"):
 
 
 class VisualReferenceTests(unittest.TestCase):
+    def setUp(self):
+        # Tests of the older provider must never make live requests.
+        patcher=patch("visual_references._openverse_query",return_value=[])
+        self.openverse=patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def openverse_item(title="Moss beast original illustration",license="by",category="illustration",
+                       identifier="d6d3bf32-0bd1-477e-bbc4-94b80374d4b8"):
+        return {"id":identifier,"title":title,"license":license,"license_version":"4.0",
+                "license_url":f"https://creativecommons.org/licenses/{license}/4.0/",
+                "creator":"Example Artist","category":category,"mature":False,
+                "source":"example_collection","foreign_landing_url":"https://example.org/art/"+identifier,
+                "url":"https://example.org/img/art.png","thumbnail":"https://untrusted.example/img",
+                "tags":[{"name":"original creature"}]}
+
+    def test_openverse_fallback_when_commons_busy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            items=[
+                self.openverse_item("Moss beast game sprite sheet",identifier="a6d3bf32-0bd1-477e-bbc4-94b80374d4b8"),
+                self.openverse_item(license="by-nc",identifier="b6d3bf32-0bd1-477e-bbc4-94b80374d4b8"),
+                self.openverse_item("Unrelated creature",identifier="c6d3bf32-0bd1-477e-bbc4-94b80374d4b8"),
+                self.openverse_item()]
+            self.openverse.return_value=items
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.time.sleep"), \
+                 patch("visual_references.get_json",return_value={"error":{"code":"cirrussearch-too-busy-error"}}), \
+                 patch("visual_references._download_image",side_effect=lambda u,p:sample_image(p.with_suffix(".png")) or p.with_suffix(".png").rename(p)) as download:
+                result=search_visual_references("Moss beast",root)
+            self.assertEqual(result["search_status"],"found")
+            self.assertEqual(result["search_providers"],{"Wikimedia":"unavailable","Openverse":"found"})
+            self.assertEqual(result["reference_count"],1)
+            self.assertEqual(result["references"][0]["search_provider"],"Openverse")
+            self.assertTrue(result["references"][0]["license_metadata_requires_review"])
+            self.assertEqual(download.call_args.args[0],"https://api.openverse.org/v1/images/d6d3bf32-0bd1-477e-bbc4-94b80374d4b8/thumb/")
+            with patch("visual_references.get_json",side_effect=AssertionError("network")):
+                cached=search_visual_references("Moss beast",root)
+            self.assertEqual(cached["references"],result["references"])
+
+    def test_openverse_fallback_when_commons_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.openverse.return_value=[self.openverse_item()]
+            with patch("visual_references.get_json",return_value={"query":{"pages":[]}}), \
+                 patch("visual_references._download_image",side_effect=lambda u,p:sample_image(p.with_suffix(".png")) or p.with_suffix(".png").rename(p)):
+                result=search_visual_references("Moss beast",Path(tmp))
+            self.assertEqual(result["search_providers"],{"Wikimedia":"searched","Openverse":"found"})
+
+    def test_openverse_fallback_when_commons_background_is_not_usable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            self.openverse.return_value=[self.openverse_item()]
+            def download(url,path):
+                if "wikimedia" in url:
+                    im=Image.new("RGB",(32,32),"white")
+                    im.putpixel((0,0),(0,0,0))
+                    im.save(path,format="PNG")
+                else:
+                    sample_image(path.with_suffix(".png"))
+                    path.with_suffix(".png").rename(path)
+            data={"query":{"pages":[page("File:Moss beast original illustration.png")]}}
+            with patch("visual_references.get_json",return_value=data), \
+                 patch("visual_references._download_image",side_effect=download):
+                result=search_visual_references("Moss beast",root)
+            self.assertEqual(result["search_providers"]["Openverse"],"found")
+            self.assertEqual(result["reference_count"],1)
+
+    def test_openverse_api_uses_filters_and_honors_rate_limit(self):
+        with patch("visual_references._openverse_available_after",0), \
+             patch("visual_references._openverse_last_request",None), \
+             patch("visual_references.time.sleep"), \
+             patch("visual_references.get_json",return_value={"results":[]}) as fetch:
+            self.assertEqual(_openverse_query("Moss beast illustration"),[])
+            params=parse_qs(urlparse(fetch.call_args.args[0]).query)
+            self.assertEqual(params["license"],["cc0,by"])
+            self.assertEqual(params["category"],["illustration"])
+            fetch.side_effect=urllib.error.HTTPError("https://api.openverse.org/v1/images/",429,"rate limit",{"Retry-After":"120"},None)
+            with self.assertRaisesRegex(_OpenverseUnavailable,"HTTP 429"):
+                _openverse_query("Creature illustration")
+            with self.assertRaisesRegex(_OpenverseUnavailable,"pausa"):
+                _openverse_query("Other creature illustration")
+            self.assertEqual(fetch.call_count,2)
+
+    def test_known_identity_generation_is_pending_without_online_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            shutil.copyfile(ROOT/"ALTURAS_POKEMON.json",root/"ALTURAS_POKEMON.json")
+            name="Poke_001_Bulbizarre"
+            with patch("visual_references.get_json",side_effect=AssertionError("network")), \
+                 patch("bulk_processor.discover_official_templates",return_value=discover_official_templates(ROOT)), \
+                 patch("bulk_processor.load_profiles",return_value=load_profiles(ROOT)):
+                report=process_template_batch([(root/(name+".spr"),root/(name+".act"))],root,
+                    size_settings={"sizes":{name:{"height_cm":70}},"calibration":load_real_size_calibration(ROOT)})
+            self.openverse.assert_not_called()
+            self.assertEqual(report["processed"],0)
+            self.assertEqual(report["errors"],[])
+            self.assertEqual(report["pending_references"][0]["status"],"requires_authorized_image")
+            self.assertFalse((root/"RESULTADOS").exists())
+
     def test_import_authorization_and_reuse(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);art=root/"original.png";sample_image(art)
@@ -53,6 +156,7 @@ class VisualReferenceTests(unittest.TestCase):
             self.assertEqual(download.call_count,1)
             self.assertEqual(result["references"][0]["license"],"CC BY 4.0")
             self.assertEqual(result["references"][0]["artist"],"Example author")
+            self.openverse.assert_not_called()
 
     def test_known_game_identity_is_catalogue_only_and_aliases_include_canonical(self):
         with tempfile.TemporaryDirectory() as tmp:

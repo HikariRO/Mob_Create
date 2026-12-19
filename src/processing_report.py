@@ -43,15 +43,19 @@ LABELS = {
 }
 
 
-def summarize_results(results, errors, total):
+def summarize_results(results, errors, total, pending_references=None):
     """Los contadores de revisión y de incidencias son mutuamente excluyentes."""
     states = [result_status(item) for item in results]
     validated = sum(state == "visual_review_pending" or (
         state != "structural_issue" and not item.get("template_structure")
         and (item.get("output_integrity") or {}).get("valid") is True)
         for state,item in zip(states,results))
+    pending=list(pending_references or [])
     return {
         "processed": len(results), "total": total, "results": results, "errors": errors,
+        "pending_references": pending,
+        "reference_search_unavailable": sum(item.get("status")=="service_unavailable" for item in pending),
+        "reference_authorization_required": sum(item.get("status")=="requires_authorized_image" for item in pending),
         "structure_validated": validated,
         "real_size_applied": sum(bool(item.get("scaling",{}).get("target_height_cm")) for item in results),
         "visual_review_pending": states.count("visual_review_pending"),
@@ -63,7 +67,7 @@ def summarize_results(results, errors, total):
 
 def format_batch_summary(report):
     # Recalcular desde los resultados para admitir informes antiguos.
-    info = summarize_results(report["results"], report.get("errors", []), report["total"])
+    info = summarize_results(report["results"], report.get("errors", []), report["total"], report.get("pending_references"))
     parts = [f"Procesamiento masivo terminado: {info['processed']}/{info['total']} generados",
              f"{info['structure_validated']} con estructura validada"]
     if info["real_size_applied"]:
@@ -74,6 +78,12 @@ def format_batch_summary(report):
         parts.append(f"{info['animation_complete']} sin alertas automáticas")
     if info["unverified"]:
         parts.append(f"{info['unverified']} sin diagnóstico de animación")
+    if info["pending_references"]:
+        parts.append(f"{len(info['pending_references'])} pendientes de referencia")
+        if info["reference_authorization_required"]:
+            parts.append(f"{info['reference_authorization_required']} requieren imagen propia/autorizada")
+        if info["reference_search_unavailable"]:
+            parts.append(f"{info['reference_search_unavailable']} por fallo temporal de búsqueda")
     parts.extend([f"{info['incomplete']} incidencias de generación", f"{len(info['errors'])} errores"])
     return "; ".join(parts) + "."
 
@@ -145,6 +155,11 @@ def item_report(item):
             return " ".join(unescape(re.sub(r"<[^>]*>", "", str(value))).split())
         lines.append(f"  Referencia gráfica: {plain(reference.get('title',''))} · "
                      f"licencia: {plain(reference.get('license','sin especificar'))}")
+        if reference.get("search_provider"):
+            lines.append("  Buscador: " + plain(reference["search_provider"]) + " · colección: " +
+                         plain(reference.get("provider_source","sin especificar")))
+        if reference.get("license_metadata_requires_review"):
+            lines.append("  Verificar licencia en la ficha de origen antes de distribuir.")
         if reference.get("artist"):
             lines.append("  Autor: " + plain(reference["artist"]))
         if reference.get("source_url"):
@@ -185,6 +200,8 @@ def format_batch_report(report):
     for item in report["results"]:
         lines.extend(item_report(item))
         lines.append("")
+    for pending in report.get("pending_references", []):
+        lines.append(f"PENDIENTE {pending['mob']}: {pending['error']}")
     for error in report.get("errors", []):
         label = error.get("mob",error.get("file","?"))
         lines.append(f"ERROR {label}: {error['error']}")

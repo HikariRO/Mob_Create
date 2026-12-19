@@ -112,12 +112,12 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla busca una referencia gráfica nueva y adapta su tamaño real.',9,MUTED).pack(anchor='w')
+  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla busca referencias en Wikimedia y Openverse y adapta su tamaño real.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Escribe el nombre. Busca ilustraciones reutilizables o utiliza una imagen autorizada importada anteriormente.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
+  self.lab(p,'Escribe el nombre. Busca en Wikimedia y Openverse o utiliza una referencia autorizada importada anteriormente.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
   self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
@@ -673,6 +673,8 @@ class App:
      self.status.configure(text=msg); self._log(msg)
      for item in res.get('results',[]):
       self._log("  "+item_summary(item))
+     for pending in res.get('pending_references',[]):
+      self._log(f"  PENDIENTE {pending['mob']}: {pending['error']}")
      for err in res.get('errors',[]):
       label=err.get('mob',err.get('file','?'))
       self._log(f"  ERROR {label}: {err['error']}")

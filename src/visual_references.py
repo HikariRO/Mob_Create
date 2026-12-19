@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from PIL import Image
 
@@ -30,6 +30,11 @@ MANIFEST = "REFERENCIAS_VISUALES.json"
 COMMONS_RETRY_DELAYS = (2, 4)
 COMMONS_COOLDOWN = 60
 _commons_available_after = 0.0
+OPENVERSE_API = "https://api.openverse.org/v1/images/"
+OPENVERSE_COOLDOWN = 60
+OPENVERSE_INTERVAL = 12  # Conservative pacing for anonymous API requests.
+_openverse_available_after = 0.0
+_openverse_last_request = None
 
 
 class _CommonsUnavailable(RuntimeError):
@@ -76,6 +81,122 @@ def _commons_query(url, progress=None):
 
 
 
+class _OpenverseUnavailable(RuntimeError):
+    pass
+
+
+def _openverse_query(query, progress=None):
+    """Public v1 API, independent throttling; don't retry a blocked provider."""
+    global _openverse_available_after, _openverse_last_request
+    now=time.monotonic()
+    if now < _openverse_available_after:
+        raise _OpenverseUnavailable("Openverse en pausa temporal tras un fallo de servicio.")
+    if _openverse_last_request is not None:
+        delay=OPENVERSE_INTERVAL-(now-_openverse_last_request)
+        if delay>0:
+            if progress:progress(f"Openverse: respetando el intervalo entre consultas ({delay:.0f} s).")
+            time.sleep(delay)
+    _openverse_last_request=time.monotonic()
+    params={"q":query,"license":"cc0,by","category":"illustration",
+            "mature":"false","page_size":15,"filter_dead":"true"}
+    try:
+        data=get_json(OPENVERSE_API+"?"+urlencode(params))
+        if not isinstance(data,dict) or not isinstance(data.get("results"),list):
+            raise ValueError("respuesta no válida")
+        return data["results"]
+    except urllib.error.HTTPError as exc:
+        delay=OPENVERSE_COOLDOWN
+        if exc.headers:
+            try:delay=max(delay,int(exc.headers.get("Retry-After","0")))
+            except (TypeError,ValueError):pass
+        # A quota refusal can legitimately last longer than a minute.
+        if exc.code==429 and not (exc.headers and exc.headers.get("Retry-After")):
+            delay=max(delay,3600)
+        _openverse_available_after=time.monotonic()+delay
+        raise _OpenverseUnavailable(f"Openverse: HTTP {exc.code}") from exc
+    except (OSError,ValueError,TypeError) as exc:
+        _openverse_available_after=time.monotonic()+OPENVERSE_COOLDOWN
+        raise _OpenverseUnavailable(f"Openverse: {type(exc).__name__}") from exc
+
+
+def _openverse_record(item, query):
+    """Normaliza los metadatos de Openverse; no confía en la licencia del buscador a ciegas."""
+    if not isinstance(item,dict) or item.get("mature") or item.get("category")!="illustration":
+        return None
+    if item.get("license") not in {"cc0","by"}:
+        return None
+    try:
+        identity=str(UUID(str(item.get("id",""))))
+    except (ValueError,TypeError,AttributeError):
+        return None
+    source=item.get("foreign_landing_url") or ""
+    try:
+        site=urlparse(source)
+        if not isinstance(source,str) or site.scheme!="https" or not site.hostname or site.username or site.password:
+            return None
+    except (ValueError,TypeError,AttributeError):
+        return None
+    tags=" ".join(str(tag.get("name","")) for tag in (item.get("tags") or []) if isinstance(tag,dict))
+    # La miniatura se solicita al endpoint oficial con ID validado, nunca a
+    # URLs de miniatura de terceros aportadas libremente por un resultado.
+    thumb=OPENVERSE_API+identity+"/thumb/"
+    return {"title":str(item.get("title") or ""),"source_url":source,
+            "image_url":str(item.get("url") or ""),"download_url":thumb,
+            "license":str(item.get("license","")).upper()+" "+str(item.get("license_version") or ""),
+            "license_url":str(item.get("license_url") or ""),"artist":str(item.get("creator") or ""),
+            "description":"illustration "+tags,"search_term":query,"direction":0,
+            "search_provider":"Openverse","provider_source":str(item.get("source") or ""),
+            "openverse_id":identity,"license_metadata_requires_review":True}
+
+
+def _likely_isolated(path):
+    """Lightweight check matching the local pose preparer's basic requirements."""
+    with Image.open(path) as source:
+        for i in range(min(int(getattr(source,"n_frames",1)),8)):
+            source.seek(i)
+            image=source.convert("RGBA")
+            if max(image.size)>512:
+                image.thumbnail((512,512),Image.Resampling.LANCZOS)
+            alpha=image.getchannel("A")
+            bbox=alpha.getbbox()
+            if not bbox or min(bbox[2]-bbox[0],bbox[3]-bbox[1])<4:
+                continue
+            if alpha.getextrema()[0]<255:
+                return True
+            corners=[image.getpixel(xy)[:3] for xy in
+                     [(0,0),(image.width-1,0),(0,image.height-1),(image.width-1,image.height-1)]]
+            if any(max(c[i] for c in corners)-min(c[i] for c in corners)>34 for i in range(3)):
+                continue
+            # A flat block with no visible subject will not survive background removal.
+            if any(hi-lo>34 for lo,hi in image.convert("RGB").getextrema()):
+                return True
+    return False
+
+
+def _download_reference(record,url,folder,records,errors):
+    global _openverse_available_after
+    dest=folder/f"{uuid4().hex[:12]}.img"
+    try:
+        _download_image(url,dest)
+        w,h,digest=_image_info(dest)
+        if not _likely_isolated(dest):
+            raise ValueError("La imagen no contiene una figura aislada con fondo simple.")
+        if any(other.get("sha256")==digest for other in records):
+            dest.unlink(missing_ok=True)
+            return
+        records.append({**record,"file":dest.name,"width":w,"height":h,"sha256":digest})
+    except Exception as exc:
+        dest.unlink(missing_ok=True)
+        errors.append(f"{record.get('search_provider','Web')} · {record['title']}: {exc}")
+        if record.get("search_provider")=="Openverse" and isinstance(exc,urllib.error.HTTPError) and exc.code==429:
+            wait=3600
+            if exc.headers and exc.headers.get("Retry-After"):
+                try:wait=max(OPENVERSE_COOLDOWN,int(exc.headers["Retry-After"]))
+                except (TypeError,ValueError):pass
+            _openverse_available_after=time.monotonic()+wait
+            raise _OpenverseUnavailable("Openverse alcanzó su cuota de miniaturas.") from exc
+
+
 def _catalogue_identity(name,root):
     identity=pokemon_asset_identity(name)
     try:
@@ -105,7 +226,10 @@ def _plain(value):
 
 def _licensed(record):
     """Metadatos mínimos para uso automático; no certifican derechos de terceros."""
-    license_url = urlparse(record.get("license_url",""))
+    try:
+        license_url = urlparse(record.get("license_url",""))
+    except (TypeError,ValueError,AttributeError):
+        return False
     if license_url.scheme not in ("https","http") or license_url.hostname not in (
             "creativecommons.org","www.creativecommons.org"):
         return False
@@ -176,13 +300,14 @@ def _image_info(path):
     return width,height,hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _save(folder,name,records,source_type,variants=None,errors=None,candidates=None,search_status=None):
+def _save(folder,name,records,source_type,variants=None,errors=None,candidates=None,search_status=None,providers=None):
     manifest={
         "query":str(name),"source_type":source_type,
         "reference_count":len(records),"references":records,
         "search_variants":variants or [],"search_errors":errors or [],
         "candidates":candidates or [],
         "search_status":search_status or ("found" if records else "no_reusable_reference"),
+        "search_providers":providers or {},
     }
     path=folder/MANIFEST
     path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -264,7 +389,7 @@ def _own_reference(name,root):
         return None
 
 
-def search_visual_references(name,root,progress=None,force_refresh=False):
+def search_visual_references(name,root,progress=None,force_refresh=False,catalogue_lookup=True):
     """Selecciona arte original reutilizable; no usa bancos de sprites de juegos."""
     prior=_own_reference(name,root)
     if prior and prior["reference_count"]:
@@ -274,6 +399,11 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
     folder=Path(root)/"PROYECTOS"/slug(name)/"REFERENCIAS_VISUALES_WEB"
     folder.mkdir(parents=True,exist_ok=True)
     third_party=bool(_catalogue_identity(name,root))
+    if third_party and not catalogue_lookup:
+        # La generación no puede utilizar fichas de personajes existentes.
+        # No gastar cientos de llamadas buscando sprites de un juego.
+        return _save(folder,name,[],"licensed_web_illustration",variants,
+                     search_status="requires_authorized_image",providers={"Wikimedia":"not_applicable","Openverse":"not_applicable"})
     cached=_cached(folder,name,"licensed_web_illustration",variants,third_party)
     if cached is not None and not force_refresh:
         if progress:progress(f"{name}: {cached['reference_count']} referencias visuales en caché.")
@@ -284,8 +414,9 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
                                (("illustration",) if third_party else ("pixel art","creature illustration"))))[:6]
     records,errors,candidates,seen=[],[],[],set()
     unavailable=False
+    providers={"Wikimedia":"searched"}
     for query in queries:
-        if progress:progress(f"Buscando referencias: {query}")
+        if progress:progress(f"Wikimedia · {query}")
         params={"action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
                 "gsrlimit":15,"prop":"imageinfo","iiprop":"url|mime|extmetadata|size",
                 "iiurlwidth":1200,"format":"json","formatversion":2}
@@ -294,7 +425,8 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
         except _CommonsUnavailable as exc:
             errors.append(f"{query}: {exc}")
             unavailable=True
-            if progress:progress(f"{name}: búsqueda online no disponible ({exc}); no se guarda como resultado negativo definitivo.")
+            providers["Wikimedia"]="unavailable"
+            if progress:progress(f"{name}: Wikimedia no disponible ({exc}); probando fuentes alternativas.")
             break
         pages=data.get("query",{}).get("pages",[])
         if isinstance(pages,dict):pages=list(pages.values())
@@ -310,7 +442,7 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
                     "license_url":(ext.get("LicenseUrl") or {}).get("value",""),
                     "artist":(ext.get("Artist") or {}).get("value",""),
                     "description":(ext.get("ImageDescription") or {}).get("value",""),
-                    "search_term":query,"direction":0}
+                    "search_term":query,"direction":0,"search_provider":"Wikimedia","provider_source":"Wikimedia Commons"}
             candidates.append(record)
             if third_party or len(records)>=6 or not _licensed(record) or not _appropriate(record,variants):
                 continue
@@ -318,29 +450,61 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
             if mime not in ("image/png","image/webp","image/jpeg","image/gif"):continue
             url=info.get("url") if mime=="image/gif" else (info.get("thumburl") or info.get("url"))
             if not url or urlparse(url).hostname!="upload.wikimedia.org":continue
-            dest=folder/f"{uuid4().hex[:12]}.img"
-            try:
-                _download_image(url,dest)
-                w,h,digest=_image_info(dest)
-                record={**record,"file":dest.name,"width":w,"height":h,"sha256":digest}
-                records.append(record)
-            except Exception as exc:
-                dest.unlink(missing_ok=True)
-                errors.append(f"{record['title']}: {exc}")
+            _download_reference(record,url,folder,records,errors)
         if len(records)>=6:break
+    if records:
+        providers["Wikimedia"]="found"
+    # Búsqueda secundaria para arte original: Openverse indexa múltiples
+    # colecciones. No se repiten llamadas para personajes de juegos conocidos.
+    if not records and not third_party:
+        providers["Openverse"]="searched"
+        # Una consulta por alias principal, hasta dos nombres, sin páginas extra.
+        openverse_queries=list(dict.fromkeys(f"{v} illustration" for v in variants))[:2]
+        seen_openverse=set()
+        for query in openverse_queries:
+            if progress:progress(f"Openverse · {query}")
+            try:
+                items=_openverse_query(query,progress)
+            except _OpenverseUnavailable as exc:
+                errors.append(f"{query}: {exc}")
+                providers["Openverse"]="unavailable"
+                unavailable=True
+                if progress:progress(f"{name}: {exc}")
+                break
+            for item in items:
+                record=_openverse_record(item,query)
+                if record is None:continue
+                source=record["source_url"]
+                if source in seen_openverse:continue
+                # Permite reintentar mediante una miniatura de Openverse si
+                # falló la descarga directa de un resultado de Commons.
+                if not _licensed(record) or not _appropriate(record,variants):continue
+                seen_openverse.add(source)
+                candidates.append(record)
+                try:
+                    _download_reference(record,record["download_url"],folder,records,errors)
+                except _OpenverseUnavailable as exc:
+                    providers["Openverse"]="unavailable"
+                    unavailable=True
+                    if progress:progress(str(exc))
+                    break
+                if len(records)>=6:break
+            if records or providers["Openverse"]=="unavailable":break
+        if records:providers["Openverse"]="found"
     if unavailable and not records and cached is not None:
         # Una actualización fallida no debe invalidar arte previamente validado.
         if progress:progress(f"{name}: se conserva la referencia gráfica válida anterior; actualización pendiente.")
         return {**cached,"refresh_status":"service_unavailable","refresh_errors":errors}
-    status=("found" if records else "service_unavailable" if unavailable else
-            "requires_authorized_image" if third_party else "no_reusable_reference")
-    return _save(folder,name,records,"licensed_web_illustration",queries,errors,candidates,status)
+    status=("found" if records else "requires_authorized_image" if third_party else
+            "service_unavailable" if unavailable else "no_reusable_reference")
+    return _save(folder,name,records,"licensed_web_illustration",queries,errors,candidates,status,providers)
 
 
 def missing_reference_message(name,refs):
     status=refs.get("search_status")
     if status=="service_unavailable":
-        return (f"No se pudo completar la búsqueda de «{name}»: Wikimedia no está disponible temporalmente. "
+        unavailable=", ".join(k for k,v in (refs.get("search_providers") or {}).items() if v=="unavailable")
+        return (f"No se pudo completar la búsqueda de «{name}»: {unavailable or 'un buscador'} no está disponible temporalmente. "
                 "Vuelve a intentarlo más tarde o importa una imagen propia/autorizada. "
                 "No se ha modificado el SPR original ni se ha generado una salida.")
     if status=="requires_authorized_image":
@@ -350,6 +514,13 @@ def missing_reference_message(name,refs):
     return (f"No hay referencias gráficas reutilizables para «{name}». "
             "Importa una imagen propia/autorizada desde CREAR DESDE IMAGEN "
             "o vuelve a buscar más tarde. No se reutiliza el SPR original.")
+
+
+class MissingVisualReference(RuntimeError):
+    def __init__(self,name,refs):
+        self.status=refs.get("search_status","no_reusable_reference")
+        self.providers=refs.get("search_providers",{})
+        super().__init__(missing_reference_message(name,refs))
 
 
 def import_reference_folder(names,root,folder,authorized,progress=None):

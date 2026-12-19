@@ -43,6 +43,17 @@ class ProcessingReportTests(unittest.TestCase):
         self.assertIn("0 incidencias",summary)
         self.assertIn("0 errores",summary)
 
+    def test_missing_references_are_pending_not_generation_errors(self):
+        pending=[{"mob":"A","error":"No hay imagen","status":"requires_authorized_image"},
+                 {"mob":"B","error":"Buscadores en pausa","status":"service_unavailable"}]
+        report=summarize_results([TEMPLATE_REPORT],[],3,pending_references=pending)
+        text=format_batch_summary(report)
+        self.assertIn("2 pendientes de referencia",text)
+        self.assertIn("1 requieren imagen propia/autorizada",text)
+        self.assertIn("1 por fallo temporal de búsqueda",text)
+        self.assertIn("0 errores",text)
+        self.assertIn("PENDIENTE A: No hay imagen",format_batch_report(report))
+
     def test_failed_checks_are_not_hidden_by_review_status(self):
         for key in ["within_sprite_budget","exact_act_counts","intervals_preserved"]:
             item=copy.deepcopy(TEMPLATE_REPORT)

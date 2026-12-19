@@ -21,7 +21,7 @@ from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
 from processing_report import summarize_results
-from visual_references import search_visual_references, import_visual_reference, missing_reference_message
+from visual_references import search_visual_references, import_visual_reference, MissingVisualReference
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 
 
@@ -804,11 +804,11 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     if not template_pair:
         raise ValueError("Selecciona una plantilla SPR/ACT de movimiento.")
     refs=reference_result if reference_result is not None else search_visual_references(
-        clean_name,root,progress=progress,force_refresh=force_refresh)
+        clean_name,root,progress=progress,force_refresh=force_refresh,catalogue_lookup=False)
     if not refs.get("reference_count"):
         # Los detalles técnicos de búsqueda quedan en el manifiesto, no en
         # la ventana de error (que debe distinguir caída y falta de material).
-        raise RuntimeError(missing_reference_message(clean_name,refs))
+        raise MissingVisualReference(clean_name,refs)
     project=Path(root)/"PROYECTOS"/_safe_folder(clean_name)/project_folder/"EJECUCIONES"/uuid.uuid4().hex[:12]
     source=project/"ANIMACIONES"
     source.mkdir(parents=True,exist_ok=False)
@@ -826,6 +826,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     report_path=project/("PROCESAMIENTO_NUEVO.json" if output_suffix=="_NEW" else "PROCESAMIENTO_REFERENCIA.json")
     result.update({
         "reference_source_type":refs["source_type"],"reference_count":refs["reference_count"],
+        "search_providers":refs.get("search_providers",{}),
         "reference_folder":refs["reference_folder"],"reference_manifest":refs["manifest"],
         "reference_preparation":prepared,"prepared_png_folder":str(source),
         "selected_reference":prepared["selected_reference"],
@@ -1014,7 +1015,7 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
     """Una clasificación y una altura por pareja; todas con calibración común."""
     templates = discover_official_templates(root)
     profiles = load_profiles(root)
-    results, errors = [], []
+    results, errors, pending = [], [], []
     for index, (spr, act) in enumerate(mobs, 1):
         try:
             if act is None:
@@ -1031,9 +1032,11 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
                 spr, act, root, size_info, size_settings["calibration"], progress=log,
                 overwrite=overwrite, official_template_pair=selected["pair"], classification=selected, force_refresh=force_refresh)
             results.append({"mob":spr.stem,**result})
+        except MissingVisualReference as exc:
+            pending.append({"mob":spr.stem,"status":exc.status,"providers":exc.providers,"error":str(exc)})
         except Exception as exc:
             errors.append({"mob":spr.stem,"error":str(exc)})
-    return summarize_results(results, errors, len(mobs))
+    return summarize_results(results, errors, len(mobs), pending_references=pending)
 
 
 def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False,

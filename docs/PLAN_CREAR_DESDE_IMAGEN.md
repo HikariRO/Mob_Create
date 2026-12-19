@@ -18,6 +18,12 @@ Para evitar importar una imagen cada vez, pulsa **IMPORTAR CARPETA DE REFERENCIA
 
 Si Wikimedia está saturado o no responde, se reintenta un máximo de dos veces y se pausa la consulta temporalmente. Un manifiesto sin imágenes no impide una consulta posterior. Los detalles técnicos quedan en PROYECTOS; la ventana diferencia el fallo de servicio de la falta de imágenes aptas.
 
+## Buscador alternativo (6.23.0)
+
+El motor común consulta Wikimedia Commons primero y Openverse automáticamente si no obtiene una referencia elegible. Openverse admite acceso anónimo gratuito, sujeto a cuotas; la aplicación limita las consultas, respeta pausas ante fallos y no intenta eludir sus límites. Se conserva la ficha de origen, autor y licencia declarada; debe verificarse la información en origen antes de distribuir la imagen generada. No se usa un servicio generativo de IA.
+
+Los personajes de juegos de terceros conocidos por el catálogo requieren una referencia propia o autorizada; el flujo de generación los informa como pendientes sin repetir consultas que no aportarían material utilizable. Un buscador alternativo no resuelve esa limitación. Para criaturas originales, la búsqueda y selección es automática.
+
 ## Limitaciones pendientes
 
 - No hay calibración anatómica, reconstrucción 3D ni creación de perspectivas auténticas a partir de una sola vista.

@@ -1,6 +1,14 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.23.0
+
+- Buscador alternativo Openverse, usando su API pública v1 sin claves ni servicios de IA. Se consulta automáticamente cuando Wikimedia Commons no proporciona una ilustración apta; Openverse indexa varias colecciones.
+- Filtros CC0/CC BY e ilustraciones, coincidencia de nombre y exclusión de material de juegos, fotos y resultados no relacionados. Se registra buscador, colección, autor y ficha de origen. Los metadatos de Openverse deben verificarse en origen antes de distribuir.
+- Reintentos y pausas independientes para Wikimedia y Openverse; se respetan los límites de consulta y se reutilizan las referencias en caché.
+- Los mobs que necesitan referencias propias/autorizadas se contabilizan como pendientes y no como errores de generación. La creación no realiza consultas inútiles para copiar personajes conocidos de juegos de terceros. Las búsquedas de catálogo siguen siendo solo informativas.
+- Se preservan las plantillas, los límites SPR, los intervalos ACT y la calibración real.
+
 ### 6.22.1
 
 - Reintentos limitados ante saturación de Wikimedia, pausa temporal de consultas si sigue sin responder y mensajes separados para caída del servicio, ausencia de material y referencia autorizada requerida.
@@ -261,7 +269,7 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Se propone una plantilla local según el perfil; puedes cambiarla manualmente. La aplicación normaliza el nombre y sus alias (por ejemplo, `Poke_004_Salameche` identifica Charmander), reutiliza primero material propio/autorizado importado o busca ilustraciones originales reutilizables (CC0/CC BY) en Wikimedia Commons. Las búsquedas de personajes de juegos de terceros solo sirven como identificación y enlaces; para su generación se necesita material propio/autorizado. No se reutiliza la antigua caché de sprites de juegos. Si no hay una imagen apropiada, se informa y no se genera una pareja falsa. El mismo motor se usa desde NUEVO DESDE PLANTILLA y CREAR DESDE IMAGEN.
+Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Se propone una plantilla local según el perfil; puedes cambiarla manualmente. La aplicación normaliza el nombre y sus alias (por ejemplo, `Poke_004_Salameche` identifica Charmander), reutiliza primero material propio/autorizado importado o busca ilustraciones originales reutilizables (CC0/CC BY) en Wikimedia Commons y, si no encuentra una referencia apta, en Openverse. Las búsquedas de personajes de juegos de terceros solo sirven como identificación y enlaces; para su generación se necesita material propio/autorizado. No se reutiliza la antigua caché de sprites de juegos. Si no hay una imagen apropiada, se informa y no se genera una pareja falsa. El mismo motor se usa desde NUEVO DESDE PLANTILLA y CREAR DESDE IMAGEN.
 
 La plantilla aporta el límite máximo de imágenes SPR por banco y sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
 
