@@ -11,7 +11,8 @@ from bulk_processor import _extract_act_sequences
 from mob_builder import create_from_pngs
 
 
-DEFAULT_BASE_HEIGHT_CM = 170.0\nDEFAULT_GENERATED_SCALE = 2.0
+DEFAULT_BASE_HEIGHT_CM = 170.0
+DEFAULT_GENERATED_SCALE = 2.0
 
 
 def _scale_frames(source: Path, factor: float, progress=None):
