@@ -181,6 +181,8 @@ class App:
    self.lab(win,res['mob'],13,'white',True).pack(pady=(0,4))
    self.lab(win,f"Acción {res['action']} · frame {res['frame']} · {res['actions']} acciones · {res['frames']} frames",9,MUTED).pack(pady=(0,4))
    self.lab(win,f"Lienzo original: {original[0]} × {original[1]} px",9,MUTED).pack(pady=(0,12))
+  except Exception as exc:
+   messagebox.showerror('Vista previa no disponible',str(exc))
   finally:
    shutil.rmtree(res.get('temp_dir',''),ignore_errors=True)
 
