@@ -542,9 +542,34 @@ class App:
        source_spr,source_act=spr,act
       result=scale_pair_to_real_height(source_spr,source_act,ROOT,settings['sizes'][spr.stem]['height_cm'],
        size_info=settings['sizes'][spr.stem],progress=progress,output_name=spr.stem,overwrite=True)
-      results.append({'mob':spr.stem,**result})
+      scaling=result.get('scaling',{})
+      output_spr=Path(result.get('output_spr',OUT_DIR/f'{spr.stem}.spr'))
+      output_act=Path(result.get('output_act',OUT_DIR/f'{spr.stem}.act'))
+      validation=analyze_pair(output_spr,output_act)
+      from hikariro_toolkit import read_spr
+      _,before_indexed,before_rgba,_=read_spr(source_spr)
+      _,after_indexed,after_rgba,_=read_spr(output_spr)
+      before_dims=sorted({(w,h) for w,h,_ in before_indexed+before_rgba})
+      after_dims=sorted({(w,h) for w,h,_ in after_indexed+after_rgba})
+      action_count=scaling.get('act_actions_after',validation.get('action_count',0))
+      frame_count=scaling.get('act_frames_after',sum(a.get('frames',0) for a in validation.get('actions',[])))
+      issues=[]
+      if validation.get('invalid_sprite_references'):issues.append('Hay referencias SPR inválidas.')
+      if validation.get('empty_actions'):issues.append(f"{len(validation['empty_actions'])} acciones vacías.")
+      if validation.get('static_actions'):issues.append(f"{len(validation['static_actions'])} acciones estáticas.")
+      valid_output=not validation.get('invalid_sprite_references')
+      complete=valid_output and not validation.get('empty_actions') and not validation.get('static_actions')
+      results.append({
+       **result,'mob':spr.stem,'factor':scaling.get('factor'),
+       'act_actions':action_count,'act_frames':frame_count,
+       'spr_dimensions_before':before_dims,'spr_dimensions_after':after_dims,
+       'animation_validation':validation,'output_integrity':{'valid':valid_output,'issues':issues},
+       'animation_complete':complete,
+      })
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
-    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
+    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,
+     'animation_complete':sum(1 for item in results if item.get('animation_complete')),
+     'incomplete':sum(1 for item in results if not item.get('animation_complete'))}
    action='generando desde cero y ajustando a tamaño real' if real_mode=='generate' else 'escalando a tamaño real'
    self.start(f'{action.capitalize()} {len(valid)} mobs...',job);return
   official_template=self.choose_official_template()
