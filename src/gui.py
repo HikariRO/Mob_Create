@@ -315,7 +315,9 @@ class App:
       if item.get('direction_fallbacks'): report_lines.append(f"  Direcciones con fallback: {len(item['direction_fallbacks'])}")
       integrity=item.get('output_integrity',{})
       if integrity.get('issues'):
-       report_lines.extend('  Verificación: '+issue for issue in integrity['issues'])
+       for issue in integrity['issues']:
+        report_lines.append('  Verificación: '+issue)
+        self._log('    VERIFICACIÓN: '+issue)
       report_lines.append('')
       if missing: self._log(f"    Acciones ausentes: {missing}")
       if empty: self._log('    Acciones vacías: '+', '.join(map(str,empty)))
