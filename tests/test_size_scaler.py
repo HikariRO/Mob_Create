@@ -17,11 +17,11 @@ class RealSizeScalingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             result = scale_pair_to_real_height(
-                spr, act, root, target_height_cm=340,
+                spr, act, root, target_height_cm=170,
                 base_height_cm=170, output_name="BULBASAUR_REAL",
-                size_info={"source":"test","height_cm":340},
+                size_info={"source":"test","height_cm":170},
             )
-            self.assertAlmostEqual(result["scaling"]["factor"], 4.0, places=3)
+            self.assertAlmostEqual(result["scaling"]["factor"], 2.0, places=3)
             self.assertEqual(result["scaling"]["method"], "existing_generated_scale_relative_height")
             self.assertEqual(result["scaling"]["size_lookup"]["source"], "test")
             output_spr = root / "RESULTADOS" / "BULBASAUR_REAL.spr"
