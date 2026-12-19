@@ -186,18 +186,18 @@ Este modo separa la identidad del mob nuevo de la estructura de animación ofici
 
 Flujo implementado desde 6.16.4:
 1. Leer la pareja SPR/ACT oficial seleccionada y extraer todos sus fotogramas visibles, agrupados por índice de acción, respetando el orden de frames.
-2. Componer las capas ACT de cada frame en un lienzo común. La extracción utiliza las imágenes de la plantilla solo como referencia geométrica temporal.
+2. Componer las capas ACT de cada frame en un lienzo común y conservar los índices de acción y sus intervalos.
 3. Preparar la pose base del personaje nuevo a partir de sus propias referencias visuales.
-4. Para cada frame de cada acción plantilla, medir el bounding box visible, su centro y sus dimensiones relativas a la pose neutra de la primera acción.
-5. Aplicar esos cambios normalizados de escala y centro a la silueta del personaje nuevo. No se copian píxeles, paleta ni partes del mob plantilla.
+4. Calcular el flujo óptico denso Farneback entre la pose neutra de cada dirección y cada frame de la acción.
+5. Aplicar el campo de desplazamiento al sprite del personaje nuevo mediante remapeo de píxeles. No se copian píxeles, paleta ni partes del mob plantilla.
 6. Escribir una secuencia PNG independiente por cada índice ACT que tenga frames visibles. Se conservan el número de frames por acción, el orden, los índices de acción y los intervalos originales.
 7. Construir el SPR/ACT nuevo y validar referencias y conteos antes de exportar.
 
 Esta transferencia incluye las acciones especiales de plantillas grandes, no solo los primeros 40 slots. No se asignan etiquetas como caminar, ataque o muerte a índices no verificados: se conserva cada acción en su índice original. Si la plantilla contiene una acción de muerte, sus fotogramas alimentan esa acción del nuevo personaje.
 
-**Límite visual importante:** la versión 6.16.4 transfiere el movimiento geométrico global 2D (cambios de escala y centro) de cada frame compuesto. No reconstruye articulaciones, extremidades ni poses anatómicas independientes. Por tanto, es un avance real frente a repetir las ocho imágenes de entrada, pero no garantiza por sí solo un movimiento natural. La validación final requiere revisar las secuencias en el cliente Ragnarok Online.
+**Límite visual importante:** la versión 6.20.0 transfiere movimiento local 2D mediante flujo óptico denso. No reconstruye articulaciones ni anatomía independiente y no garantiza movimiento natural en siluetas incompatibles. La validación final requiere revisar las secuencias en el cliente Ragnarok Online.
 
-La plantilla nunca se usa como fallback visual: solo se utilizan sus medidas de pose y su secuencia temporal. Si una acción del ACT no tiene fotogramas visibles, el slot queda vacío y se informa como incompleto.
+La plantilla nunca se usa como fallback visual: solo se utilizan sus campos de movimiento y su secuencia temporal. Si una acción ACT no tiene fotogramas visibles, el slot queda vacío y se informa como incompleto.
 
 ### 7.4 CREAR DESDE CERO
 
