@@ -376,7 +376,7 @@ class App:
      animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan: {missing_label} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
      populated=len(template.get('assigned_slots',{}))
      pending=len(template.get('unassigned_slots',[]))
-     template_msg=(f"Plantilla ACT: {template.get('act_actions')} acciones · {template.get('frames_assigned_to_slot')} frames reales en {populated} slots; {pending} slots sin referencia." if template else '')
+     template_msg=(f"Plantilla ACT: {template.get('act_actions')} acciones originales → {template.get('output_act_actions',template.get('act_actions'))} acciones de salida · {template.get('frames_assigned_to_slot')} frames reales en {populated} slots; {pending} slots sin referencia." if template else '')
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
