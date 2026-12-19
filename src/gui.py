@@ -320,7 +320,7 @@ class App:
       report_lines.append(f"ERROR {label}: {err['error']}")
      self.last_report_text='\\n'.join(report_lines)
      self.copy_report_btn.configure(state='normal')
-     messagebox.showinfo('Reconstrucción masiva',msg+'\\n\\nPulsa COPIAR INFORME para copiar el resumen y el detalle de cada mob.')
+     messagebox.showinfo('Procesamiento masivo',msg+'\\n\\nPulsa COPIAR INFORME para copiar el resumen y el detalle de cada mob.')
      self.refresh()
     elif isinstance(res,dict) and res.get('searched') is not None:
      msg=(f"Lote terminado: {res['searched']} mobs revisados; {res['successful']} con referencias; "
@@ -346,7 +346,7 @@ class App:
       self._log(f"Resultado guardado en RESULTADOS · escalado {res['factor']}x.")
       av=res.get('animation_validation',{})
       if av:
-       self._log(f"Animación de origen: {av.get('animation_status')} · {len(av.get('static_actions',[]))} acciones estáticas · {len(av.get('empty_actions',[]))} vacías.")
+       self._log(f"Animación de salida: {av.get('animation_status')} · {len(av.get('static_actions',[]))} acciones estáticas · {len(av.get('empty_actions',[]))} vacías.")
      self.refresh()
   except queue.Empty: pass
   self.root.after(120,self.poll)
