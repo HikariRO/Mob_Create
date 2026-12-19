@@ -31,6 +31,13 @@ La salida se guarda como `*_TEMPLATE.spr` + `*_TEMPLATE.act`. Los originales de 
 - [rAthena mob database documentation](https://github.com/rathena/rathena/wiki/Custom-Mobs): la propiedad Scale distingue Small, Medium y Large, pero no define centímetros.
 - [rAthena ACT documentation](https://github.com/rathena/rathena/wiki/Acts): explica que las acciones numeradas cubren estados como estar de pie, sentarse, correr, atacar y morir, y que cada acción puede tener direcciones.
 
+## Correcciones tras pruebas de usuario
+
+- **Tamaño real:** no extrae cada frame del ACT para volver a reconstruir un SPR. Escala cada imagen indexada/RGBA del SPR exactamente una vez, conserva paleta y cantidad de imágenes, y escala coordenadas, dimensiones y anclajes ACT. El número de acciones y frames ACT debe ser idéntico antes y después.
+- **Nuevo desde plantilla:** no amplía automáticamente un ACT corto a 40 acciones. Conserva exactamente las acciones, sus intervalos y el número de frames por acción del ACT de entrada. Las referencias web se asignan solo a los slots que existen; si un GIF supera el número de frames del slot, se seleccionan frames distribuidos uniformemente.
+- **Nombres:** los archivos SPR/ACT de salida conservan el nombre base original, sin sufijos `_REAL` ni `_TEMPLATE`. Si ya existen, la interfaz pregunta antes de reemplazarlos; nunca modifica ENTRADA.
+- **RESULTADOS:** únicamente los dos archivos SPR y ACT; informes y caché permanecen en PROYECTOS.
+
 ## Caché persistente de PROYECTOS
 
 - Las búsquedas de Wikimedia Commons y el catálogo de The Spriters Resource se guardan en manifiestos dentro de `PROYECTOS/<mob>/REFERENCIAS_WEB`.
@@ -40,7 +47,7 @@ La salida se guarda como `*_TEMPLATE.spr` + `*_TEMPLATE.act`. Los originales de 
 - La casilla **Actualizar referencias online** permite ignorar la caché expresamente y volver a buscar. Por defecto no se repiten búsquedas.
 - Las carpetas de referencias descargadas no se eliminan al regenerar las animaciones; solo se reconstruye la subcarpeta temporal `ANIMACIONES`.
 
-Los índices ACT representan variantes direccionales: cada estado se organiza en bloques de ocho direcciones (reposo 0–7, caminar 8–15, atacar 16–23, daño 24–31 y muerte 32–39). Si la plantilla tiene menos de 40 acciones, se amplía la salida hasta 40 para habilitar esos cinco estados; se mantienen todos los índices e intervalos originales y los nuevos intervalos heredan el de la misma dirección o la media cuando no existe. Si la plantilla ya tiene 40 o más acciones, se conserva su cantidad. Cada secuencia se rellena únicamente con referencias animadas reales. Se extraen todos los frames del GIF original, no miniaturas aplanadas, y no se crean poses artificiales para rellenar estados sin referencias.
+Los índices ACT representan variantes direccionales: cada estado se organiza en bloques de ocho direcciones (reposo 0–7, caminar 8–15, atacar 16–23, daño 24–31 y muerte 32–39). Se conserva exactamente el número de acciones del ACT de entrada; no se inventan acciones para completar 40. Los índices disponibles se interpretan en bloques de ocho direcciones por estado. Se registra también el número de frames de cada acción del ACT original. Cada secuencia se rellena únicamente con referencias animadas reales. Si una referencia tiene más frames que los indicados por el ACT de plantilla, se selecciona una muestra uniforme hasta el máximo original; nunca se multiplica una secuencia para rellenar frames. Se extraen todos los frames del GIF original, no miniaturas aplanadas, y no se crean poses artificiales para rellenar estados sin referencias.
 
 ## Procesamiento masivo
 
