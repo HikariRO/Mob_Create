@@ -4,6 +4,7 @@
 ### 6.16.1
 - Se añade un botón para copiar el informe completo del procesamiento masivo, con resumen, estado por mob, rutas SPR/ACT y motivos de los incompletos/errores.
 - Se añade una vista previa bajo demanda del mob seleccionado, en una ventana independiente para no reducir el espacio del listado ni del registro.
+- Cada reconstrucción verifica que el ACT de salida conserve el número de acciones y frames extraídos y que no contenga referencias SPR inválidas; cualquier discrepancia se marca como incompleta.
 
 ### 6.16.0
 - MOB EXISTENTE vuelve a utilizar el SPR/ACT del mob seleccionado como fuente real de movimiento; no sustituye sus animaciones por referencias estáticas de Internet.
