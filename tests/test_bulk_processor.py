@@ -282,25 +282,21 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue((root / "action_020" / "frame.png").is_file())
             self.assertTrue((root / "action_032" / "frame.png").is_file())
 
-    def test_short_template_expands_to_five_states_and_eight_directions(self):
-        from bulk_processor import _expand_template_intervals
-        intervals = _expand_template_intervals([1.0, 1.5, 2.0, 2.5], 4)
-        self.assertEqual(len(intervals), 40)
-        self.assertEqual(intervals[:4], [1.0, 1.5, 2.0, 2.5])
-        self.assertEqual(intervals[8:12], [1.0, 1.5, 2.0, 2.5])
-        self.assertTrue(all(value > 0 for value in intervals))
+    def test_template_uses_only_actions_present_in_source_act(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "ANIMACIONES"
             for action, direction in (("idle", 0), ("walk", 0), ("attack", 4), ("death", 0)):
                 folder = root / action / str(direction)
                 folder.mkdir(parents=True)
-                for frame in range(3):
-                    Image.new("RGBA", (16, 16), (90, 120 + frame, 180, 255)).save(
-                        folder / f"frame_{frame:03d}.png")
-            result = _map_semantic_frames_to_template(root, len(intervals))
-            self.assertEqual(result["assigned_slots"], {"0": 3, "8": 3, "20": 3, "32": 3})
-            self.assertEqual(result["frames_assigned"], 12)
+                Image.new("RGBA", (16, 16), (90, 120, 180, 255)).save(folder / "frame.png")
+            # Una plantilla de 8 acciones solo tiene los ocho slots direccionales del primer bloque.
+            result = _map_semantic_frames_to_template(root, 8)
+            self.assertEqual(result["assigned_slots"], {"0": 1})
+            self.assertEqual(result["frames_assigned"], 1)
+            self.assertEqual(result["missing_slots"], [1, 2, 3, 4, 5, 6, 7])
             self.assertEqual(result["slot_layout"], "idle_walk_attack_damage_death_x_8_directions")
+            self.assertTrue((root / "action_000" / "frame.png").is_file())
+            self.assertFalse((root / "action_008").exists())
 
 
 if __name__ == "__main__":
