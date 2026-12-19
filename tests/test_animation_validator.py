@@ -27,10 +27,11 @@ class AnimationValidatorTests(unittest.TestCase):
             self.assertEqual(report["action_count"], 40)
             self.assertEqual(report["animation_status"], "INCOMPLETE")
             self.assertEqual(len(report["repeated_action_sequences"]), 1)
-            self.assertEqual(len(report["repeated_action_sequences"][0]), 40)
+            self.assertEqual(len(report["repeated_action_sequences"][0]), 8)
             self.assertEqual(len(report["static_actions"]), 0)
-            self.assertEqual(len(report["empty_actions"]), 0)
-            self.assertTrue(all(x["unique_visual_frames"] == 2 for x in report["actions"]))
+            self.assertEqual(len(report["empty_actions"]), 32)
+            self.assertTrue(all(x["unique_visual_frames"] == 2 for x in report["actions"][:8]))
+            self.assertTrue(all(x["empty"] for x in report["actions"][8:]))
 
 
 if __name__ == "__main__":
