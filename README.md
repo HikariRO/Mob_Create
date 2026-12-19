@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.22.1
+
+- Reintentos limitados ante saturación de Wikimedia, pausa temporal de consultas si sigue sin responder y mensajes separados para caída del servicio, ausencia de material y referencia autorizada requerida.
+- Los manifiestos vacíos, incluidos los antiguos, ya no impiden repetir una búsqueda. Las referencias gráficas válidas siguen reutilizándose.
+- CREAR DESDE IMAGEN incorpora **IMPORTAR CARPETA DE REFERENCIAS**: asocia los archivos propios o autorizados a los SPR/ACT de ENTRADA por nombre exacto, alias o identificador, sin modificar los originales. Las coincidencias múltiples y ausentes se muestran como pendientes.
+- La generación mantiene la misma calibración y estructura de plantilla; no se copian sprites de juegos ni se requiere un servicio de IA.
+
 ### 6.22.0
 
 - Unificación de NUEVO DESDE PLANTILLA (individual y masivo), CREAR DESDE CERO y CREAR DESDE IMAGEN: nueva referencia visual, plantilla, generación local, compactación y tamaño real.

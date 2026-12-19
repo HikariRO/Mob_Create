@@ -12,6 +12,8 @@ import json
 import re
 import shutil
 import socket
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
@@ -25,6 +27,53 @@ MAX_BYTES = 20 * 1024 * 1024
 MAX_PIXELS = 16_000_000
 IMAGE_FORMATS = {"PNG", "GIF", "JPEG", "WEBP", "BMP", "TIFF"}
 MANIFEST = "REFERENCIAS_VISUALES.json"
+COMMONS_RETRY_DELAYS = (2, 4)
+COMMONS_COOLDOWN = 60
+_commons_available_after = 0.0
+
+
+class _CommonsUnavailable(RuntimeError):
+    def __init__(self, reason, retryable=True, retry_after=0):
+        super().__init__(reason)
+        self.retryable = retryable
+        self.retry_after = retry_after
+
+
+def _commons_query(url, progress=None):
+    """Retry transient failures only; respect cooldown across a whole batch."""
+    global _commons_available_after
+    if time.monotonic() < _commons_available_after:
+        raise _CommonsUnavailable("Wikimedia en pausa temporal tras un fallo de servicio.", False)
+    for attempt in range(len(COMMONS_RETRY_DELAYS)+1):
+        try:
+            data=get_json(url)
+            error=data.get("error")
+            if error:
+                code=str(error.get("code","api-error")) if isinstance(error,dict) else "api-error"
+                retryable=code in {"cirrussearch-too-busy-error","maxlag","ratelimited","readonly","internal_api_error"}
+                raise _CommonsUnavailable(f"Wikimedia: {code}",retryable)
+            return data
+        except _CommonsUnavailable as exc:
+            failure=exc
+        except urllib.error.HTTPError as exc:
+            retry_after=0
+            try:
+                retry_after=max(0,int(exc.headers.get("Retry-After","0"))) if exc.headers else 0
+            except (TypeError,ValueError):
+                # Si se usa fecha HTTP en vez de segundos, no reintentar de inmediato.
+                retry_after=COMMONS_COOLDOWN
+            failure=_CommonsUnavailable(f"Wikimedia: HTTP {exc.code}",exc.code in {429,500,502,503,504},retry_after)
+        except (urllib.error.URLError,TimeoutError,ConnectionError,OSError) as exc:
+            failure=_CommonsUnavailable(f"Wikimedia: problema de conexión ({type(exc).__name__})")
+        except (ValueError,TypeError,AttributeError) as exc:
+            failure=_CommonsUnavailable(f"Wikimedia: respuesta no válida ({type(exc).__name__})",False)
+        if not failure.retryable or attempt>=len(COMMONS_RETRY_DELAYS) or failure.retry_after>10:
+            _commons_available_after=time.monotonic()+max(COMMONS_COOLDOWN,failure.retry_after)
+            raise failure
+        delay=max(COMMONS_RETRY_DELAYS[attempt],failure.retry_after)
+        if progress:progress(f"Wikimedia no disponible temporalmente; reintento en {delay} s ({attempt+1}/2).")
+        time.sleep(delay)
+
 
 
 def _catalogue_identity(name,root):
@@ -127,12 +176,13 @@ def _image_info(path):
     return width,height,hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _save(folder,name,records,source_type,variants=None,errors=None,candidates=None):
+def _save(folder,name,records,source_type,variants=None,errors=None,candidates=None,search_status=None):
     manifest={
         "query":str(name),"source_type":source_type,
         "reference_count":len(records),"references":records,
         "search_variants":variants or [],"search_errors":errors or [],
         "candidates":candidates or [],
+        "search_status":search_status or ("found" if records else "no_reusable_reference"),
     }
     path=folder/MANIFEST
     path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -146,6 +196,10 @@ def _cached(folder,name,kind,variants=None,third_party=False):
     try:
         data=json.loads(path.read_text(encoding="utf-8"))
         if data.get("query","").casefold()!=str(name).casefold() or data.get("source_type")!=kind:
+            return None
+        # Un resultado vacío, incluido el guardado por versiones anteriores
+        # durante una caída de Wikimedia, no es una caché gráfica válida.
+        if not data.get("references"):
             return None
         for record in data["references"]:
             file=folder/record["file"]
@@ -220,28 +274,27 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
     folder=Path(root)/"PROYECTOS"/slug(name)/"REFERENCIAS_VISUALES_WEB"
     folder.mkdir(parents=True,exist_ok=True)
     third_party=bool(_catalogue_identity(name,root))
-    if not force_refresh:
-        cached=_cached(folder,name,"licensed_web_illustration",variants,third_party)
-        if cached is not None:
-            if progress:progress(f"{name}: {cached['reference_count']} referencias visuales en caché.")
-            return cached
+    cached=_cached(folder,name,"licensed_web_illustration",variants,third_party)
+    if cached is not None and not force_refresh:
+        if progress:progress(f"{name}: {cached['reference_count']} referencias visuales en caché.")
+        return cached
     # Para identidades conocidas de juegos, la búsqueda sirve de catálogo de
     # referencias; no se descarga/reconstruye automáticamente arte del personaje.
     queries=list(dict.fromkeys(f"{v} {suffix}" for v in variants for suffix in
                                (("illustration",) if third_party else ("pixel art","creature illustration"))))[:6]
     records,errors,candidates,seen=[],[],[],set()
+    unavailable=False
     for query in queries:
         if progress:progress(f"Buscando referencias: {query}")
         params={"action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
                 "gsrlimit":15,"prop":"imageinfo","iiprop":"url|mime|extmetadata|size",
                 "iiurlwidth":1200,"format":"json","formatversion":2}
         try:
-            data=get_json(COMMONS_API+"?"+urlencode(params))
-            if data.get("error"):
-                raise RuntimeError(str(data["error"]))
-        except Exception as exc:
+            data=_commons_query(COMMONS_API+"?"+urlencode(params),progress)
+        except _CommonsUnavailable as exc:
             errors.append(f"{query}: {exc}")
-            # Evita repetir numerosas consultas fallidas sin conexión.
+            unavailable=True
+            if progress:progress(f"{name}: búsqueda online no disponible ({exc}); no se guarda como resultado negativo definitivo.")
             break
         pages=data.get("query",{}).get("pages",[])
         if isinstance(pages,dict):pages=list(pages.values())
@@ -275,6 +328,65 @@ def search_visual_references(name,root,progress=None,force_refresh=False):
                 dest.unlink(missing_ok=True)
                 errors.append(f"{record['title']}: {exc}")
         if len(records)>=6:break
-    if third_party:
-        errors.append("Identidad de juego: las fichas encontradas no autorizan por sí solas a reproducir el personaje. Importa una imagen propia o con permiso de adaptación desde CREAR DESDE IMAGEN.")
-    return _save(folder,name,records,"licensed_web_illustration",queries,errors,candidates)
+    if unavailable and not records and cached is not None:
+        # Una actualización fallida no debe invalidar arte previamente validado.
+        if progress:progress(f"{name}: se conserva la referencia gráfica válida anterior; actualización pendiente.")
+        return {**cached,"refresh_status":"service_unavailable","refresh_errors":errors}
+    status=("found" if records else "service_unavailable" if unavailable else
+            "requires_authorized_image" if third_party else "no_reusable_reference")
+    return _save(folder,name,records,"licensed_web_illustration",queries,errors,candidates,status)
+
+
+def missing_reference_message(name,refs):
+    status=refs.get("search_status")
+    if status=="service_unavailable":
+        return (f"No se pudo completar la búsqueda de «{name}»: Wikimedia no está disponible temporalmente. "
+                "Vuelve a intentarlo más tarde o importa una imagen propia/autorizada. "
+                "No se ha modificado el SPR original ni se ha generado una salida.")
+    if status=="requires_authorized_image":
+        return (f"«{name}» necesita una referencia gráfica propia o autorizada. "
+                "Las fichas online no aportan permiso de adaptación. "
+                "Usa CREAR DESDE IMAGEN o IMPORTAR CARPETA DE REFERENCIAS.")
+    return (f"No hay referencias gráficas reutilizables para «{name}». "
+            "Importa una imagen propia/autorizada desde CREAR DESDE IMAGEN "
+            "o vuelve a buscar más tarde. No se reutiliza el SPR original.")
+
+
+def import_reference_folder(names,root,folder,authorized,progress=None):
+    """Asocia imágenes propias/autorizadas por nombre exacto, alias o ID."""
+    if authorized is not True:
+        raise ValueError("Confirma que puedes utilizar y adaptar todas las imágenes de la carpeta.")
+    folder=Path(folder)
+    if not folder.is_dir():
+        raise ValueError("Selecciona una carpeta válida.")
+    extensions={".png",".jpg",".jpeg",".webp",".gif",".bmp",".tif",".tiff"}
+    files=sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in extensions)
+    # Indexar los nombres para no buscar archivos en Internet ni adivinar.
+    indexed=[]
+    for path in files:
+        variants={_plain(v) for v in name_variants(path.stem,root)}
+        identity=_catalogue_identity(path.stem,root)
+        indexed.append((path,variants,identity[0] if identity else None))
+    imported,pending=[],[]
+    names=list(dict.fromkeys(str(name) for name in names))
+    for name in names:
+        exact=[path for path,_,_ in indexed if path.stem.casefold()==name.casefold()]
+        variants={_plain(v) for v in name_variants(name,root)}
+        identity=_catalogue_identity(name,root)
+        identifier=identity[0] if identity else None
+        candidates=exact or [path for path,alias,number in indexed
+            if ((identifier is not None and number==identifier) or bool(variants & alias))
+            and not (identifier is not None and number is not None and identifier!=number)]
+        if len(candidates)!=1:
+            reason=("No hay imagen con nombre o alias coincidente." if not candidates else
+                    "Hay varias imágenes coincidentes; deja solo una o usa el nombre exacto del SPR.")
+            pending.append({"mob":name,"error":reason})
+            continue
+        try:
+            result=import_visual_reference(name,root,str(candidates[0]),"pc",True)
+            imported.append({"mob":name,"file":str(candidates[0]),"manifest":result["manifest"]})
+            if progress:progress(f"{name}: referencia importada ({candidates[0].name}).")
+        except (OSError,ValueError,Image.DecompressionBombError) as exc:
+            pending.append({"mob":name,"error":str(exc)})
+    return {"reference_import":True,"imported":imported,"pending":pending,"total_mobs":len(names)}
+

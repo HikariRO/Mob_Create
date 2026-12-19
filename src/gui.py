@@ -16,6 +16,7 @@ from bulk_processor import process_all_mobs, process_new_mob, process_image_mob,
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height, cache_character_height
 from mob_profiles import load_profiles, select_mob_template, LABELS
+from visual_references import import_reference_folder
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
 try:
@@ -155,10 +156,26 @@ class App:
   self.image_authorized=tk.BooleanVar(value=False)
   tk.Checkbutton(panel,text='Confirmo que puedo utilizar y adaptar esta imagen',variable=self.image_authorized,
    bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,10))
-  self.image_generate_btn=self.btn(p,'GENERAR SPR/ACT A TAMAÑO REAL',self.create_image,GREEN)
-  self.image_generate_btn.pack(anchor='w',padx=28,pady=(8,0))
+  actions=tk.Frame(p,bg=BG); actions.pack(anchor='w',padx=28,pady=(8,0))
+  self.image_generate_btn=self.btn(actions,'GENERAR SPR/ACT A TAMAÑO REAL',self.create_image,GREEN)
+  self.image_generate_btn.pack(side='left',padx=(0,10))
+  self.btn(actions,'IMPORTAR CARPETA DE REFERENCIAS',self.import_image_folder,'#456078').pack(side='left')
   self.lab(p,'La imagen autorizada queda guardada para reutilizarla al crear desde nombre o plantilla. Una sola vista no produce perspectivas nuevas reales.',9,MUTED).pack(anchor='w',padx=28,pady=(8,0))
   self._update_image_source()
+
+ def import_image_folder(self):
+  if self.busy:return
+  names=[spr.stem for _,spr,act in self.items if act]
+  if not names:
+   messagebox.showinfo('Sin parejas SPR/ACT','Añade las parejas a ENTRADA antes de importar sus referencias.');return
+  folder=filedialog.askdirectory(title='Selecciona la carpeta de imágenes propias o autorizadas')
+  if not folder:return
+  if not messagebox.askyesno('Importar referencias',
+   f'Se asociarán imágenes por nombre, alias o ID a los {len(names)} mobs de ENTRADA. '
+   'Confirma que puedes utilizar y adaptar todas las imágenes de la carpeta. '
+   'Las coincidencias reemplazarán la referencia activa anterior; no se modificarán los SPR/ACT. ¿Continuar?'):return
+  self.start('Importando referencias desde la carpeta...',lambda:import_reference_folder(
+    names,ROOT,folder,True,progress=lambda m:self.q.put(('progress',m))))
 
  def _update_image_source(self):
   source=self.image_source.get()
@@ -626,6 +643,12 @@ class App:
     if isinstance(res,dict) and res.get('mob_preview'):
      self._show_preview(res)
      self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
+    elif isinstance(res,dict) and res.get('reference_import'):
+     msg=f"Referencias importadas: {len(res['imported'])}/{res['total_mobs']}. Pendientes: {len(res['pending'])}."
+     self.status.configure(text=msg); self._log(msg)
+     for item in res['pending']:
+      self._log(f"  PENDIENTE {item['mob']}: {item['error']}")
+     messagebox.showinfo('Importación de referencias',msg+'\n\nEjecuta PROCESAR TODOS LOS SPR/ACT → NUEVO DESDE PLANTILLA para generar con las imágenes importadas. Pulsa COPIAR INFORME para revisar los pendientes.')
     elif isinstance(res,dict) and res.get('new_mob'):
      scale=res.get('scaling',{})
      lookup=scale.get('size_lookup',{})

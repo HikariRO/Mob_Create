@@ -12,6 +12,12 @@
 
 Las referencias importadas pueden reutilizarse en las otras rutas mediante el mismo nombre, sin volver a descargarlas. No se copia el archivo original a RESULTADOS ni se modifica. No se usa un servicio de IA.
 
+## Importación por lotes (6.22.1)
+
+Para evitar importar una imagen cada vez, pulsa **IMPORTAR CARPETA DE REFERENCIAS** en CREAR DESDE IMAGEN. Selecciona una carpeta que contenga imágenes propias o con permiso de adaptación y confirma su uso. Se asocian a las parejas SPR/ACT detectadas en ENTRADA por nombre base (prioridad), alias conocido o ID del catálogo. Si hay varias coincidencias o falta la imagen, se informa como pendiente y nunca se elige al azar. Las referencias importadas reemplazan solo la referencia activa del proyecto, no la pareja de ENTRADA ni RESULTADOS. Después ejecuta PROCESAR TODOS LOS SPR/ACT → NUEVO DESDE PLANTILLA.
+
+Si Wikimedia está saturado o no responde, se reintenta un máximo de dos veces y se pausa la consulta temporalmente. Un manifiesto sin imágenes no impide una consulta posterior. Los detalles técnicos quedan en PROYECTOS; la ventana diferencia el fallo de servicio de la falta de imágenes aptas.
+
 ## Limitaciones pendientes
 
 - No hay calibración anatómica, reconstrucción 3D ni creación de perspectivas auténticas a partir de una sola vista.

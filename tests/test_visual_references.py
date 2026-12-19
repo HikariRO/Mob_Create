@@ -9,7 +9,7 @@ from PIL import Image,ImageDraw
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
-from visual_references import import_visual_reference, search_visual_references, name_variants
+from visual_references import import_visual_reference, search_visual_references, name_variants, import_reference_folder, missing_reference_message
 from bulk_processor import process_mob_from_template, process_image_mob, process_new_mob
 from size_scaler import load_real_size_calibration
 
@@ -66,6 +66,91 @@ class VisualReferenceTests(unittest.TestCase):
             download.assert_not_called()
             self.assertEqual(result["reference_count"],0)
             self.assertTrue(result["candidates"])
+
+    def test_busy_commons_retries_then_recovers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            busy={"error":{"code":"cirrussearch-too-busy-error","info":"<html>technical details</html>"}}
+            ok={"query":{"pages":[]}}
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.time.sleep") as sleep, \
+                 patch("visual_references.get_json",side_effect=[busy,busy,ok,ok]) as fetch:
+                result=search_visual_references("Moss beast",root)
+            self.assertEqual(fetch.call_count,4)
+            self.assertEqual([x.args[0] for x in sleep.call_args_list],[2,4])
+            self.assertEqual(result["search_status"],"no_reusable_reference")
+
+    def test_busy_commons_cooldown_does_not_cache_empty_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            busy={"error":{"code":"cirrussearch-too-busy-error","info":"technical details"}}
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.time.sleep"), \
+                 patch("visual_references.get_json",return_value=busy) as fetch:
+                result=search_visual_references("Moss beast",root)
+                later=search_visual_references("Cloud beast",root)
+                self.assertEqual(fetch.call_count,3)
+            self.assertEqual(result["search_status"],"service_unavailable")
+            self.assertEqual(later["search_status"],"service_unavailable")
+            msg=missing_reference_message("Moss beast",result)
+            self.assertIn("temporalmente",msg)
+            self.assertNotIn("cirrussearch",msg)
+            self.assertNotIn("technical details",msg)
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.get_json",return_value={"query":{"pages":[]}}) as fetch:
+                retry=search_visual_references("Moss beast",root)
+            self.assertGreater(fetch.call_count,0)
+            self.assertEqual(retry["search_status"],"no_reusable_reference")
+
+    def test_failed_refresh_preserves_good_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            data={"query":{"pages":[page("File:Moss beast original illustration.png")]}}
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.get_json",return_value=data), \
+                 patch("visual_references._download_image",side_effect=lambda u,p:sample_image(p.with_suffix(".png")) or p.with_suffix(".png").rename(p)):
+                first=search_visual_references("Moss beast",root)
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.time.sleep"), \
+                 patch("visual_references.get_json",return_value={"error":{"code":"cirrussearch-too-busy-error"}}):
+                retry=search_visual_references("Moss beast",root,force_refresh=True)
+            self.assertEqual(retry["refresh_status"],"service_unavailable")
+            self.assertEqual(retry["references"],first["references"])
+            with patch("visual_references.get_json",side_effect=AssertionError("network")):
+                cached=search_visual_references("Moss beast",root)
+            self.assertEqual(cached["references"],first["references"])
+
+    def test_legacy_empty_cache_is_not_reused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            folder=root/"PROYECTOS"/"moss_beast"/"REFERENCIAS_VISUALES_WEB"
+            folder.mkdir(parents=True)
+            (folder/"REFERENCIAS_VISUALES.json").write_text(json.dumps({
+                "query":"Moss beast","source_type":"licensed_web_illustration",
+                "references":[],"reference_count":0,"search_errors":["cirrussearch-too-busy-error"]}),encoding="utf-8")
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.get_json",return_value={"query":{"pages":[]}}) as fetch:
+                result=search_visual_references("Moss beast",root)
+            self.assertGreater(fetch.call_count,0)
+            self.assertEqual(result["search_status"],"no_reusable_reference")
+
+    def test_folder_import_matches_aliases_and_rejects_ambiguous_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);folder=root/"art";folder.mkdir()
+            shutil.copyfile(ROOT/"ALTURAS_POKEMON.json",root/"ALTURAS_POKEMON.json")
+            for name in ("Bulbasaur.png","Poke_017_Roucoups.png","Pidgeotto.png","Cloud beast.png","Cloud beast.webp"):
+                sample_image(folder/name)
+            names=["Poke_001_Bulbizarre","Poke_017_Roucoups","Cloud beast","Missing"]
+            with self.assertRaisesRegex(ValueError,"adaptar"):
+                import_reference_folder(names,root,folder,False)
+            result=import_reference_folder(names,root,folder,True)
+            self.assertEqual([i["mob"] for i in result["imported"]],names[:2])
+            self.assertEqual([Path(i["file"]).name for i in result["imported"]],["Bulbasaur.png","Poke_017_Roucoups.png"])
+            self.assertEqual([i["mob"] for i in result["pending"]],names[2:])
+            with patch("visual_references.get_json",side_effect=AssertionError("network")):
+                for name in names[:2]:
+                    refs=search_visual_references(name,root)
+                    self.assertEqual(refs["source_type"],"user_authorized_image")
 
     def test_missing_reference_never_falls_back_to_original_spr(self):
         with tempfile.TemporaryDirectory() as tmp:

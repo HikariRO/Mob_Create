@@ -23,6 +23,25 @@ class TemplateMenuTests(unittest.TestCase):
         app.start=lambda text,job:job()
         return app,spr,act
 
+    def test_import_folder_requires_confirmation_and_targets_input_pairs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            app,spr,act=self.make_app(root)
+            app.busy=False
+            with patch.object(gui,"ROOT",root), \
+                 patch.object(gui.filedialog,"askdirectory",return_value=str(root)), \
+                 patch.object(gui.messagebox,"askyesno",return_value=False), \
+                 patch.object(gui,"import_reference_folder") as register:
+                app.import_image_folder()
+                register.assert_not_called()
+            with patch.object(gui,"ROOT",root), \
+                 patch.object(gui.filedialog,"askdirectory",return_value=str(root)), \
+                 patch.object(gui.messagebox,"askyesno",return_value=True), \
+                 patch.object(gui,"import_reference_folder") as register:
+                app.import_image_folder()
+                register.assert_called_once()
+                self.assertEqual(register.call_args.args,([spr.stem],root,str(root),True))
+
     def test_individual_template_menu_uses_combined_size_pipeline(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

@@ -21,7 +21,7 @@ from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
 from processing_report import summarize_results
-from visual_references import search_visual_references, import_visual_reference
+from visual_references import search_visual_references, import_visual_reference, missing_reference_message
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 
 
@@ -806,10 +806,9 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     refs=reference_result if reference_result is not None else search_visual_references(
         clean_name,root,progress=progress,force_refresh=force_refresh)
     if not refs.get("reference_count"):
-        detail="; ".join(refs.get("search_errors",[])[-2:])
-        raise RuntimeError(f"No hay referencias gráficas reutilizables para «{clean_name}». "
-                           "No se genera ni se reutiliza el SPR original. "
-                           "Importa una imagen propia o autorizada desde CREAR DESDE IMAGEN. "+detail)
+        # Los detalles técnicos de búsqueda quedan en el manifiesto, no en
+        # la ventana de error (que debe distinguir caída y falta de material).
+        raise RuntimeError(missing_reference_message(clean_name,refs))
     project=Path(root)/"PROYECTOS"/_safe_folder(clean_name)/project_folder/"EJECUCIONES"/uuid.uuid4().hex[:12]
     source=project/"ANIMACIONES"
     source.mkdir(parents=True,exist_ok=False)
