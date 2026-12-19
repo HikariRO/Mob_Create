@@ -438,9 +438,27 @@ def process_all_mobs(mobs, root, progress=None):
             report["animation_quality"] = "SOURCE_ACT_ACTIONS_AND_FRAMES_PRESERVED_WITH_STABLE_CANVAS"
             report["source_original_animation_used"] = True
             report["source_actions_preserved"] = extraction["source_actions"]
+            integrity_issues = []
+            if report.get("act_actions") != extraction["source_actions"]:
+                integrity_issues.append(
+                    f"El ACT generado tiene {report.get('act_actions')} acciones; se esperaban {extraction['source_actions']}."
+                )
+            if report.get("act_frames") != extraction["extracted_frames"]:
+                integrity_issues.append(
+                    f"El ACT generado tiene {report.get('act_frames')} frames; se esperaban {extraction['extracted_frames']}."
+                )
+            output_validation = report.get("animation_validation", {})
+            if output_validation.get("action_count") != extraction["source_actions"]:
+                integrity_issues.append("La validación del ACT generado detecta un número de acciones distinto al original.")
+            if output_validation.get("invalid_sprite_references"):
+                integrity_issues.append(
+                    f"El ACT generado contiene {len(output_validation['invalid_sprite_references'])} referencias SPR inválidas."
+                )
+            report["output_integrity"] = {"valid": not integrity_issues, "issues": integrity_issues}
             report["animation_complete"] = (
                 report.get("animation_complete", False)
                 and not extraction["empty_actions"]
+                and not integrity_issues
             )
             report["limitations"] = [
                 "Se conservan todos los índices de acción del ACT original; no se presupone que existan solo cinco grupos.",
