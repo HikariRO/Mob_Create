@@ -19,6 +19,30 @@ def download(url,path):
 def slug(s): return re.sub(r'[^a-z0-9_-]+','_',s.lower()).strip('_') or 'mob'
 
 
+def _read_cached_manifest(folder, manifest_name, query=None):
+    """Lee un manifiesto local y comprueba que las referencias descargadas siguen disponibles."""
+    folder = Path(folder)
+    path = folder / manifest_name
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if query is not None and _normal_size_name(data.get("query", "")) != _normal_size_name(query):
+            return None
+        for record in data.get("references", []):
+            filename = record.get("file")
+            if filename and not (folder / filename).is_file():
+                return None
+        return data
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _cache_progress(progress, label, count):
+    if progress:
+        progress(f"PROYECTOS: reutilizando {count} referencia(s) guardadas para {label}; no se consulta Internet.")
+
+
 COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 
 # Nombres localizados frecuentes de Pokémon: permiten buscar el nombre de la
@@ -79,7 +103,7 @@ _PROJECT_HEIGHT_ESTIMATES_CM = {
 }
 
 
-def lookup_character_height(name, progress=None):
+def _lookup_character_height_online(name, progress=None):
     """Busca altura física en fuentes públicas; devuelve cm + fuente o None.
 
     PokéAPI aporta la altura de Pokédex. Para otras criaturas se consulta Wikidata
@@ -164,6 +188,31 @@ def lookup_character_height(name, progress=None):
     return None
 
 
+def lookup_character_height(name, progress=None, root=None, force_refresh=False):
+    """Busca la altura física y conserva el resultado para ejecuciones posteriores."""
+    cache_file = None
+    if root is not None:
+        folder = Path(root) / "PROYECTOS" / slug(str(name))
+        folder.mkdir(parents=True, exist_ok=True)
+        cache_file = folder / "ALTURA_FISICA.json"
+        if cache_file.is_file() and not force_refresh:
+            try:
+                cached = json.loads(cache_file.read_text(encoding="utf-8"))
+                if _normal_size_name(cached.get("query", "")) == _normal_size_name(name):
+                    if progress:
+                        progress(f"PROYECTOS: altura de {name} reutilizada ({cached.get('height_cm')} cm; {cached.get('source')}).")
+                    return cached.get("result")
+            except (OSError, ValueError, TypeError):
+                pass
+    result = _lookup_character_height_online(name, progress=progress)
+    if cache_file is not None:
+        cache_file.write_text(json.dumps({
+            "query": str(name), "height_cm": result.get("height_cm") if result else None,
+            "source": result.get("source") if result else None, "result": result,
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+    return result
+
+
 def pokemon_height_cm(name, timeout=12):
     """Compatibilidad: devuelve solo la altura Pokémon en centímetros."""
     identity = pokemon_asset_identity(name)
@@ -172,7 +221,7 @@ def pokemon_height_cm(name, timeout=12):
     return lookup_character_height(name).get("height_cm")
 
 
-def fetch_static_pokemon_references(name, root, progress=None):
+def fetch_static_pokemon_references(name, root, progress=None, force_refresh=False):
     """Descarga sprite animado/estático por ID conocido, sin búsquedas ambiguas ni API."""
     identity = pokemon_asset_identity(name)
     if not identity:
@@ -180,6 +229,16 @@ def fetch_static_pokemon_references(name, root, progress=None):
     number, canonical = identity
     folder = Path(root) / "PROYECTOS" / slug(str(name)) / "REFERENCIAS_WEB"
     folder.mkdir(parents=True, exist_ok=True)
+    cached = _read_cached_manifest(folder, "REFERENCIAS.json", query=name)
+    if cached is not None and not force_refresh:
+        _cache_progress(progress, name, len(cached.get("references", [])))
+        return {
+            "name": str(name), "clean_name": cached.get("canonical_name", canonical.title()),
+            "reference_folder": str(folder), "reference_count": len(cached.get("references", [])),
+            "references": cached.get("references", []), "manifest": str(folder / "REFERENCIAS.json"),
+            "source_type": "pokemon_static_repository", "pokemon_id": number,
+            "canonical_name": canonical,
+        }
     records = []
     candidates = [
         (f"{_STATIC_SPRITE_BASE}/other/showdown/{number}.gif", "pokemon_showdown.gif", "image/gif"),
@@ -249,7 +308,7 @@ def _reference_queries(name):
     if alias:
         alias = alias.title()
     names = []
-    for value in (clean, plain, alias, f'{clean} Pokemon' if alias else None,
+    for value in (clean, plain, alias, f'{clean} idle animation sprite', f'{clean} Pokemon' if alias else None,
                   f'{alias} Pokemon' if alias else None):
         if value:
             value = re.sub(r'\s+', ' ', value).strip()
@@ -330,13 +389,18 @@ def rank_spriters_resource_assets(name, assets, limit=12):
     return ranked[:max(1, min(int(limit), 30))]
 
 
-def search_spriters_resource(name, root, limit=12, progress=None):
+def search_spriters_resource(name, root, limit=12, progress=None, force_refresh=False):
     """Busca nombres de mobs en el catálogo RO; solo conserva metadatos y enlaces."""
     query = str(name).strip()
     if not query:
         return {"source": "The Spriters Resource", "reference_count": 0, "references": [], "error": "Nombre vacío"}
     folder = Path(root) / "PROYECTOS" / slug(query) / "REFERENCIAS_WEB"
     folder.mkdir(parents=True, exist_ok=True)
+    cached = _read_cached_manifest(folder, "SPRITERS_RESOURCE_CATALOGO.json", query=query)
+    if cached is not None and not force_refresh:
+        _cache_progress(progress, query, len(cached.get("references", [])))
+        cached["manifest"] = str(folder / "SPRITERS_RESOURCE_CATALOGO.json")
+        return cached
     result = {
         "source": "The Spriters Resource",
         "source_url": SPRITERS_RESOURCE_GAME_URL,
@@ -375,7 +439,7 @@ def search_spriters_resource(name, root, limit=12, progress=None):
     return result
 
 
-def search_web_references(name, root, limit=20, progress=None, manifest_name='REFERENCIAS.json'):
+def search_web_references(name, root, limit=20, progress=None, manifest_name='REFERENCIAS.json', force_refresh=False):
     """Busca imágenes en Wikimedia Commons con consultas amplias y registra los fallos."""
     query = str(name).strip()
     if not query:
@@ -383,6 +447,16 @@ def search_web_references(name, root, limit=20, progress=None, manifest_name='RE
     limit = max(1, min(int(limit), 30))
     folder = Path(root) / 'PROYECTOS' / slug(query) / 'REFERENCIAS_WEB'
     folder.mkdir(parents=True, exist_ok=True)
+    cached = _read_cached_manifest(folder, manifest_name, query=query)
+    if cached is not None and not force_refresh:
+        _cache_progress(progress, query, len(cached.get("references", [])))
+        return {
+            "name": query, "clean_name": cached.get("clean_name", _clean_mob_name(query)),
+            "reference_folder": str(folder), "reference_count": len(cached.get("references", [])),
+            "references": cached.get("references", []), "manifest": str(folder / manifest_name),
+            "search_variants": cached.get("search_variants", []),
+            "search_errors": cached.get("search_errors", []),
+        }
     records, seen, errors = [], set(), []
     allowed = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
     clean_name = _clean_mob_name(query) or query
