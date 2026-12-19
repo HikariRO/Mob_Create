@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""HikariRO Automatic Mob Creator 6.17.0"""
+"""HikariRO Mob & NPC Creator 6.18.0"""
 from __future__ import annotations
 import sys, threading, queue, subprocess, re, tempfile, shutil, urllib.request
 from pathlib import Path
