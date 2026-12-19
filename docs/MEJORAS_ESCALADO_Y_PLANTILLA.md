@@ -1,26 +1,36 @@
-# Operaciones de tamaño real y creación desde plantilla
+# Tamaño físico y animaciones desde plantilla
 
 ## Escalar a tamaño real
 
-1. Seleccionar **TAMAÑO REAL** antes de procesar un mob o un lote.
-2. Elegir un par SPR/ACT de un personaje humano nativo del cliente HikariRO. No se debe usar una captura de pantalla como referencia de píxeles SPR.
-3. Introducir la altura real en centímetros de ese personaje humano.
-4. Para Pokémon identificados por su ID o nombre, el programa consulta la altura oficial de PokéAPI. Si no puede resolver el mob o falla la consulta, solicita la altura corporal manualmente.
-5. El programa extrae los frames ACT, calcula la mediana de la altura opaca de los frames y obtiene un factor relativo entre el mob y la referencia humana. Reescala los PNG conservando las secuencias por índice y los intervalos ACT.
-6. La salida se valida estructuralmente y se guarda como `*_REAL.spr` + `*_REAL.act`. El detalle del cálculo queda en `PROYECTOS/CREAR_<nombre>/ESCALADO_TAMANO_REAL.json`.
+La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa píxeles de capturas de pantalla.
 
-La conversión es relativa a la referencia nativa seleccionada; no existe una conversión universal de centímetros a píxeles SPR. La mediana reduce el impacto de efectos puntuales, pero el programa no puede identificar automáticamente armas, alas o accesorios que formen parte del contorno. Hay que revisar el resultado en el cliente Ragnarok Online con zoom neutro y comprobar que la medida corporal elegida sea representativa.
+1. El programa busca la altura física del personaje en fuentes públicas.
+2. Para Pokémon identificados por número/nombre, consulta PokéAPI (altura en decímetros).
+3. Para otras criaturas, consulta Wikidata y solo acepta una altura física asociada a una entidad cuyo nombre coincide. Si no encuentra una medida fiable, permite introducir centímetros manualmente.
+4. También conserva las estimaciones de referencia aportadas al proyecto: Arch Mage 170 cm, Cardinal/Arch Bishop 168 cm y Deep Sea Sedora 128 cm. Estas estimaciones tienen incertidumbre aproximada de ±5–15% y se identifican como estimaciones, no como medidas oficiales.
+5. La escala base que ya genera Mob_Create representa 170 cm. Se aplica el factor `altura_encontrada_cm / 170` sobre todos los frames extraídos del SPR/ACT de entrada. Se mantienen el número de acciones y sus intervalos ACT.
+6. La salida se guarda como `*_REAL.spr` + `*_REAL.act`; la fuente, altura y factor quedan en `PROYECTOS/CREAR_<nombre>/ESCALADO_TAMANO_REAL.json`.
 
-## Generar desde un mob existente como plantilla
+**Importante:** rAthena y bases de datos como Divine Pride publican la categoría de tamaño Small/Medium/Large para reglas de juego; esa categoría no es una altura en centímetros y no se convierte automáticamente a una medida física. La altura base de 170 cm es el patrón de escala del generador, no una equivalencia universal de píxeles SPR. Validar en el cliente Ragnarok Online.
 
-1. Seleccionar **NUEVO DESDE PLANTILLA**.
-2. El nombre del archivo se usa para resolver la identidad y buscar referencias visuales. Los nombres técnicos como `Poke_003_Florizarre` se normalizan mediante el resolvedor de nombres/ID.
-3. El SPR/ACT seleccionado se utiliza como plantilla de estructura: se conservan el número de acciones y sus intervalos.
-4. Solo los frames reales obtenidos de las referencias se asignan al primer slot ACT. Los demás slots quedan vacíos hasta disponer de referencias animadas que permitan asignarlos con certeza. No se copian las imágenes del mob plantilla ni se simulan movimientos.
-5. La reconstrucción actual crea una capa centrada por frame; no conserva la topología de capas ni los offsets originales del ACT. Esto queda indicado en los metadatos del proyecto.
+## Nuevo desde plantilla: animaciones
+
+1. Se usa el mob seleccionado como plantilla de estructura: se conserva el número de acciones y los intervalos del ACT.
+2. Se consultan referencias del personaje y búsquedas específicas para reposo, caminar, atacar, recibir daño y morir.
+3. Los GIF se leen completos, sin reducirlos a cuatro fotogramas (máximo de seguridad: 1000 frames por archivo).
+4. Los grupos semánticos se asignan a los slots de estado/dirección estándar del constructor: 5 estados × 8 direcciones. Se asigna únicamente una dirección cuando solo existe esa referencia; las demás quedan vacías.
+5. Si no se encuentra una referencia animada fiable para caminar, atacar, daño, muerte o una dirección, el slot permanece vacío y el informe lo marca como incompleto. No se repite una pose estática para fingir movimiento ni se inventa una animación mediante deformaciones 2D.
+6. Las acciones ACT adicionales de la plantilla (por encima de los cinco estados estándar) se conservan en número e intervalo, pero quedan sin asignar hasta disponer de referencias compatibles.
 
 La salida se guarda como `*_TEMPLATE.spr` + `*_TEMPLATE.act`. Los originales de `ENTRADA` no se modifican. `RESULTADOS` contiene únicamente los pares SPR/ACT; los informes y archivos auxiliares se guardan en `PROYECTOS`.
 
+## Fuentes de datos
+
+- [PokéAPI](https://pokeapi.co/): altura de Pokédex en decímetros.
+- [Wikidata](https://www.wikidata.org/): propiedad de altura física P2048, cuando está declarada.
+- [rAthena mob database documentation](https://github.com/rathena/rathena/wiki/Custom-Mobs): la propiedad Scale distingue Small, Medium y Large, pero no define centímetros.
+- [rAthena ACT documentation](https://github.com/rathena/rathena/wiki/Acts): explica que las acciones numeradas cubren estados como estar de pie, sentarse, correr, atacar y morir, y que cada acción puede tener direcciones.
+
 ## Procesamiento masivo
 
-La operación se elige una sola vez antes de iniciar el lote. Para tamaño real se selecciona una única referencia humana y se resuelven las alturas de cada mob; para plantilla, cada mob utiliza su propio SPR/ACT como plantilla. Los mobs sin ACT se registran como error sin detener el resto del lote.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob utiliza su propio SPR/ACT como plantilla.
