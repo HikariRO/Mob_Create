@@ -381,14 +381,14 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
                 duplicated_frames[str(action_index)] = missing
             if files:
                 assigned[str(action_index)] = len(files)
-                selected_counts[str(action_index)] = {"source_frames": len(list(target_folder.glob("*.png"))), "template_frames": expected or None}
+                selected_counts[str(action_index)] = {"source_frames": source_frame_count, "output_frames": len(files), "template_frames": expected or None}
     import shutil
     for action in action_order:
         shutil.rmtree(source / action, ignore_errors=True)
     if progress:
         progress(
             f"ACT: {len(assigned)} slot(s) con referencias animadas; "
-            f"{sum(assigned.values())} frames seleccionados respetando los máximos de la plantilla."
+            f"{sum(assigned.values())} frames de salida; {sum(duplicated_frames.values())} duplicados para completar los conteos ACT."
         )
     return {
         "assigned_slots": assigned,
