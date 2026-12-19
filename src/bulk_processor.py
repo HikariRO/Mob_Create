@@ -328,65 +328,60 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
 
 
 def _map_semantic_frames_to_template(source, action_count, progress=None):
-    """Asigna secuencias reales respetando la estructura disponible en el ACT.
-
-    ACT con menos de ocho acciones se interpreta como una lista de estados
-    (reposo, caminar, atacar, daño, muerte), no como cuatro direcciones de reposo.
-    ACT con ocho o más acciones usa grupos de ocho direcciones por estado.
-    """
+    """Asigna estados en bloques de ocho direcciones, como espera el cliente RO."""
     source = Path(source)
     action_order = ("idle", "walk", "attack", "damage", "death")
     assigned = {}
     for action_index in range(action_count):
         (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
-    if action_count < 8:
-        # En ACT compactos cada acción suele representar un estado, no una
-        # dirección. Así cuatro acciones no se convierten en cuatro poses idle.
-        for action_index in range(min(action_count, len(action_order))):
-            action = action_order[action_index]
-            available = source / action / "0"
-            if not available.is_dir():
-                candidates = sorted(
-                    (path for path in (source / action).glob("*") if path.is_dir()),
-                    key=lambda path: path.name,
-                )
-                available = candidates[0] if candidates else available
-            if available.is_dir():
-                target_folder = source / f"action_{action_index:03d}"
-                files = sorted(available.glob("*.png"))
-                for path in files:
-                    path.replace(target_folder / path.name)
-                if files:
-                    assigned[str(action_index)] = len(files)
-    else:
-        for group_index, action in enumerate(action_order):
-            for direction in range(8):
-                action_index = group_index * 8 + direction
-                if action_index >= action_count:
-                    continue
-                source_folder = source / action / str(direction)
-                if not source_folder.is_dir():
-                    continue
-                target_folder = source / f"action_{action_index:03d}"
-                files = sorted(source_folder.glob("*.png"))
-                for path in files:
-                    path.replace(target_folder / path.name)
-                if files:
-                    assigned[str(action_index)] = len(files)
+    for group_index, action in enumerate(action_order):
+        for direction in range(8):
+            action_index = group_index * 8 + direction
+            if action_index >= action_count:
+                continue
+            source_folder = source / action / str(direction)
+            if not source_folder.is_dir():
+                continue
+            target_folder = source / f"action_{action_index:03d}"
+            files = sorted(source_folder.glob("*.png"))
+            for path in files:
+                path.replace(target_folder / path.name)
+            if files:
+                assigned[str(action_index)] = len(files)
     import shutil
     for action in action_order:
         shutil.rmtree(source / action, ignore_errors=True)
     if progress:
         progress(
-            f"Plantilla ACT: {len(assigned)} slot(s) direccionales con animación real; "
+            f"ACT: {len(assigned)} dirección(es)/estado(s) con animación real; "
             f"{sum(assigned.values())} frames asignados. Los slots sin fuente permanecen vacíos."
         )
     return {
         "assigned_slots": assigned,
         "frames_assigned": sum(assigned.values()),
         "missing_slots": [index for index in range(action_count) if str(index) not in assigned],
-        "slot_layout": ("compact_actions_as_states" if action_count < 8 else "idle_walk_attack_damage_death_x_8_directions"),
+        "slot_layout": "idle_walk_attack_damage_death_x_8_directions",
     }
+
+
+def _expand_template_intervals(intervals, source_actions, minimum_actions=40):
+    """Amplía ACT cortos al bloque estándar de cinco estados x ocho direcciones.
+
+    Los intervalos existentes se conservan. Los slots nuevos heredan el intervalo
+    de la misma dirección cuando existe; si no, usan la media de la plantilla.
+    """
+    values = [float(value) for value in intervals]
+    if len(values) != source_actions or not values:
+        raise ValueError("La plantilla ACT no contiene un intervalo válido por acción.")
+    target_actions = max(source_actions, minimum_actions)
+    if target_actions == source_actions:
+        return values
+    average = sum(values) / len(values)
+    expanded = list(values)
+    for index in range(source_actions, target_actions):
+        direction = index % 8
+        expanded.append(values[direction] if direction < min(source_actions, 8) else average)
+    return expanded
 
 
 def _unique_output_name(root, base):
@@ -490,15 +485,19 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         if not template_spr.is_file() or not template_act.is_file():
             raise FileNotFoundError("Falta el SPR/ACT seleccionado como plantilla.")
         template_data, template_info = parse_act(template_act)
+        source_intervals = [
+            struct.unpack_from("<f", template_data, template_info["intervals_off"] + index * 4)[0]
+            for index in range(template_info["actions"])
+        ]
+        template_intervals = _expand_template_intervals(source_intervals, template_info["actions"])
         template_report = {
             "source_actions": template_info["actions"],
-            "action_intervals": [
-                struct.unpack_from("<f", template_data, template_info["intervals_off"] + index * 4)[0]
-                for index in range(template_info["actions"])
-            ],
+            "output_actions": len(template_intervals),
+            "source_action_intervals": source_intervals,
+            "action_intervals": template_intervals,
+            "expanded_to_standard_layout": len(template_intervals) > template_info["actions"],
         }
-        template_mapping = _map_semantic_frames_to_template(source, template_report["source_actions"], progress)
-        template_intervals = template_report["action_intervals"]
+        template_mapping = _map_semantic_frames_to_template(source, template_report["output_actions"], progress)
         if progress:
             progress(
                 f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones e intervalos ACT conservados. "
