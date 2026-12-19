@@ -739,33 +739,48 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
 
 
 def discover_official_templates(root):
-    """Descubre parejas SPR/ACT oficiales y resume su estructura de animación."""
-    folder = Path(root).resolve() / "PLANTILLAS"
+    """Descubre parejas SPR/ACT oficiales de MOB y NPC (con compatibilidad legacy)."""
+    root = Path(root).resolve()
+    folders = (
+        ("MOB", root / "PLANTILLAS_MOB"),
+        ("NPC", root / "PLANTILLAS_NPC"),
+        ("LEGACY", root / "PLANTILLAS"),
+    )
     templates = []
-    if not folder.is_dir():
-        return templates
-    for act_path in sorted(folder.glob("*.act"), key=lambda path: path.stem.casefold()):
-        spr_path = act_path.with_suffix(".spr")
-        if not spr_path.is_file():
+    seen = set()
+    for template_type, folder in folders:
+        if not folder.is_dir():
             continue
-        try:
-            # La pareja solo se ofrece si ambos archivos se pueden interpretar.
-            read_spr(spr_path)
-            _, info = parse_act(act_path)
-            frame_counts = [0] * info["actions"]
-            visible_counts = [0] * info["actions"]
-            for frame in info["frames"]:
-                frame_counts[frame["action"]] += 1
-                if frame["layers"]:
-                    visible_counts[frame["action"]] += 1
-            templates.append({
-                "name": act_path.stem, "spr": spr_path, "act": act_path,
-                "actions": info["actions"], "total_frames": len(info["frames"]),
-                "visible_frames": sum(visible_counts), "frame_counts": frame_counts,
-                "nonempty_actions": sum(1 for count in visible_counts if count),
-            })
-        except Exception as exc:
-            templates.append({"name": act_path.stem, "spr": spr_path, "act": act_path, "error": str(exc)})
+        for act_path in sorted(folder.glob("*.act"), key=lambda path: path.stem.casefold()):
+            spr_path = act_path.with_suffix(".spr")
+            if not spr_path.is_file():
+                continue
+            pair_key = (act_path.stem.casefold(), str(folder.resolve()).casefold())
+            if pair_key in seen:
+                continue
+            seen.add(pair_key)
+            try:
+                # La pareja solo se ofrece si ambos archivos se pueden interpretar.
+                read_spr(spr_path)
+                _, info = parse_act(act_path)
+                frame_counts = [0] * info["actions"]
+                visible_counts = [0] * info["actions]
+                for frame in info["frames"]:
+                    frame_counts[frame["action"]] += 1
+                    if frame["layers"]:
+                        visible_counts[frame["action"]] += 1
+                templates.append({
+                    "name": act_path.stem, "type": template_type,
+                    "spr": spr_path, "act": act_path,
+                    "actions": info["actions"], "total_frames": len(info["frames"]),
+                    "visible_frames": sum(visible_counts), "frame_counts": frame_counts,
+                    "nonempty_actions": sum(1 for count in visible_counts if count),
+                })
+            except Exception as exc:
+                templates.append({
+                    "name": act_path.stem, "type": template_type,
+                    "spr": spr_path, "act": act_path, "error": str(exc),
+                })
     return templates
 
 
