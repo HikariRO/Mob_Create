@@ -64,8 +64,9 @@ class App:
   self.log.configure(state='disabled')
 
  def _load_brand_logo_async(self):
-  """Carga el logo oficial desde caché o lo descarga sin bloquear la interfaz."""
-  cache=PROJECT_DIR/'ASSETS'/'hikariro_logo.png'
+  """Carga el logo desde assets/ en la raíz del programa o lo descarga."""
+  cache=ROOT/'assets'/'hikariro_logo.png'
+  legacy_cache=PROJECT_DIR/'ASSETS'/'hikariro_logo.png'
   def load_cached():
    try:
     with Image.open(cache) as source:
@@ -76,11 +77,21 @@ class App:
   if cache.is_file():
    load_cached()
    return
+  # Migra una copia de la ubicación anterior sin borrar el original:
+  # PROYECTOS puede limpiarse desde la aplicación y no debe contener recursos de marca.
+  if legacy_cache.is_file():
+   try:
+    cache.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(legacy_cache,cache)
+    load_cached()
+    return
+   except Exception:
+    pass
   def download():
    try:
     cache.parent.mkdir(parents=True,exist_ok=True)
     request=urllib.request.Request('https://hikariro.com/themes/orange_themes/img/logo.png',
-     headers={'User-Agent':'HikariRO-Mob-NPC-Creator/6.18'})
+     headers={'User-Agent':'HikariRO-Mob-NPC-Creator/6.19'})
     with urllib.request.urlopen(request,timeout=8) as response:
      data=response.read(2*1024*1024+1)
     if not data or len(data)>2*1024*1024:
