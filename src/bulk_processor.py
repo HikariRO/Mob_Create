@@ -454,6 +454,10 @@ def _transfer_template_motion_to_character(template_spr, template_act, reference
 
     assigned = {}
     transfer_stats = {}
+    # Crear también los directorios vacíos para conservar acciones finales sin
+    # frames visibles: el constructor obtiene el total desde el mayor índice.
+    for action_index in range(template_info["actions"]):
+        (destination / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
     for action_index in range(template_info["actions"]):
         template_files = sorted((motion_root / f"action_{action_index:03d}").glob("*.png"))
         if not template_files:
