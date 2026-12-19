@@ -33,6 +33,7 @@ def _build_act(
     actions: int | None = None,
     intervals: list[float] | None = None,
     sprite_types: list[int] | None = None,
+    frame_offsets: list[list[tuple[int, int] | None]] | None = None,
 ) -> bytes:
     """Construye ACT 2.5 con capas completas de 44 bytes.
 
@@ -44,6 +45,9 @@ def _build_act(
     actions = len(sequences) if actions is None else actions
     if len(sequences) != actions:
         raise ValueError("Se necesita una secuencia definida para cada acción ACT.")
+    if frame_offsets is not None and (len(frame_offsets) != actions or any(
+            len(offsets) != len(sequence) for offsets, sequence in zip(frame_offsets, sequences))):
+        raise ValueError("Se necesita una posición para cada frame ACT.")
     if not sprite_dimensions:
         raise ValueError("Se necesitan dimensiones de SPR para construir el ACT.")
     if sprite_types is None:
@@ -58,9 +62,9 @@ def _build_act(
     data = bytearray(b"AC")
     data += struct.pack("<HH", 0x0205, actions)
     data += bytes(10)
-    for sequence in sequences:
+    for action, sequence in enumerate(sequences):
         data += struct.pack("<I", len(sequence))
-        for sprite_index in sequence:
+        for frame, sprite_index in enumerate(sequence):
             # Frame sin capas conservado para reproducir los tiempos de plantilla.
             if sprite_index is None:
                 data += bytes(32) + struct.pack("<IiI", 0, -1, 0)
@@ -70,13 +74,17 @@ def _build_act(
             width, height = sprite_dimensions[sprite_index]
             if width <= 0 or height <= 0:
                 raise ValueError(f"Dimensiones SPR no válidas para el índice {sprite_index}.")
+            # Posición de centro explícita para celdas recortadas; el resto
+            # de constructores conserva la posición histórica por defecto.
+            xy = frame_offsets[action][frame] if frame_offsets is not None else None
+            x, y = xy if xy is not None else (0, -(height // 2))
             data += bytes(32)
             data += struct.pack("<I", 1)
             # X, Y, SPR index, flags, RGBA tint, scale X/Y, rotation,
             # sprite type (0 = indexed), width and height.
             data += struct.pack(
                 "<iiiI4Bffiiii",
-                0, -(height // 2), bank_indexes[sprite_index], 0,
+                x, y, bank_indexes[sprite_index], 0,
                 255, 255, 255, 255,
                 1.0, 1.0, 0, sprite_types[sprite_index], width, height,
             )

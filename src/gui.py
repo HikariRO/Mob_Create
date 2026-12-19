@@ -519,7 +519,7 @@ class App:
       output_name=name,overwrite=overwrite,official_template_pair=official_template,classification=selection)
      scaled=scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
       settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],calibration=settings['calibration'],
-      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=True)
+      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=True,allow_raster_2x=False)
      return {**generated,**scaled}
     self.start(f'Regenerando {spr.stem} desde plantilla y ajustando su escala real...',generate_real_size)
   else:
@@ -578,7 +578,7 @@ class App:
        generated={}
        source_spr,source_act=spr,act
       result=scale_pair_to_real_height(source_spr,source_act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-       size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],progress=progress,output_name=spr.stem,overwrite=True)
+       size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],progress=progress,output_name=spr.stem,overwrite=True,allow_raster_2x=real_mode!='generate')
       scaling=result.get('scaling',{})
       output_spr=Path(result.get('output_spr',OUT_DIR/f'{spr.stem}.spr'))
       output_act=Path(result.get('output_act',OUT_DIR/f'{spr.stem}.act'))
@@ -650,7 +650,7 @@ class App:
      animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan: {missing_label} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
      populated=len(template.get('assigned_slots',{}))
      pending=len(template.get('unassigned_slots',[]))
-     template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Cupos exactos: {'sí' if template.get('exact_counts') else 'sin verificar'}. Movimiento 2D aproximado; revisar en cliente." if template else '')
+     template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Movimiento 2D aproximado; revisar en cliente." if template else '')
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
@@ -680,8 +680,8 @@ class App:
       template=item.get('template_structure') or {}
       if template:
        report_lines.append(f"  Arquetipo: {classification.get('archetype','manual')} · plantilla: {Path(template.get('source_spr','')).stem} · confianza: {classification.get('confidence','manual')}")
-       report_lines.append(f"  SPR: {template.get('output_indexed_sprites','?')} indexadas + {template.get('output_rgba_sprites','?')} RGBA · cupos exactos: {'sí' if template.get('exact_counts') else 'sin verificar'}")
-       report_lines.append(f"  Poses distintas conservadas: {template.get('retained_unique_poses','?')} · celdas de reserva sin pose distinta: {template.get('spare_sprite_slots','?')}")
+       report_lines.append(f"  SPR: {template.get('output_indexed_sprites','?')} indexadas + {template.get('output_rgba_sprites','?')} RGBA · límite SPR respetado: {'sí' if template.get('within_sprite_budget') else 'sin verificar'}")
+       report_lines.append(f"  Poses distintas conservadas: {template.get('retained_unique_poses','?')} · celdas de plantilla no necesarias: {template.get('unused_budget','?')} · peso SPR: {template.get('spr_bytes',0)/1024:.1f} KiB · {template.get('spr_version','?')}")
       report_lines.append(f"  Dimensiones SPR: {item.get('spr_dimensions_before',[])} → {item.get('spr_dimensions_after',[])}")
       scaling=item.get('scaling',{})
       if scaling:

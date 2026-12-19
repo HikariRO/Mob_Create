@@ -11,10 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 
 from PIL import Image, ImageDraw
-from bulk_processor import discover_official_templates, process_mob_from_template, process_template_batch
+from bulk_processor import discover_official_templates, process_mob_from_template, process_template_batch, _extract_act_sequences
 from mob_profiles import load_profiles, select_mob_template, classify_mob
-from hikariro_toolkit import parse_act, read_spr
-from template_builder import build_template_pair
+from hikariro_toolkit import parse_act, read_spr, write_spr, indexed_image
+from template_builder import build_template_pair, _spr_encoding, _trim_pose
+from mob_builder import _build_act
+from size_scaler import scale_pair_to_real_height
 
 
 class AutomaticTemplateTests(unittest.TestCase):
@@ -58,7 +60,7 @@ class AutomaticTemplateTests(unittest.TestCase):
         self.assertEqual([call.kwargs["official_template_pair"][0].stem for call in generate.call_args_list],
                          ["creamy","cramp"])
 
-    def test_exact_sprite_banks_action_frames_and_intervals_for_every_mob_template(self):
+    def test_bounded_sprite_banks_exact_action_frames_and_intervals_for_every_mob_template(self):
         # Poses originales sintéticas: se prueban los cupos sin reutilizar arte de plantilla.
         for item in self.templates:
             if item.get("type")!="MOB" or item.get("error"):
@@ -81,7 +83,12 @@ class AutomaticTemplateTests(unittest.TestCase):
                 result=build_template_pair(frames,template,root,"generated")
                 _,out_i,out_r,_=read_spr(result["output_spr"])
                 act,parsed=parse_act(result["output_act"])
-                self.assertEqual((len(out_i),len(out_r)),(len(orig_indexed),len(orig_rgba)))
+                self.assertLessEqual(len(out_i),len(orig_indexed))
+                self.assertLessEqual(len(out_r),len(orig_rgba))
+                self.assertEqual(len(out_i)+len(out_r),8)
+                self.assertTrue(result["template_structure"]["within_sprite_budget"])
+                self.assertTrue(result["template_structure"]["exact_act_counts"])
+                self.assertEqual(result["template_structure"]["unreferenced_sprite_slots"],0)
                 self.assertEqual(parsed["actions"],info["actions"])
                 self.assertEqual([(f["action"],f["frame"]) for f in parsed["frames"]],
                                  [(f["action"],f["frame"]) for f in info["frames"]])
@@ -101,9 +108,142 @@ class AutomaticTemplateTests(unittest.TestCase):
                                              official_template_pair=selection["pair"], classification=selection)
             self.assertEqual(result["reference_source_type"],"local_existing_spr_act")
             self.assertEqual(result["classification"]["template"],"cramp")
-            self.assertTrue(result["template_structure"]["exact_counts"])
-            self.assertEqual((result["indexed_sprites"],result["act_actions"],result["act_frames"]),(28,40,600))
+            self.assertTrue(result["template_structure"]["within_sprite_budget"])
+            self.assertTrue(result["template_structure"]["exact_act_counts"])
+            self.assertLessEqual(result["indexed_sprites"],28)
+            self.assertEqual((result["act_actions"],result["act_frames"]),(40,600))
             self.assertEqual(before,(self.fixture.read_bytes(),self.fixture.with_suffix(".act").read_bytes()))
+
+
+    def _test_template(self, root, indexed_count=6, rgba_count=0, sequence=None):
+        """Plantilla binaria sintética para probar geometría sin arte ajeno."""
+        spr, act = root/"test.spr", root/"test.act"
+        palette = bytes((0,0,0,0)) + bytes((255,0,0,255))*255
+        write_spr(spr,0x0200,[(2,2,b"\x01"*4)]*indexed_count,
+                  [(2,2,bytes((255,0,0,255))*4)]*rgba_count,palette)
+        sequence = [0,0,None,0] if sequence is None else sequence
+        act.write_bytes(_build_act([sequence],[(2,2)]*(indexed_count+rgba_count),
+                                  intervals=[3.5],sprite_types=[0]*indexed_count+[1]*rgba_count))
+        return spr,act
+
+    def test_translated_single_pose_is_one_cell_and_preserves_every_pixel_position(self):
+        for size in [(160,160),(159,161)]:
+            for indexed_count,rgba_count in [(6,0),(0,6)]:
+                with self.subTest(size=size,banks=(indexed_count,rgba_count)), tempfile.TemporaryDirectory() as tmp:
+                    root=Path(tmp)
+                    template=self._test_template(root,indexed_count,rgba_count)
+                    frames=root/"frames"/"action_000"
+                    frames.mkdir(parents=True)
+                    originals={}
+                    for frame,(x,y) in [(0,(10,20)),(1,(24,37)),(3,(size[0]-7,size[1]-9))]:
+                        # RGB en la zona transparente no debe impedir deduplicar.
+                        im=Image.new("RGBA",size,(frame*10,99,33,0))
+                        ImageDraw.Draw(im).rectangle((x,y,x+6,y+8),fill=(255,0,0,255))
+                        im.save(frames/f"frame_{frame:04d}.png")
+                        originals[frame]=im
+                    result=build_template_pair(frames.parent,template,root,"compact")
+                    ver,indexed,rgba,palette=read_spr(result["output_spr"])
+                    data,info=parse_act(result["output_act"])
+                    self.assertEqual(len(indexed)+len(rgba),1)
+                    self.assertEqual(len(info["frames"]),4)
+                    self.assertFalse(info["frames"][2]["layers"])
+                    self.assertEqual(result["template_structure"]["unused_budget"],5)
+                    self.assertEqual(result["template_structure"]["unreferenced_sprite_slots"],0)
+                    self.assertEqual(result["animation_validation"]["static_actions"],[])
+                    self.assertEqual(result["template_structure"]["max_sprite_dimensions"],
+                                     [8 if size[0]%2==0 else 7,10 if size[1]%2==0 else 9])
+                    if indexed:
+                        im=indexed_image(*indexed[0],palette)
+                    else:
+                        w,h,raw=rgba[0]; im=Image.frombytes("RGBA",(w,h),raw)
+                    for frame in info["frames"]:
+                        if not frame["layers"]:
+                            continue
+                        x,y=struct.unpack_from("<ii",data,frame["layers"][0])
+                        canvas=Image.new("RGBA",size,(0,0,0,0))
+                        canvas.alpha_composite(im,(x-im.width//2+size[0]//2,
+                                                   y-im.height//2+2*(size[1]//2)))
+                        expected=Image.new("RGBA",size,(0,0,0,0))
+                        expected.alpha_composite(originals[frame["frame"]])
+                        self.assertEqual(canvas.tobytes(),expected.tobytes())
+                    # El compositor de la aplicación tiene que reconstruir las
+                    # posiciones de cliente incluso con celdas recortadas.
+                    extracted=_extract_act_sequences(result["output_spr"],result["output_act"],root/"preview")
+                    ox,oy=extracted["canvas_origin"]
+                    for entry in extracted["frame_map"]:
+                        with Image.open(entry["file"]) as preview:
+                            canvas=Image.new("RGBA",size,(0,0,0,0))
+                            canvas.alpha_composite(preview.convert("RGBA"),
+                                                   (ox+size[0]//2,oy+2*(size[1]//2)))
+                        expected=Image.new("RGBA",size,(0,0,0,0))
+                        expected.alpha_composite(originals[entry["frame"]])
+                        self.assertEqual(canvas.tobytes(),expected.tobytes())
+                    before=Path(result["output_spr"]).read_bytes()
+                    scaled=scale_pair_to_real_height(result["output_spr"],result["output_act"],root,110,
+                                                     output_name="real",allow_raster_2x=False)
+                    self.assertEqual(scaled["scaling"]["spr_raster_factor"],1)
+                    self.assertEqual(Path(scaled["output_spr"]).read_bytes(),before)
+                    self.assertAlmostEqual(scaled["scaling"]["actual_visible_height_px"],
+                                           scaled["scaling"]["target_visible_height_px"],delta=1)
+
+    def test_rle_only_when_smaller_and_representable(self):
+        self.assertEqual(_spr_encoding([(32,32,bytes(1024))]),0x0201)
+        self.assertEqual(_spr_encoding([(32,32,b"\x01"*1024)]),0x0200)
+        self.assertEqual(_spr_encoding([(256,256,b"\x01"*65536)]),0x0200)
+        self.assertEqual(_spr_encoding([]),0x0200)
+        # Una celda demasiado larga inhibe RLE para el archivo completo.
+        self.assertEqual(_spr_encoding([(256,256,b"\x01"*65536),
+                                        (256,256,bytes(65536))]),0x0200)
+
+    def test_compacts_quantized_duplicates_in_mixed_bank(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            template=self._test_template(root,2,1,sequence=[0,1,2])
+            folder=root/"frames"/"action_000";folder.mkdir(parents=True)
+            for i in range(3):
+                im=Image.new("RGBA",(32,32),(0,0,0,0))
+                ImageDraw.Draw(im).rectangle((5,5,14,14),fill=(100+i,20,20,255))
+                im.save(folder/f"frame_{i:04d}.png")
+            with patch("template_builder._to_indices",side_effect=lambda im,pal: b"\x01"*(im.width*im.height)):
+                result=build_template_pair(folder.parent,template,root,"mixed")
+            _,indexed,rgba,_=read_spr(result["output_spr"])
+            self.assertEqual((len(indexed),len(rgba)),(1,1))
+            self.assertEqual(result["template_structure"]["encoded_duplicates_removed"],1)
+            self.assertEqual(result["template_structure"]["unreferenced_sprite_slots"],0)
+            self.assertEqual(result["act_frames"],3)
+
+    def test_identical_rendered_cells_in_both_banks_share_indexed_cell(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            template=self._test_template(root,1,1,sequence=[0,1])
+            folder=root/"frames"/"action_000";folder.mkdir(parents=True)
+            for i,red in enumerate([250,255]):
+                im=Image.new("RGBA",(16,16),(0,0,0,0))
+                ImageDraw.Draw(im).rectangle((4,4,9,9),fill=(red,0,0,255))
+                im.save(folder/f"frame_{i:04d}.png")
+            palette=bytes((0,0,0,0))+bytes((255,0,0,255))*255
+            with patch("template_builder._build_palette",return_value=palette):
+                result=build_template_pair(folder.parent,template,root,"merged")
+            _,indexed,rgba,_=read_spr(result["output_spr"])
+            self.assertEqual((len(indexed),len(rgba)),(1,0))
+            self.assertEqual(result["template_structure"]["encoded_duplicates_removed"],1)
+            self.assertEqual(result["act_frames"],2)
+
+    def test_rle_roundtrip_reduces_actual_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            template=self._test_template(root,6,0,sequence=[0])
+            folder=root/"frames"/"action_000";folder.mkdir(parents=True)
+            im=Image.new("RGBA",(160,160),(0,0,0,0))
+            ImageDraw.Draw(im).line((14,20,110,130),fill=(200,40,50,255),width=2)
+            im.save(folder/"frame_0000.png")
+            result=build_template_pair(folder.parent,template,root,"compressed")
+            ver,indexed,_,_=read_spr(result["output_spr"])
+            self.assertEqual(ver,0x0201)
+            stats=result["template_structure"]
+            self.assertGreater(stats["rle_saved_bytes"],0)
+            self.assertEqual(Path(result["output_spr"]).stat().st_size,stats["spr_bytes"])
+            self.assertEqual(len(indexed),1)
 
 
 if __name__=="__main__":

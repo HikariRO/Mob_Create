@@ -181,6 +181,7 @@ def scale_pair_to_real_height(
     output_name=None,
     overwrite=False,
     calibration=None,
+    allow_raster_2x=True,
 ):
     """Escala el tamaño visible con la calibración común y texturas seguras.
 
@@ -218,9 +219,11 @@ def scale_pair_to_real_height(
     # de lienzo; el ACT aplica toda diferencia de escala visual restante.
     # No se reduce una textura existente ni se escribe un SPR mayor que 256
     # px si su tamaño original ya era compatible con ese límite conservador.
+    # Los SPR recién generados y compactados pueden excluir el 2x adicional:
+    # conservan su resolución de origen y el tamaño físico se ajusta vía ACT.
     raster_factor = 1.0
     scaled_indexed, scaled_rgba = indexed, rgba
-    if all(max(w, h) * 2 <= MAX_NEW_TEXTURE_DIMENSION
+    if allow_raster_2x and all(max(w, h) * 2 <= MAX_NEW_TEXTURE_DIMENSION
                              for w, h, _ in indexed + rgba):
         candidate_indexed = [_scale_indexed_frame(w, h, pixels, 2.0)
                              for w, h, pixels in indexed]
@@ -285,6 +288,7 @@ def scale_pair_to_real_height(
             "actual_visible_height_px": actual_visible_height,
             "factor": round(factor, 6),
             "spr_raster_factor": raster_factor,
+            "allow_raster_2x": allow_raster_2x,
             "act_layer_factor": round(layer_factor, 6),
             "size_lookup": size_info or {},
             "formula": "target_px = min_px + (height_cm - min_cm) * (max_px - min_px) / (max_cm - min_cm); factor = target_px / source_visible_height_px",

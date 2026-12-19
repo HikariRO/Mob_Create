@@ -38,6 +38,7 @@ def analyze_pair(spr_path, act_path):
         visual_refs = []
         layer_count = 0
         for frame in frames:
+            frame_visual = []
             for layer_offset in frame["layers"]:
                 layer_count += 1
                 sprite_index = int.from_bytes(act_data[layer_offset + 8:layer_offset + 12], "little", signed=True)
@@ -47,17 +48,24 @@ def analyze_pair(spr_path, act_path):
                 if sprite_index < 0:
                     continue
                 absolute_index = sprite_index if sprite_type == 0 else len(indexed) + sprite_index
-                if absolute_index >= len(frame_hashes):
+                if sprite_type not in (0,1) or sprite_index >= len(indexed if sprite_type == 0 else rgba):
                     invalid_refs.append({
                         "action": action_index, "frame": frame["frame"],
                         "sprite_index": sprite_index, "sprite_type": sprite_type
                     })
                     continue
                 sprite_refs.append((sprite_type, sprite_index))
-                visual_refs.append(frame_hashes[absolute_index])
-        unique_visuals = len(set(visual_refs))
-        sequence_signature = tuple(sprite_refs)
-        if sequence_signature:
+                # Una misma celda puede saltar, girar o cambiar de posición
+                # en ACT sin cambiar su hash SPR. Comparar frames compuestos,
+                # no solo índices de celdas, para no marcar ese movimiento como estático.
+                geometry = (act_data[layer_offset:layer_offset+8] +
+                            act_data[layer_offset+12:layer_offset+min(32,info["layer_size"])] +
+                            act_data[layer_offset+36:layer_offset+info["layer_size"]])
+                frame_visual.append((frame_hashes[absolute_index],geometry))
+            visual_refs.append(tuple(frame_visual))
+        unique_visuals = len(set(visual_refs)) if sprite_refs else 0
+        sequence_signature = tuple(visual_refs)
+        if sprite_refs:
             sequence_groups.setdefault(sequence_signature, []).append(action_index)
         item = {
             "action": action_index,
@@ -65,7 +73,7 @@ def analyze_pair(spr_path, act_path):
             "layers": layer_count,
             "sprite_references": len(sprite_refs),
             "unique_visual_frames": unique_visuals,
-            "visually_static": bool(frames) and unique_visuals <= 1,
+            "visually_static": bool(sprite_refs) and unique_visuals <= 1,
             "empty": not frames or not sprite_refs,
         }
         if item["visually_static"]:

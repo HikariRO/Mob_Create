@@ -1,6 +1,15 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.21.1
+
+- Las imágenes SPR de la plantilla pasan a ser un límite máximo por banco, no un número obligatorio. No se crean celdas de relleno ni se dejan imágenes sin referencia ACT.
+- Se recorta la transparencia exterior de cada pose y se conserva la posición del centro de la capa ACT, incluida la paridad del lienzo. Las poses que solo se desplazan reutilizan una imagen SPR; se conserva su movimiento en los offsets ACT. También se eliminan duplicados después de cuantizar.
+- Los SPR se exportan como 2.1 (RLE) si todos los tamaños comprimidos son representables y el archivo resulta menor; en otro caso se usa 2.0. No se modifica la resolución de la pose para ahorrar bytes.
+- Los ACT conservan acciones, frames (incluidos vacíos) e intervalos. El diagnóstico considera la posición y geometría de capas, no solo el índice SPR; el compositor de vista previa respeta el centro ACT.
+- Al regenerar desde plantilla y adaptar a tamaño real no se duplica de nuevo el tamaño de las texturas compactas: se ajusta mediante ACT. El escalado de SPR/ACT existentes conserva su comportamiento anterior.
+- El informe muestra el peso SPR real, formato, celdas usadas frente al límite y el resultado de la comprobación temporal.
+
 ### 6.21.0
 
 - NUEVO DESDE PLANTILLA clasifica automáticamente cada mob del lote mediante perfiles locales editables: cuerpo a cuerpo, distancia, saltarín, terrestre, volador y flotante.
@@ -194,7 +203,7 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
-#### Nuevo desde plantilla (6.21.0)
+#### Nuevo desde plantilla (6.21.1)
 
 En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente.
 
@@ -209,7 +218,7 @@ En el procesamiento masivo no se solicita un arquetipo común: cada mob seleccio
 
 La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. El proceso de animación de mobs existentes es completamente local. El flujo de tamaño real puede seguir consultando alturas públicas si no están almacenadas.
 
-Se conserva el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla, aunque sus capas originales se sustituyen por poses compuestas del mob de entrada. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
+Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas originales se sustituyen por poses compuestas del mob de entrada. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
 
 ### CREAR DESDE IMAGEN (preparación)
 La tercera pestaña incorpora la selección de una imagen local desde el PC o la introducción de una URL. Esta parte es únicamente la base de interfaz: el botón de generación permanece desactivado hasta implementar y validar el flujo completo.
@@ -226,7 +235,7 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 ### CREAR DESDE CERO
 Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Antes de generar, se propone una plantilla oficial local según el perfil; puedes cambiarla manualmente. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT usando la estructura del ACT oficial seleccionado.
 
-La plantilla aporta el presupuesto de imágenes SPR por banco y sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
+La plantilla aporta el límite máximo de imágenes SPR por banco y sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
 
 No hay que elegir carpetas ni proporcionar un SPR/ACT de entrada del personaje nuevo; la plantilla oficial se selecciona desde el catálogo local. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente.
 

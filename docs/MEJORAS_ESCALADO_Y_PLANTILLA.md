@@ -38,9 +38,9 @@ Las cifras corresponden a las parejas del catálogo actual y se calculan leyendo
 1. El perfil se resuelve por excepción explícita, identidad del catálogo (151 Pokémon originales) o una regla de nombre no ambigua. Si no hay perfil o plantilla compatible, se informa el error de ese mob y se continúa el lote. En modo individual se permite la selección manual.
 2. Se extraen las poses de reposo direccionales del material de ENTRADA. Si no están todas, se registra la dirección usada como fallback. No se consultan imágenes en Internet.
 3. Se componen las poses de la plantilla en un lienzo común. OpenCV calcula flujo óptico Farneback por dirección y fotograma y lo aplica exclusivamente a los píxeles de ENTRADA. Se reutilizan resultados de poses repetidas para reducir cálculo.
-4. Se seleccionan poses representativas para respetar la cantidad de imágenes indexadas y RGBA de la plantilla. Cada fotograma visible referencia una de esas celdas; se priorizan poses de la dirección correspondiente. Si hay menos poses únicas que celdas disponibles, se registran celdas sobrantes duplicadas que no tienen que estar referenciadas.
-5. Se escribe un SPR 2.0 y ACT 2.5 que conservan exactamente los conteos de ambos bancos SPR, índices de acción, número y orden de fotogramas por acción (incluidos vacíos) e intervalos de la plantilla. Cada frame visible usa una capa compuesta con dimensiones explícitas. No se copian capas, arte, paleta, anclajes, sonidos ni eventos de la plantilla.
-6. Se reabren los archivos, se verifican conteos, intervalos y referencias SPR. La estructura exacta no garantiza calidad visual: las poses son aproximadas y requieren comprobarse en el cliente.
+4. Desde 6.21.1 se recorta la transparencia exterior sin reescalar ni cambiar el punto de apoyo. Se conserva la paridad de cada dimensión (hasta un píxel transparente de seguridad) y se compensa el centro con los offsets ACT. Poses idénticas que solo se desplazan comparten una celda. Se seleccionan poses representativas si se excede el presupuesto de la plantilla y se eliminan duplicados tras cuantizar. Se permite usar menos celdas y no hay celdas de relleno ni sin referencia.
+5. Se escribe SPR 2.1 con compresión RLE si todas las longitudes codificadas caben en uint16 y el archivo completo es menor; si no, SPR 2.0. El ACT 2.5 conserva exactamente los índices de acción, número y orden de fotogramas por acción (incluidos vacíos) e intervalos; cada banco SPR tiene como máximo las celdas de la plantilla. Cada frame visible usa una capa compuesta con dimensiones explícitas y offset propio. No se copian capas, arte, paleta, anclajes, sonidos ni eventos de la plantilla.
+6. Se reabren los archivos y se verifican píxeles codificados, límites de ambos bancos, ausencia de celdas sin uso, conteos, posiciones, dimensiones, intervalos y referencias SPR. La estructura exacta no garantiza calidad visual: las poses son aproximadas y requieren comprobarse en el cliente.
 
 La salida conserva el nombre original y los originales de ENTRADA no se modifican. RESULTADOS contiene los pares SPR/ACT; el diagnóstico de cada ejecución queda en PROYECTOS/<nombre>/PLANTILLA/EJECUCIONES.
 
@@ -57,6 +57,8 @@ En `PERFILES_MOBS.json`, `archetypes` contiene las plantillas preferidas en orde
 
 Para añadir una plantilla, copia su pareja SPR/ACT a PLANTILLAS_MOB y añade su nombre base al perfil compatible o a una excepción. No es necesario instalar modelos de IA. La clasificación describe un movimiento representativo, no las estadísticas AttackRange del emulador. Para serpientes, criaturas acuáticas y otras siluetas especiales conviene añadir plantillas específicas.
 
+Al combinar generación con tamaño real se mantiene el SPR compacto sin segunda ampliación raster; toda diferencia restante de tamaño se aplica a los multiplicadores ACT. No afecta al modo de escalado directo de una pareja existente.
+
 ## Fuentes de datos
 
 - [PokéAPI](https://pokeapi.co/): altura de Pokédex en decímetros.
@@ -67,7 +69,7 @@ Para añadir una plantilla, copia su pareja SPR/ACT a PLANTILLAS_MOB y añade su
 ## Correcciones tras pruebas de usuario
 
 - **Tamaño real:** no extrae cada frame del ACT para volver a reconstruir un SPR. Conserva cada celda original o la amplía una sola vez (2x seguro), conserva paleta y cantidad de imágenes, y aplica la geometría y los multiplicadores de capa ACT según la calibración visual. El número de acciones y frames ACT debe ser idéntico antes y después.
-- **Nuevo desde plantilla:** conserva los conteos SPR y la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles de las poses proceden de ENTRADA.
+- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles de las poses proceden de ENTRADA.
 - **Nombres:** los archivos SPR/ACT de salida conservan el nombre base original, sin sufijos `_REAL` ni `_TEMPLATE`. Si ya existen, la interfaz pregunta antes de reemplazarlos; nunca modifica ENTRADA.
 - **RESULTADOS:** únicamente los dos archivos SPR y ACT; informes y caché permanecen en PROYECTOS.
 

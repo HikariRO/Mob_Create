@@ -80,9 +80,11 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None, actio
             rotation = int.from_bytes(act_data[offset + 28:offset + 32], "little", signed=True)
             if rotation:
                 layer_image = layer_image.rotate(-rotation, resample=Image.Resampling.BICUBIC, expand=True)
-            # Mantener el centro de la capa en su coordenada ACT al aplicar escala/rotación.
-            x -= (layer_image.width - original_width) // 2
-            y -= (layer_image.height - original_height) // 2
+            # ACT guarda el centro de la capa. Convertir a esquina superior
+            # izquierda después de escalar/rotar; imprescindible al reutilizar
+            # celdas recortadas de dimensiones distintas en la vista previa.
+            x -= layer_image.width // 2
+            y -= layer_image.height // 2
             layers.append((layer_image, x, y))
         if not layers:
             composed.append((frame, []))
@@ -871,13 +873,13 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "reason": "Se conservan los índices y tiempos ACT originales; no se asignan nombres semánticos sin un perfil verificado.",
             "assigned_slots": template_mapping["assigned_slots"] if template_mapping else {},
             "unassigned_slots": template_mapping["missing_slots"] if template_mapping else list(range(selected_template["source_actions"])),
-            "structure_policy": "exact_sprite_bank_and_act_timing_with_composed_layers",
+            "structure_policy": "bounded_compact_sprite_banks_and_exact_act_timing_with_composed_layers",
         } if selected_template else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
-            "La transferencia 2D produce aproximaciones, no poses anatómicas nuevas verificadas. El resultado debe inspeccionarse; la igualdad de cupos no garantiza calidad de animación.",
+            "La transferencia 2D produce aproximaciones, no poses anatómicas nuevas verificadas. El resultado debe inspeccionarse; respetar los cupos no garantiza calidad de animación.",
             "La plantilla aporta sus índices ACT, sus intervalos y un campo de flujo óptico local para transferir movimiento. No se copian sus píxeles. La transferencia 2D requiere una silueta compatible y no garantiza anatomía natural en mobs de morfología distinta."
         ]
     }
@@ -991,7 +993,7 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
                                           "unassigned_slots": mapping["missing_slots"]})
     result["reference_source_type"] = "local_existing_spr_act"
     result["reference_folder"] = str(project / "POSES_ORIGINALES")
-    result["generation_method"] = "local_optical_flow_and_exact_template_counts"
+    result["generation_method"] = "local_optical_flow_compact_sprite_banks_and_exact_act_timing"
     result["template_motion_transfer"] = mapping["motion_transfer"]
     result["direction_fallbacks"] = mapping.get("direction_fallbacks", [])
     result["classification"] = {k:v for k,v in (classification or {"source":"manual"}).items() if k != "pair"}

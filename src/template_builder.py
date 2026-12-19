@@ -1,7 +1,7 @@
-"""Empaquetado local de poses nuevas con los cupos SPR/ACT de una referencia.
+"""Empaquetado local de poses nuevas con límites SPR y tiempos ACT de referencia.
 
-No copia imágenes de la plantilla ni pretende reproducir sus capas anatómicas.
-Las poses compuestas del personaje nuevo se asignan a un banco de tamaño fijo.
+La identidad visual procede de las poses generadas del personaje, no del arte de
+la plantilla. Recortar y reutilizar las celdas no cambia el centro de cada frame.
 """
 from __future__ import annotations
 
@@ -13,20 +13,49 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from hikariro_toolkit import read_spr, parse_act, write_spr, _build_palette, _to_indices
+from hikariro_toolkit import read_spr, parse_act, write_spr, encode_rle, _build_palette, _to_indices
 from mob_builder import safe_name, _build_act
 from animation_validator import analyze_pair
 
 
-def _feature(image):
-    small = np.asarray(image.resize((20, 20), Image.Resampling.BOX), dtype=np.float32) / 255
+def _trim_pose(image):
+    """Recorta transparencia y devuelve la nueva posición ACT, sin desplazar píxeles.
+
+    Conserva la paridad de cada dimensión del lienzo (como máximo un píxel
+    transparente extra): así el centro de la capa se compensa con enteros aun
+    cuando el cliente centre las imágenes en coordenadas de medio píxel.
+    """
+    bbox = image.getchannel("A").getbbox()
+    if bbox is None:
+        raise ValueError("El frame generado no contiene figura visible.")
+    left, top, right, bottom = bbox
+    width, height = image.size
+    right += (width - (right - left)) % 2
+    bottom += (height - (bottom - top)) % 2
+    cropped = image.crop((left, top, right, bottom))
+    # RGB oculto bajo alfa cero no representa una pose diferente.
+    pixels = np.array(cropped, dtype=np.uint8)
+    pixels[pixels[:, :, 3] == 0] = 0
+    cropped = Image.fromarray(pixels, "RGBA")
+    x = left + cropped.width // 2 - width // 2
+    y = -(height // 2) + top + cropped.height // 2 - height // 2
+    return cropped, (x, y)
+
+
+def _feature(image, dimensions):
+    # Alinear centros y preservar el tamaño relativo: no estirar cada silueta
+    # hasta 20x20 (confundiría poses pequeñas y grandes de una misma forma).
+    canvas = Image.new("RGBA", dimensions, (0, 0, 0, 0))
+    canvas.paste(image, ((dimensions[0]-image.width)//2, (dimensions[1]-image.height)//2))
+    small = np.asarray(canvas.resize((20, 20), Image.Resampling.BOX), dtype=np.float32) / 255
     alpha = small[:, :, 3:4]
     return np.concatenate((small[:, :, :3] * alpha, alpha * 2), axis=2).ravel()
 
 
 def _choose_bank(images, groups, count):
     """Farthest-point sampling reproducible; al menos una vista por dirección."""
-    features = np.stack([_feature(image) for image in images])
+    dimensions = (max(im.width for im in images), max(im.height for im in images))
+    features = np.stack([_feature(image, dimensions) for image in images])
     chosen = []
     min_dist = np.full(len(images), np.inf, dtype=np.float32)
 
@@ -49,8 +78,47 @@ def _choose_bank(images, groups, count):
     return chosen, features
 
 
+def _compact_bank(bank):
+    """Elimina duplicados exactos del banco ya codificado y devuelve su remapeo."""
+    compact, lookup, mapping = [], {}, []
+    for entry in bank:
+        if entry not in lookup:
+            lookup[entry] = len(compact)
+            compact.append(entry)
+        mapping.append(lookup[entry])
+    return compact, mapping
+
+
+def _merge_identical_rgba(indexed, rgba, palette):
+    """Una celda RGBA idéntica a una indexada no requiere un segundo banco."""
+    if not indexed or not rgba:
+        return rgba, list(range(len(indexed), len(indexed)+len(rgba)))
+    colors = np.frombuffer(palette,dtype=np.uint8).reshape((256,4))
+    indexed_visuals = {(w,h,colors[np.frombuffer(pixels,dtype=np.uint8)].tobytes()): i
+                       for i,(w,h,pixels) in enumerate(indexed)}
+    compact, remap = [], []
+    for entry in rgba:
+        if entry in indexed_visuals:
+            remap.append(indexed_visuals[entry])
+        else:
+            remap.append(len(indexed)+len(compact))
+            compact.append(entry)
+    return compact, remap
+
+
+def _spr_encoding(indexed):
+    """SPR 2.1 solo si todas las longitudes caben en uint16 y reduce los bytes."""
+    if not indexed:
+        return 0x0200
+    lengths = [len(encode_rle(pixels)) for _, _, pixels in indexed]
+    if all(length <= 65535 for length in lengths) and (
+            sum(lengths) + 2 * len(indexed) < sum(len(pixels) for _, _, pixels in indexed)):
+        return 0x0201
+    return 0x0200
+
+
 def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None):
-    """Conserva el número de celdas/bancos, acciones, frames (incluidos vacíos) y tiempos.
+    """Limita ambos bancos SPR y conserva acciones, frames (incluidos vacíos) y tiempos.
 
     La salida ACT 2.5 usa una capa compuesta por frame; no se atribuyen al nuevo
     personaje las armaduras, armas, sonidos ni efectos de la plantilla.
@@ -58,29 +126,29 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
     template_spr, template_act = map(Path, template_pair)
     _, original_indexed, original_rgba, _ = read_spr(template_spr)
     template_bytes, info = parse_act(template_act)
-    sprite_budget = len(original_indexed) + len(original_rgba)
+    indexed_budget, rgba_budget = len(original_indexed), len(original_rgba)
+    sprite_budget = indexed_budget + rgba_budget
     if not sprite_budget:
         raise ValueError("La plantilla no contiene celdas SPR.")
     images, group_sets, hashes, positions = [], [], {}, {}
     sequences = [[] for _ in range(info["actions"])]
+    offsets = [[] for _ in range(info["actions"])]
     frame_counts = [0] * info["actions"]
     for frame in info["frames"]:
         action = frame["action"]
         frame_counts[action] += 1
         path = Path(frames_dir) / f"action_{action:03d}" / f"frame_{frame['frame']:04d}.png"
-        if not path.is_file():
-            # Los frames sin capa visible de plantilla permanecen vacíos.
-            # Un frame con referencias reales no debe desaparecer silenciosamente.
-            visible = any(struct.unpack_from("<i", template_bytes, off + 8)[0] >= 0
-                          for off in frame["layers"])
-            if visible:
-                raise RuntimeError(f"No se generó el frame {action}:{frame['frame']} de la plantilla.")
+        visible = any(struct.unpack_from("<i", template_bytes, off + 8)[0] >= 0
+                      for off in frame["layers"])
+        if not visible:
             sequences[action].append(None)
+            offsets[action].append(None)
             continue
+        if not path.is_file():
+            raise RuntimeError(f"No se generó el frame {action}:{frame['frame']} de la plantilla.")
         with Image.open(path) as opened:
             picture = opened.convert("RGBA")
-        if picture.getchannel("A").getbbox() is None:
-            raise RuntimeError(f"El frame generado {path.name} no contiene figura visible.")
+        picture, xy = _trim_pose(picture)
         key = (picture.size, hashlib.sha256(picture.tobytes()).digest())
         index = hashes.get(key)
         if index is None:
@@ -91,13 +159,14 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
         group_sets[index].add(action % 8)
         positions[(action,len(sequences[action]))] = index
         sequences[action].append(index)
+        # La traslación se almacena en ACT, no como una celda SPR adicional.
+        offsets[action].append(xy)
     if not images:
         raise ValueError("No hay poses visibles para empaquetar.")
     chosen, features = _choose_bank(images, group_sets, sprite_budget)
     # Reducir solamente si hay más poses distintas que celdas de referencia.
     # Buscar la pose más cercana de la misma dirección para no cambiar la vista.
     selected_features = features[chosen]
-    # Evitar una matriz de 1000 x 1000 x 1600; solo distancias por pose.
     mapping = {}
     chosen_lookup = {original: i for i, original in enumerate(chosen)}
     for (action, pos), original in positions.items():
@@ -114,22 +183,28 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
             idx = mapping[cache_key]
         sequences[action][pos] = idx
     bank = [images[i] for i in chosen]
-    # Los slots SPR que no tienen una pose distinta son deliberadamente no
-    # referenciados. No se añade movimiento ficticio al ACT para rellenarlos.
-    spare = sprite_budget - len(bank)
-    if spare:
-        bank.extend(bank[i % len(chosen)].copy() for i in range(spare))
-    indexed_count = len(original_indexed)
+    # El límite es un máximo, nunca se crean celdas de relleno.
+    indexed_count = min(indexed_budget, len(bank))
     palette = _build_palette(bank[:indexed_count])
     indexed = [(im.width, im.height, _to_indices(im, palette)) for im in bank[:indexed_count]]
     rgba = [(im.width, im.height, im.tobytes()) for im in bank[indexed_count:]]
     if any(not any(data) for _,_,data in indexed):
         raise RuntimeError("Una celda indexada quedó transparente tras cuantizar.")
+    # La cuantización puede volver idénticas dos poses distintas en RGBA.
+    indexed, indexed_remap = _compact_bank(indexed)
+    rgba, rgba_remap = _compact_bank(rgba)
+    rgba, cross_remap = _merge_identical_rgba(indexed, rgba, palette)
+    remap = indexed_remap + [cross_remap[index] for index in rgba_remap]
+    sequences = [[None if i is None else remap[i] for i in seq] for seq in sequences]
     intervals = [struct.unpack_from("<f", template_bytes, info["intervals_off"] + i * 4)[0]
                  for i in range(info["actions"])]
-    sprite_types = [0] * indexed_count + [1] * len(rgba)
-    out_act = _build_act(sequences, [im.size for im in bank],
-                         actions=info["actions"], intervals=intervals, sprite_types=sprite_types)
+    sprite_types = [0] * len(indexed) + [1] * len(rgba)
+    dimensions = [(w,h) for w,h,_ in indexed + rgba]
+    out_act = _build_act(sequences, dimensions, actions=info["actions"], intervals=intervals,
+                         sprite_types=sprite_types, frame_offsets=offsets)
+    version = _spr_encoding(indexed)
+    # Cabecera SPR 2.x y paleta fija, más dimensiones y píxeles por celda.
+    uncompressed_bytes = 8 + 1024 + sum(4 + len(pixels) for _,_,pixels in indexed + rgba)
     name = safe_name(output_name)
     output = Path(root) / "RESULTADOS"
     output.mkdir(parents=True, exist_ok=True)
@@ -138,14 +213,19 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
         raise FileExistsError(f"Ya existe {name} en RESULTADOS.")
     with tempfile.TemporaryDirectory(prefix="template_", dir=output) as temp:
         temp_spr, temp_act = Path(temp)/spr_path.name, Path(temp)/act_path.name
-        # 2.0 sin RLE evita el desbordamiento de longitud de celdas en SPR 2.1.
-        write_spr(temp_spr, 0x0200, indexed, rgba, palette)
+        write_spr(temp_spr, version, indexed, rgba, palette)
         temp_act.write_bytes(out_act)
-        _, check_idx, check_rgba, _ = read_spr(temp_spr)
+        check_ver, check_idx, check_rgba, check_palette = read_spr(temp_spr)
         act_data, check = parse_act(temp_act)
+        if (check_ver, check_idx, check_rgba, check_palette) != (version,indexed,rgba,palette):
+            raise RuntimeError("La lectura del SPR no coincide con los píxeles codificados.")
         output_counts = [0] * check["actions"]
+        referenced = set()
         for frame in check["frames"]:
-            output_counts[frame["action"]] += 1
+            action, pos = frame["action"], frame["frame"]
+            output_counts[action] += 1
+            if len(frame["layers"]) != int(sequences[action][pos] is not None):
+                raise RuntimeError("No se conservaron los frames vacíos de la plantilla.")
             for offset in frame["layers"]:
                 index = struct.unpack_from("<i",act_data,offset+8)[0]
                 typ = struct.unpack_from("<i",act_data,offset+32)[0]
@@ -154,8 +234,15 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
                     raise RuntimeError("Referencia ACT/SPR inválida.")
                 if struct.unpack_from("<ii",act_data,offset+36)!=bank_data[index][:2]:
                     raise RuntimeError("Dimensiones ACT/SPR inválidas.")
-        if (len(check_idx),len(check_rgba),output_counts) != (indexed_count,len(original_rgba),frame_counts):
-            raise RuntimeError("La salida no conserva los cupos de la plantilla.")
+                if struct.unpack_from("<ii",act_data,offset) != offsets[action][pos]:
+                    raise RuntimeError("No se conservó la posición del frame recortado.")
+                absolute = index if typ == 0 else len(check_idx) + index
+                if absolute != sequences[action][pos]:
+                    raise RuntimeError("No se conservó el remapeo de las celdas SPR.")
+                referenced.add(absolute)
+        if (len(check_idx)>indexed_budget or len(check_rgba)>rgba_budget or
+                output_counts != frame_counts or len(referenced) != len(check_idx)+len(check_rgba)):
+            raise RuntimeError("La salida excede los cupos SPR, contiene celdas sin uso o altera los frames ACT.")
         if act_data[check["intervals_off"]:] != template_bytes[info["intervals_off"]:]:
             raise RuntimeError("Los intervalos ACT no coinciden con la plantilla.")
         validation = analyze_pair(temp_spr,temp_act)
@@ -163,29 +250,35 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
             raise RuntimeError("La validación encontró referencias ACT/SPR inválidas.")
         if not overwrite and (spr_path.exists() or act_path.exists()):
             raise FileExistsError(f"Ya existe {name} en RESULTADOS.")
+        spr_bytes = temp_spr.stat().st_size
         temp_spr.replace(spr_path)
         temp_act.replace(act_path)
-    referenced = {i for seq in sequences for i in seq if i is not None}
+    actual_cells = len(check_idx) + len(check_rgba)
     structure = {"source_spr": str(template_spr), "source_act": str(template_act),
                  "act_actions": info["actions"], "source_frames": len(info["frames"]),
                  "output_act_actions": check["actions"], "output_act_frames": len(check["frames"]),
-                 "frame_counts_per_action": frame_counts, "source_indexed_sprites": indexed_count,
-                 "source_rgba_sprites": len(original_rgba), "output_indexed_sprites": len(check_idx),
-                 "output_rgba_sprites": len(check_rgba), "exact_counts": True,
-                 "intervals_preserved": True, "spare_sprite_slots": spare,
-                 "unreferenced_sprite_slots": sprite_budget-len(referenced),
-                 "unique_candidate_poses": len(images), "retained_unique_poses": len(chosen),
-                 "composite_layers": True,
-                 "note": "Cupos y tiempo exactos; ACT 2.5 de capas compuestas, sin copiar efectos ni anatomía."}
+                 "frame_counts_per_action": frame_counts, "source_indexed_sprites": indexed_budget,
+                 "source_rgba_sprites": rgba_budget, "output_indexed_sprites": len(check_idx),
+                 "output_rgba_sprites": len(check_rgba), "within_sprite_budget": True,
+                 "exact_act_counts": True, "exact_counts": (len(check_idx),len(check_rgba)) == (indexed_budget,rgba_budget),
+                 "intervals_preserved": True, "unused_budget": sprite_budget-actual_cells,
+                 "spare_sprite_slots": 0, "unreferenced_sprite_slots": 0,
+                 "unique_candidate_poses": len(images), "retained_unique_poses": actual_cells,
+                 "encoded_duplicates_removed": len(bank)-actual_cells,
+                 "spr_version": f"0x{version:04X}", "spr_bytes": spr_bytes,
+                 "spr_bytes_uncompressed_cropped": uncompressed_bytes,
+                 "rle_saved_bytes": uncompressed_bytes-spr_bytes,
+                 "max_sprite_dimensions": [max(w for w,h in dimensions),max(h for w,h in dimensions)],
+                 "transparent_margins_trimmed": True, "composite_layers": True,
+                 "note": "Cupos SPR máximos, tiempos ACT exactos; capas compuestas sin copiar efectos ni anatomía."}
     report = {"new_mob":name, "created_with_template":True, "created_without_template":False,
               "indexed_sprites":len(indexed),"rgba_sprites":len(rgba),"source_pngs":len(positions),
-              "act_actions":check["actions"], "act_frames":len(check["frames"]),
+              "act_actions":check["actions"],"act_frames":len(check["frames"]),
               "output_spr":str(spr_path), "output_act":str(act_path), "template_structure":structure,
               "animation_validation":validation, "animation_complete":False,
               "output_integrity":{"valid":True,"issues":[]},
-              "note":"Validación estructural exacta; la calidad de movimiento requiere prueba visual."}
+              "note":"Cupos SPR y tiempos ACT verificados; la calidad de movimiento requiere prueba visual."}
     if progress:
-        progress(f"SPR: {len(indexed)} indexadas + {len(rgba)} RGBA; ACT: {check['actions']} acciones y {len(check['frames'])} frames; cupos verificados.")
-        if spare:
-            progress(f"{spare} celdas de reserva sin pose distinta: no se añaden frames ficticios al ACT.")
+        progress(f"SPR: {actual_cells}/{sprite_budget} imágenes, {spr_bytes/1024:.1f} KiB "
+                 f"({'RLE' if version==0x0201 else 'sin RLE'}); ACT: {check['actions']} acciones y {len(check['frames'])} frames intactos.")
     return report

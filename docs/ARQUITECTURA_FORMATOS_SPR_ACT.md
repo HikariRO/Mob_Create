@@ -184,14 +184,14 @@ La calibración global de `ESCALA_TAMANO_REAL.json` establece dos referencias: 2
 
 Este modo separa la identidad del mob nuevo de la estructura de animación oficial. La plantilla no debe limitarse a aportar el número de acciones y frames: sus fotogramas compuestos son también la fuente del movimiento.
 
-Flujo vigente desde 6.21.0:
+Flujo vigente desde 6.21.1:
 1. Leer la pareja SPR/ACT oficial seleccionada y extraer todos sus fotogramas visibles, agrupados por índice de acción, respetando el orden de frames.
 2. Componer las capas ACT de cada frame en un lienzo común y conservar los índices de acción y sus intervalos.
 3. Clasificar automáticamente cada mob según PERFILES_MOBS.json y preparar sus poses base a partir de su propia pareja de ENTRADA, sin conexión.
 4. Calcular el flujo óptico denso Farneback entre la pose neutra de cada dirección y cada frame de la acción.
 5. Aplicar el campo de desplazamiento al sprite del personaje nuevo mediante remapeo de píxeles. No se copian píxeles, paleta ni partes del mob plantilla.
 6. Escribir una secuencia PNG independiente por cada índice ACT que tenga frames visibles. Se conservan el número de frames por acción, el orden, los índices de acción y los intervalos originales.
-7. Seleccionar poses representativas y construir los dos bancos SPR con exactamente el número de celdas de la plantilla. Escribir ACT 2.5 con una capa compuesta por frame visible; los frames vacíos se conservan. Se verifican ambos bancos, índices, conteos, intervalos y dimensiones antes de exportar. No se conservan anclajes, eventos, sonidos ni la topología multicapa del ACT de plantilla.
+7. Recortar la transparencia exterior, conservar la paridad del lienzo, compensar los centros ACT y reutilizar las celdas idénticas incluso cuando solo cambie su desplazamiento. Seleccionar poses representativas si hay más que el máximo de celdas por banco de la plantilla; eliminar duplicados codificados y no añadir relleno. Exportar SPR 2.1 si RLE reduce el peso y sus longitudes son representables, o 2.0 en otro caso. Escribir ACT 2.5 con una capa compuesta por frame visible; los frames vacíos se conservan. Se verifican ambos bancos, ausencia de celdas sin referencia, índices, conteos, intervalos, offsets y dimensiones antes de exportar. No se conservan anclajes, eventos, sonidos ni la topología multicapa del ACT de plantilla.
 
 Esta transferencia incluye las acciones especiales de plantillas grandes, no solo los primeros 40 slots. No se asignan etiquetas como caminar, ataque o muerte a índices no verificados: se conserva cada acción en su índice original. Si la plantilla contiene una acción de muerte, sus fotogramas alimentan esa acción del nuevo personaje.
 
@@ -278,10 +278,10 @@ Antes de modificar el tratamiento de SPR/ACT:
 **Principio esencial:** el SPR aporta las imágenes; el ACT decide cómo se ensamblan y animan. Cualquier operación debe mantener coherentes ambos lados de esa relación.
 
 
-## Retargeting de movimiento desde plantilla (6.21.0)
+## Retargeting de movimiento desde plantilla (6.21.1)
 
 En el flujo **Nuevo desde plantilla**, el programa extrae las secuencias compuestas de cada índice ACT y conserva el número de acciones, el orden de fotogramas y los intervalos originales. La plantilla no aporta píxeles de color al sprite nuevo: se calcula un campo de flujo óptico denso (OpenCV Farneback) entre la pose neutra de referencia y cada fotograma, y ese campo de desplazamiento se aplica a la imagen del personaje nuevo.
 
-El lienzo de salida se amplía a 160×160 para dejar margen a los desplazamientos y reducir recortes. Las secuencias se guardan como `action_NNN`, por lo que el constructor conserva los índices ACT originales. Se requiere `opencv-python-headless`.
+El lienzo intermedio es de 160×160 para dejar margen a los desplazamientos. El SPR final contiene solo celdas recortadas con compensación de posición en ACT; su paridad se conserva y no se altera su resolución. Las secuencias se guardan como `action_NNN`, por lo que el constructor conserva los índices ACT originales. Se requiere `opencv-python-headless`.
 
 **Límite importante:** el flujo óptico transfiere movimiento local 2D; no es un sistema de comprensión anatómica ni garantiza una pose natural para cualquier morfología. Debe usarse una plantilla compatible (Raydric para melee, Raydric Archer para ranged, Poporing para saltarines, Cramp para terrestres, Creamy para voladores y Crystal para flotantes). Las direcciones del ACT se conservan, pero si el personaje de origen solo tiene una vista, esa misma imagen base se utiliza como materia prima para todas las direcciones. La salida debe validarse visualmente en el cliente Ragnarok Online.
