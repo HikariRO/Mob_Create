@@ -10,7 +10,7 @@ from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
-from bulk_processor import process_all_mobs, process_new_mob, _extract_act_sequences
+from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences\nfrom size_scaler import scale_pair_to_real_height\nfrom creator import pokemon_height_cm
 
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
@@ -217,46 +217,120 @@ class App:
   if not messagebox.askyesno('Buscar todos los mobs',f'¿Buscar referencias online para los {len(names)} mobs detectados? El proceso puede tardar y guardará cada resultado en su propia carpeta.'):
    return
   self.start(f'Buscando referencias online para {len(names)} mobs...',lambda:search_all_mob_references(names,ROOT,progress=lambda m:self.q.put(('progress',m))))
+ def choose_operation(self):
+  win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
+  choice=tk.StringVar(value='')
+  self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
+  self.lab(win,'Elige una sola operación para el mob o para todo el lote.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
+  def finish(value):
+   choice.set(value); win.destroy()
+  self.btn(row,'ESCALADO 2X',lambda:finish('2x'),'#456078').pack(fill='x',padx=6,pady=4)
+  self.btn(row,'TAMAÑO REAL',lambda:finish('real'),GREEN).pack(fill='x',padx=6,pady=4)
+  self.btn(row,'NUEVO DESDE PLANTILLA',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
+  tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
+  win.wait_window()
+  return choice.get()
+
+ def real_size_settings(self,names):
+  messagebox.showinfo('Calibración nativa','Selecciona un personaje humano nativo del cliente HikariRO. No uses capturas de pantalla. Se medirá su SPR/ACT directamente.')
+  reference_spr=filedialog.askopenfilename(title='SPR humano nativo de referencia',initialdir=str(ROOT),filetypes=[('SPR','*.spr')])
+  if not reference_spr:return None
+  reference_act=filedialog.askopenfilename(title='ACT correspondiente al humano',initialdir=str(Path(reference_spr).parent),filetypes=[('ACT','*.act')])
+  if not reference_act:return None
+  if Path(reference_spr).stem.casefold()!=Path(reference_act).stem.casefold():
+   if not messagebox.askyesno('Pares distintos','Los nombres SPR y ACT no coinciden. ¿Seguro que pertenecen al mismo personaje?'):return None
+  ref_cm=simpledialog.askfloat('Altura de referencia','Altura real del personaje humano de referencia (cm):',initialvalue=170,minvalue=50,maxvalue=250,parent=self.root)
+  if ref_cm is None:return None
+  heights={}
+  for name in names:
+   try: height=pokemon_height_cm(name)
+   except Exception as exc:
+    self._log(f'{name}: no se pudo consultar la altura online ({exc}).')
+    height=None
+   if height is None:
+    height=simpledialog.askfloat('Altura del mob',f'No hay una altura online fiable para «{name}». Introduce su altura corporal en cm:',minvalue=1,maxvalue=3000,parent=self.root)
+    if height is None:return None
+   heights[name]=height
+  return {'reference_spr':reference_spr,'reference_act':reference_act,'reference_height_cm':ref_cm,'heights':heights}
+
  def one(self):
   sel=self.tree.selection()
   if not sel:
-   messagebox.showinfo('Selecciona un mob','Selecciona un mob de la lista.')
-   return
+   messagebox.showinfo('Selecciona un mob','Selecciona un mob de la lista.'); return
   item=next((x for x in self.items if x[0]==sel[0]),None)
   if not item:
-   messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.')
-   return
+   messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.'); return
   if not item[2]:
-   messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.')
-   return
-  output=OUT_DIR/f'{item[1].stem}.spr'
-  if (output.exists() or (OUT_DIR/f'{item[1].stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {item[1].stem}. ¿Quieres reemplazarla? El original de ENTRADA no se modifica.'):
-   return
-  self.start(f'Procesando {item[1].stem}: ampliando SPR a 2x y escalando coordenadas ACT...',
-    lambda:self.process_with_diagnostics(item[1],item[2]))
+   messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.'); return
+  mode=self.choose_operation()
+  if not mode:return
+  spr,act=item[1],item[2]
+  if mode=='2x':
+   output=OUT_DIR/f'{spr.stem}.spr'
+   if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
+   self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
+  elif mode=='real':
+   settings=self.real_size_settings([spr.stem])
+   if not settings:return
+   name=f'{spr.stem}_REAL'
+   if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
+    messagebox.showwarning('Salida existente',f'Ya existe {name} en RESULTADOS. Renombra o mueve esa salida antes de continuar.');return
+   self.start(f'Escalando {spr.stem} a tamaño real calibrado...',lambda:scale_pair_to_real_height(
+    spr,act,ROOT,settings['heights'][spr.stem],settings['reference_spr'],settings['reference_act'],settings['reference_height_cm'],
+    progress=lambda m:self.q.put(('progress',m)),output_name=name))
+  else:
+   name=f'{spr.stem}_TEMPLATE'
+   if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
+    messagebox.showwarning('Salida existente',f'Ya existe {name} en RESULTADOS. Renombra o mueve esa salida antes de continuar.');return
+   self.start(f'Generando {spr.stem} desde referencias y estructura ACT de su plantilla...',
+    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
   if not mobs:
-   messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.')
-   return
+   messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.');return
+  mode=self.choose_operation()
+  if not mode:return
   missing=[spr.name for spr,act in mobs if not act]
-  details=(f'\\n\\n{len(missing)} mob(s) no tienen ACT y se registrarán como error.' if missing else '')
-  if not messagebox.askyesno('Procesar todos los mobs',
-      f'¿Procesar los {len(mobs)} mobs?\\n\\nSe extraerán todas las acciones y fotogramas de cada ACT y se reconstruirán los pares SPR/ACT. Los originales no se modificarán.'+details):
-   return
   valid=[(spr,act) for spr,act in mobs if act]
-  existing=[spr.stem for spr,act in valid if (OUT_DIR/f'{spr.stem}.spr').exists() or (OUT_DIR/f'{spr.stem}.act').exists()]
-  existing_names=', '.join(existing[:8]) + ('...' if len(existing)>8 else '')
-  if existing and not messagebox.askyesno('Sobrescribir salidas existentes',f'Ya existen resultados para {len(existing)} mob(s): {existing_names}. ¿Quieres reemplazarlos? Los originales de ENTRADA no se modifican.'):
-   return
+  if mode=='2x':
+   details=(f'\\n\\n{len(missing)} mob(s) no tienen ACT y se registrarán como error.' if missing else '')
+   if not messagebox.askyesno('Procesar todos los mobs',f'¿Procesar los {len(mobs)} mobs con el escalado 2x original? Los originales no se modifican.'+details):return
+   existing=[spr.stem for spr,act in valid if (OUT_DIR/f'{spr.stem}.spr').exists() or (OUT_DIR/f'{spr.stem}.act').exists()]
+   if existing and not messagebox.askyesno('Sobrescribir salidas',f'Ya existen salidas para {len(existing)} mobs. ¿Quieres reemplazarlas?'):return
+   def job():
+    errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
+    result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
+    result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
+   self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
+  if mode=='real':
+   settings=self.real_size_settings([spr.stem for spr,act in valid])
+   if not settings:return
+   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}_REAL.{ext}').exists() for ext in ('spr','act'))]
+   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas _REAL que se reemplazarán. ¿Continuar?'):return
+   def job():
+    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
+    for index,(spr,act) in enumerate(valid,1):
+     try:
+      result=scale_pair_to_real_height(spr,act,ROOT,settings['heights'][spr.stem],settings['reference_spr'],settings['reference_act'],settings['reference_height_cm'],
+       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_REAL')
+      results.append({'mob':spr.stem,**result})
+     except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
+    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
+   self.start(f'Escalando {len(valid)} mobs a tamaño real...',job);return
+  collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}_TEMPLATE.{ext}').exists() for ext in ('spr','act'))]
+  if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas _TEMPLATE que se reemplazarán. ¿Continuar?'):return
+  if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias para {len(valid)} mobs y se tomará de cada ACT el número de acciones y sus intervalos. Solo se asignarán fotogramas reales encontrados; no se inventarán movimientos. ¿Continuar?'):return
   def job():
-   missing_errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
-   result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
-   result['errors']=missing_errors+result.get('errors',[])
-   result['total']=len(mobs)
-   return result
-  self.start(f'Procesando {len(mobs)} mobs: escalado automático 2x de SPR y coordenadas ACT...',job)
+   results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
+   for index,(spr,act) in enumerate(valid,1):
+    try:
+     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_TEMPLATE')
+     results.append({'mob':spr.stem,**result})
+    except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
+   return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
+  self.start(f'Generando {len(valid)} mobs con sus ACT como plantilla...',job)
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
