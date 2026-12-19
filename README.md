@@ -124,6 +124,16 @@ La referencia principal sobre cómo se relacionan los dos formatos, sus estructu
 - [Tamaño físico y generación desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md) — reglas específicas de esas operaciones.
 
 
+## Versión 6.17.0
+
+- Selector de arquetipo de animación para las operaciones NUEVO DESDE PLANTILLA y CREAR DESDE CERO.
+- Raydric queda como plantilla predeterminada para mobs humanoides de combate cuerpo a cuerpo.
+- Raydric Archer queda como plantilla predeterminada para mobs humanoides de ataque a distancia.
+- Poporing queda reservado como plantilla especializada para criaturas saltarinas o tipo slime.
+- La selección sigue siendo editable y permite elegir cualquier pareja SPR/ACT oficial disponible.
+- La selección predeterminada no sustituye silenciosamente una plantilla ausente por otra locomoción incompatible.
+- El catálogo sigue detectando PLANTILLAS_MOB y PLANTILLAS_NPC; las plantillas NPC no se ofrecen como patrón predeterminado para mobs.
+
 ## Versión 6.16.0
 
 - Procesamiento de mobs existentes SPR/ACT conservando todos los índices de acción y fotogramas originales, sin alterar los originales.
