@@ -1,6 +1,6 @@
 # CREAR DESDE IMAGEN
 
-## Flujo actual (6.26.0)
+## Flujo actual (6.27.0)
 
 1. Introducir el nombre del mob y seleccionar una imagen del PC o una URL HTTPS pública.
 2. Confirmar que la imagen es propia o que existe permiso para adaptarla.
@@ -22,7 +22,7 @@ Si Wikimedia está saturado o no responde, se reintenta un máximo de dos veces 
 
 El modo opcional de referencias consulta Wikimedia Commons primero y Openverse automáticamente si no obtiene una referencia elegible. Openverse admite acceso anónimo gratuito, sujeto a cuotas; la aplicación limita las consultas, respeta pausas ante fallos y no intenta eludir sus límites. Se conserva la ficha de origen, autor y licencia declarada; debe verificarse la información en origen antes de distribuir la imagen generada. No se usa un servicio generativo de IA.
 
-Los personajes de juegos de terceros conocidos por el catálogo no se reconstruyen. El modo de referencia estricta los informa como pendientes; el modo automático busca ilustraciones independientes por tipo de locomoción y, si no hay una apropiada, crea un diseño original procedural. Para criaturas originales, la búsqueda y selección es automática por nombre.
+Los personajes de juegos de terceros conocidos por el catálogo no se reconstruyen. El modo automático consulta sus nombres únicamente como catálogo informativo y los deja pendientes, sin descargar su arte ni sustituirlos por una criatura genérica. Para criaturas originales, la búsqueda y selección es automática por nombre.
 
 ## Limitaciones pendientes
 
@@ -30,4 +30,4 @@ Los personajes de juegos de terceros conocidos por el catálogo no se reconstruy
 - No hay editor de recorte/segmentación ni selección manual de múltiples vistas. En imágenes con fondo complejo debe prepararse previamente el personaje aislado.
 - La validación estructural no sustituye a la revisión visual en el cliente Ragnarok Online.
 
-Desde 6.26.0, NUEVO DESDE PLANTILLA aplica directamente el rig a una ilustración elegible si está disponible. Si falta material utilizable o Internet, continúa con el diseño original procedural. Consulta [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md).
+Desde 6.27.0, NUEVO DESDE PLANTILLA aplica directamente el rig a una ilustración elegible buscada por nombre y alias. Si falta material utilizable o Internet, queda pendiente sin generar otro diseño. Consulta [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md).

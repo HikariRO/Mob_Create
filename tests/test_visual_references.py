@@ -14,7 +14,7 @@ sys.path.insert(0,str(ROOT/"src"))
 from visual_references import import_visual_reference, search_visual_references, name_variants, import_reference_folder, missing_reference_message
 from bulk_processor import process_mob_from_template, process_image_mob, process_new_mob, process_template_batch, discover_official_templates
 from mob_profiles import load_profiles
-from visual_references import _openverse_query, _OpenverseUnavailable, MissingVisualReference
+from visual_references import _openverse_query, _OpenverseUnavailable, MissingVisualReference, _own_reference, _match_reference, _image_quality
 from size_scaler import load_real_size_calibration
 
 
@@ -183,6 +183,13 @@ class VisualReferenceTests(unittest.TestCase):
             download.assert_not_called()
             self.assertEqual(result["reference_count"],0)
             self.assertTrue(result["candidates"])
+            self.assertEqual(result["search_status"],"requires_original_design")
+            self.assertTrue(any("Roucoups" in q for q in result["search_variants"]))
+            self.assertTrue(any("pidgeotto" in q for q in result["search_variants"]))
+            self.assertTrue(all("image_url" not in candidate for candidate in result["candidates"]))
+            (root/"ENTRADA").mkdir()
+            (root/"ENTRADA"/"Poke_017_Roucoups.spr").touch()
+            self.assertIn("pidgeotto",[x.casefold() for x in name_variants("Roucoups",root)])
 
     def test_busy_commons_retries_then_recovers(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -266,8 +273,87 @@ class VisualReferenceTests(unittest.TestCase):
             self.assertEqual([i["mob"] for i in result["pending"]],names[2:])
             with patch("visual_references.get_json",side_effect=AssertionError("network")):
                 for name in names[:2]:
-                    refs=search_visual_references(name,root)
+                    refs=_own_reference(name,root)
                     self.assertEqual(refs["source_type"],"user_authorized_image")
+                    blocked=search_visual_references(name,root,catalogue_lookup=False)
+                    self.assertEqual(blocked["search_status"],"requires_original_design")
+                    self.assertEqual(blocked["reference_count"],0)
+
+    def test_clean_name_and_explicit_aliases_are_not_generic_synonyms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"ALIAS_REFERENCIAS.json").write_text(json.dumps({"aliases":{
+                "Elven Tree":["Arbol Élfico","Elvenwood Sentinel"]}}),encoding="utf-8")
+            self.assertEqual(name_variants("Mob_001_ElvenTree.spr",root),
+                             ["Elven Tree","Arbol Élfico","Elvenwood Sentinel"])
+            self.assertEqual(name_variants("Mobster",root),["Mobster"])
+            self.assertEqual(name_variants("Mob_003_Golem2",root),["Golem2"])
+            (root/"ALIAS_REFERENCIAS.json").write_text(json.dumps({"aliases":{
+                "Elven Tree":["Forest Sentinel"],"Stone Tree":["Forest Sentinel"]}}),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"ambiguo"):
+                name_variants("Elven Tree",root)
+
+    def test_alias_search_ranks_exact_and_rejects_partial_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"ALIAS_REFERENCIAS.json").write_text(json.dumps({"aliases":{
+                "Moss beast":["Verdant guardian"]}}),encoding="utf-8")
+            titles=["File:Baby Moss beast illustration.png","File:Moss beast and stone beast drawing.png",
+                    "File:Moss beast fan-art.png","File:Verdant guardian full body illustration.png"]
+            def download(url,path,**kwargs):sample_image(path.with_suffix(".png"));path.with_suffix(".png").rename(path)
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.get_json",return_value={"query":{"pages":[page(t) for t in titles]}}), \
+                 patch("visual_references._download_image",side_effect=download) as fetch:
+                result=search_visual_references("Mob_001_MossBeast",root,quick=True)
+            self.assertEqual(result["reference_count"],1)
+            self.assertEqual(result["references"][0]["matched_name"],"Verdant guardian")
+            self.assertEqual(fetch.call_count,1)
+            self.assertEqual([r["selection_status"] for r in result["candidates"]],
+                             ["nombre_no_coincidente","nombre_no_coincidente","contenido_de_juego_o_no_apto","downloaded"])
+
+    def test_quick_mode_tries_multiple_ranked_figures_and_prefers_full_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            titles=["File:Moss beast portrait illustration.png","File:Moss beast full body illustration.png",
+                    "File:Moss beast isolated drawing.png"]
+            pages=[page(t) for t in titles]
+            for i,p in enumerate(pages):p["imageinfo"][0]["url"]=f"https://upload.wikimedia.org/art{i}.png"
+            def download(url,path,**kwargs):
+                if url.endswith("art1.png"):
+                    im=Image.new("RGBA",(100,100));d=ImageDraw.Draw(im)
+                    d.rectangle((0,0,20,20),fill="red");d.rectangle((70,70,90,90),fill="red")
+                    im.save(path,format="PNG")
+                elif url.endswith("art2.png"):
+                    im=Image.new("RGBA",(180,180));ImageDraw.Draw(im).ellipse((10,10,169,169),fill="blue");im.save(path,format="PNG")
+                else:
+                    sample_image(path.with_suffix(".png"));path.with_suffix(".png").rename(path)
+            with patch("visual_references._commons_available_after",0), \
+                 patch("visual_references.get_json",return_value={"query":{"pages":pages}}), \
+                 patch("visual_references._download_image",side_effect=download) as fetch:
+                result=search_visual_references("Moss beast",root,quick=True)
+            self.assertEqual(fetch.call_count,3)
+            self.assertEqual(fetch.call_args_list[0].args[0],"https://upload.wikimedia.org/art1.png")
+            self.assertEqual(result["reference_count"],2)
+            self.assertEqual(result["references"][0]["title"],titles[2])
+            self.assertTrue(result["references"][0]["image_quality"]["transparent"])
+            self.assertTrue(result["search_errors"])
+
+    def test_own_reference_alias_and_conflict_do_not_query_web(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"ALIAS_REFERENCIAS.json").write_text(json.dumps({"aliases":{
+                "Moss beast":["Verdant guardian","Green sentinel"]}}),encoding="utf-8")
+            art=root/"original.png";sample_image(art)
+            import_visual_reference("Verdant guardian",root,str(art),"pc",True)
+            with patch("visual_references.get_json",side_effect=AssertionError("network")):
+                found=search_visual_references("Mob_001_MossBeast",root)
+                self.assertEqual(found["references"][0]["matched_name"],"Verdant guardian")
+                art2=root/"other.png";im=Image.new("RGBA",(64,64));ImageDraw.Draw(im).ellipse((8,8,50,52),fill="blue");im.save(art2)
+                import_visual_reference("Green sentinel",root,str(art2),"pc",True)
+                pending=search_visual_references("Mob_001_MossBeast",root)
+                self.assertEqual(pending["search_status"],"ambiguous_reference")
+                self.assertEqual(pending["reference_count"],0)
+
 
     def test_missing_reference_never_falls_back_to_original_spr(self):
         with tempfile.TemporaryDirectory() as tmp:

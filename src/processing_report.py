@@ -55,6 +55,7 @@ def summarize_results(results, errors, total, pending_references=None):
     return {
         "processed": len(results), "total": total, "results": results, "errors": errors,
         "pending_references": pending,
+        "reference_duplicate_or_unsuitable": sum(item.get("status") in ("duplicate_reference","unsuitable_illustration","ambiguous_reference") for item in pending),
         "reference_search_unavailable": sum(item.get("status")=="service_unavailable" for item in pending),
         "reference_authorization_required": sum(item.get("status") in ("requires_authorized_image","requires_original_design") for item in pending),
         "illustration_used": sum(bool(item.get("illustration_rig")) for item in results),
@@ -91,6 +92,8 @@ def format_batch_summary(report):
         parts.append(f"{len(info['pending_references'])} pendientes de referencia")
         if info["reference_authorization_required"]:
             parts.append(f"{info['reference_authorization_required']} requieren imagen propia/autorizada")
+        if info["reference_duplicate_or_unsuitable"]:
+            parts.append(f"{info['reference_duplicate_or_unsuitable']} con imagen repetida, ambigua o no apta")
         if info["reference_search_unavailable"]:
             parts.append(f"{info['reference_search_unavailable']} por fallo temporal de búsqueda")
     parts.extend([f"{info['incomplete']} incidencias de generación", f"{len(info['errors'])} errores"])
@@ -194,6 +197,8 @@ def item_report(item):
             return " ".join(unescape(re.sub(r"<[^>]*>", "", str(value))).split())
         lines.append(f"  Referencia gráfica: {plain(reference.get('title',''))} · "
                      f"licencia: {plain(reference.get('license','sin especificar'))}")
+        if reference.get("matched_name"):
+            lines.append(f"  Coincidencia de nombre: {plain(reference['matched_name'])} · puntuación heurística: {reference.get('match_score','—')}")
         if reference.get("search_provider"):
             lines.append("  Buscador: " + plain(reference["search_provider"]) + " · colección: " +
                          plain(reference.get("provider_source","sin especificar")))
@@ -241,6 +246,10 @@ def format_batch_report(report):
         lines.append("")
     for pending in report.get("pending_references", []):
         lines.append(f"PENDIENTE {pending['mob']}: {pending['error']}")
+        if pending.get("queries"):lines.append("  Búsquedas: "+", ".join(pending["queries"]))
+        if pending.get("manifest"):lines.append("  Informe de selección: "+str(pending["manifest"]))
+        if pending.get("reason"):lines.append("  Motivo: "+str(pending["reason"]))
+        if pending.get("previous_output_preserved"):lines.append("  La salida anterior se conserva; no se considera regenerada.")
     for error in report.get("errors", []):
         label = error.get("mob",error.get("file","?"))
         lines.append(f"ERROR {label}: {error['error']}")

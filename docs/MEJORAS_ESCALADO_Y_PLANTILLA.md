@@ -1,8 +1,8 @@
 # Tamaño físico y animaciones desde plantilla
 
-## Generación guiada por ilustraciones (6.26.0)
+## Generación guiada por ilustraciones (6.27.0)
 
-El modo predeterminado **NUEVO DESDE PLANTILLA** busca ilustraciones originales reutilizables y articula una figura aislada localmente. Si no hay una apta, continúa con el generador orgánico original guiado por categorías. Ambos conservan la escala real común y los límites SPR/ACT. Consulta [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md) y [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
+El modo predeterminado **NUEVO DESDE PLANTILLA** busca ilustraciones originales reutilizables y articula una figura aislada localmente. Si no hay una apta, queda pendiente sin sustitución. La creación procedural independiente sigue disponible en CREAR DESDE CERO y conserva la misma escala real y límites SPR/ACT. Consulta [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md) y [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
 
 ## Escalar a tamaño real
 
@@ -96,4 +96,4 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No era necesario regenerar los pares producidos por 6.21.1 para corregir ese mensaje; las parejas creadas solo desde plantilla con versiones anteriores a 6.21.3 sí necesitan ajustar su tamaño real.
 
 
-La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante perfiles locales. Busca una ilustración reutilizable por identificador original o concepto independiente, y usa el motor procedural si no hay una apta. El fallo de búsqueda no interrumpe el lote; la variante de respaldo es 0 automáticamente. Para procesar con imágenes importadas o referencias web aptas, se ofrece **GENERAR LOTE DESDE REFERENCIAS** en CREAR DESDE IMAGEN y se informa de los pendientes si falta material apto. No utiliza servicios de IA.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante perfiles locales. Busca una ilustración original reutilizable por nombre completo y alias. El fallo de búsqueda deja pendiente ese mob sin sustituirlo ni interrumpir el lote. Para procesar con imágenes importadas o referencias web aptas, se ofrece **GENERAR LOTE DESDE REFERENCIAS** en CREAR DESDE IMAGEN y se informa de los pendientes si falta material apto. No utiliza servicios de IA.

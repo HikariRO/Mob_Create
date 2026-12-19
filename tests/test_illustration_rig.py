@@ -14,7 +14,7 @@ from bulk_processor import process_template_at_real_size, process_template_batch
 from mob_profiles import load_profiles
 from size_scaler import load_real_size_calibration, calibrated_visual_height
 from hikariro_toolkit import parse_act, read_spr
-from visual_references import import_visual_reference
+from visual_references import import_visual_reference, MissingVisualReference
 
 
 def original_art(path):
@@ -87,7 +87,7 @@ class IllustrationTests(unittest.TestCase):
                     _,ix,rg,_=read_spr(pair[0]);_,oi,og,_=read_spr(result["output_spr"])
                     self.assertLessEqual(len(oi),len(ix));self.assertLessEqual(len(og),len(rg))
 
-    def test_automatic_batch_uses_web_once_then_local_on_duplicates_or_failures(self):
+    def test_automatic_batch_keeps_duplicates_and_failures_pending(self):
         names=("Moss quadruped","Stone quadruped","Dune quadruped")
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);art=root/"art.png";original_art(art)
@@ -101,24 +101,30 @@ class IllustrationTests(unittest.TestCase):
                  patch("bulk_processor.search_visual_references",side_effect=search) as mocked:
                 result=process_template_batch(pairs,root,size_settings=settings,generation_mode="illustrated",online_guidance=True)
             self.assertEqual(result["errors"],[])
-            self.assertEqual(result["processed"],3)
+            self.assertEqual(result["processed"],1)
             self.assertEqual(result["illustration_used"],1)
-            self.assertEqual(result["illustration_fallback"],2)
-            self.assertEqual([r["illustration_search"]["status"] for r in result["results"]],["used","duplicate_reference","service_unavailable"])
-            self.assertEqual(sum(call.args[0]=="lizard" for call in mocked.call_args_list),1)
+            self.assertEqual(result["illustration_fallback"],0)
+            self.assertEqual([r["status"] for r in result["pending_references"]],["duplicate_reference","service_unavailable"])
+            self.assertEqual([call.args[0] for call in mocked.call_args_list],list(names))
+            self.assertFalse((root/"RESULTADOS"/"Stone_quadruped.spr").exists())
 
-    def test_known_game_slot_searches_independent_concepts_never_character(self):
+    def test_known_game_slot_searches_metadata_by_name_without_generating(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);art=root/"art.png";original_art(art)
             refs=import_visual_reference("Independent creature",root,str(art),"pc",True)
             pair=tuple(ROOT/"PLANTILLAS_MOB"/("cramp"+ext) for ext in (".spr",".act"))
-            with patch("bulk_processor.search_visual_references",return_value=refs) as search:
-                result=process_template_at_real_size(root/"Poke_001_Bulbizarre.spr",root/"Poke_001_Bulbizarre.act",
-                    root,{"height_cm":70},load_real_size_calibration(ROOT),official_template_pair=pair,
-                    generation_mode="illustrated",online_guidance=True)
-            self.assertEqual(search.call_args.args[0],"lizard")
-            self.assertTrue(result["illustration_search"]["generic_reference"])
-            self.assertTrue(result["illustration_search"]["used"])
-            self.assertTrue(result["output_integrity"]["valid"])
+            out=root/"RESULTADOS";out.mkdir()
+            existing=out/"Poke_001_Bulbizarre.spr";existing.write_bytes(b"previous")
+            with patch("bulk_processor.search_visual_references",return_value=refs) as search, \
+                 patch("bulk_processor._process_procedural",side_effect=AssertionError("no substitution")):
+                with self.assertRaises(MissingVisualReference) as exc:
+                    process_template_at_real_size(root/"Poke_001_Bulbizarre.spr",root/"Poke_001_Bulbizarre.act",
+                        root,{"height_cm":70},load_real_size_calibration(ROOT),official_template_pair=pair,
+                        generation_mode="illustrated",online_guidance=True,overwrite=True)
+            self.assertEqual(search.call_args.args[0],"Poke_001_Bulbizarre")
+            self.assertTrue(search.call_args.kwargs["catalogue_lookup"])
+            self.assertEqual(exc.exception.status,"requires_original_design")
+            self.assertEqual(existing.read_bytes(),b"previous")
+            self.assertFalse(existing.with_suffix(".act").exists())
 
 if __name__=="__main__":unittest.main()

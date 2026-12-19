@@ -1,6 +1,14 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.27.0
+
+- **NUEVO DESDE PLANTILLA** y **CREAR DESDE CERO → Buscar ilustración por nombre** identifican el nombre completo del mob, limpian prefijos técnicos, normalizan acentos y aprovechan los alias de catálogo y los definidos en `ALIAS_REFERENCIAS.json`.
+- Wikimedia Commons y Openverse: coincidencia estricta de nombre/alias, preferencia por una figura completa y aislada, comprobación de transparencia y resolución visible, descarte de mosaicos, referencias ajenas y material no elegible. El manifiesto registra criterios, puntuaciones, búsquedas, resultados y descartes.
+- Si falta una referencia original apta, queda **PENDIENTE REF.**; no se sustituye por un concepto genérico ni se sobrescribe una salida anterior. Los personajes de juego reconocidos se identifican por nombre y alias únicamente a efectos de catálogo, sin descargar sus ilustraciones ni generar reproducciones.
+- **Diseño original procedural** queda como elección explícita e independiente en CREAR DESDE CERO. No es una alternativa silenciosa al modo ilustrado.
+- No se cambia la calibración real, los perfiles de movimiento, el rig, el presupuesto SPR ni los tiempos ACT. El procesamiento local no depende de IA de pago.
+
 ### 6.26.0
 
 - **NUEVO DESDE PLANTILLA** y **CREAR DESDE CERO → Ilustración automática** buscan una ilustración reutilizable por nombre. Wikimedia Commons y Openverse funcionan sin servicios de IA de pago. Se reutilizan las referencias propias y la caché. Los identificadores de personajes conocidos buscan conceptos independientes por familia de locomoción, no su arte oficial.
@@ -271,11 +279,11 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
-#### Nuevo desde plantilla (6.26.0)
+#### Nuevo desde plantilla (6.27.0)
 
 El botón **NUEVO DESDE PLANTILLA** crea una criatura original y ajusta automáticamente la altura de diseño a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. El catálogo inicial de 151 identificadores dispone de alturas locales; se conservan como dimensiones de diseño, sin recrear su apariencia. Si falta la altura de otra criatura, se reutiliza la caché o se solicita una altura manual, sin conexión.
 
-En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente. El lote usa automáticamente la variante 0 si se necesita un diseño procedural; al regenerar una salida procedural anterior se puede elegir su variante de respaldo.
+En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente. Si falta una ilustración elegible, el mob queda pendiente y conserva cualquier resultado previo.
 
 | Perfil | Plantilla predeterminada |
 |---|---|
@@ -286,9 +294,9 @@ En el procesamiento masivo no se solicita un arquetipo común: cada mob seleccio
 | Volador | Creamy |
 | Flotante / acuático (aproximación) | Crystal 1 o 2 |
 
-La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. El motor busca una ilustración original reutilizable por nombre; para identificadores de personajes conocidos, busca conceptos independientes de la misma familia de movimiento. Articula la figura seleccionada localmente, no reconstruye personajes de terceros. Si no existe material apto, continúa con el generador procedural original, orientado por categorías amplias de color, proporción y masa.
+La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. El motor busca una ilustración original reutilizable por nombre completo y alias. Se comprueba la coincidencia del título, la procedencia y la figura aislada. Para identificadores de personajes de juegos conocidos, consulta solo fichas informativas por nombre, sin reconstruir el personaje. Si no existe material apto o falla el proveedor, queda pendiente en el informe; no se cambia su apariencia por un diseño genérico.
 
-Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses del rig 2D o del motor procedural de respaldo; nunca se reutilizan píxeles de ENTRADA. La ilustración aporta una única vista observada; el resto son aproximaciones. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
+Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses del rig 2D de la ilustración; nunca se reutilizan píxeles de ENTRADA. La ilustración aporta una única vista observada; el resto son aproximaciones. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
 
 ### CREAR DESDE IMAGEN
 Introduce el nombre, selecciona una imagen propia o que puedas adaptar (archivo del PC o URL HTTPS pública) y confirma la autorización. La imagen debe tener un fondo transparente o simple. Se valida, recorta y adapta a la plantilla de movimiento y al tamaño real. Se guarda una copia y su procedencia en PROYECTOS para reutilizarla por nombre en las rutas de referencia gráfica. Para procesar todas las parejas de ENTRADA con imágenes, utiliza **GENERAR LOTE DESDE REFERENCIAS** después de importar una carpeta de referencias.
@@ -301,9 +309,9 @@ En los flujos de consulta de catálogo (no en el motor procedural), Mob_Create c
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe un nombre o identificador de diseño, elige el perfil/plantilla y proporciona una altura si no existe localmente. Por defecto el programa busca una ilustración original reutilizable y aplica el rig local. Si no encuentra una apta, usa el generador procedural original y su variante de respaldo; al regenerar una salida procedural anterior se puede repetir o cambiar esa variante. La hoja de vistas y el manifiesto están en PROYECTOS.
+Escribe un nombre o identificador de diseño, elige el perfil/plantilla y proporciona una altura si no existe localmente. Por defecto el programa busca una ilustración original reutilizable por nombre y aplica el rig local. Si no encuentra una apta, informa de una referencia pendiente sin generar un sustituto. La hoja de vistas y el manifiesto están en PROYECTOS.
 
-Opcionalmente selecciona **Solo referencia gráfica web / importada** para exigir que se utilice material original reutilizable (CC0/CC BY) de Wikimedia Commons y Openverse o material propio/autorizado. Si falta, este modo no genera un diseño alternativo. Las búsquedas de personajes de juegos de terceros no se usan para recrear sus imágenes.
+Opcionalmente selecciona **Diseño original procedural** para crear una criatura independiente, sin necesidad de una ilustración. Al regenerar un resultado procedural anterior puedes repetir o cambiar su variante. Las búsquedas de personajes de juegos de terceros no se usan para recrear sus imágenes. Los alias opcionales de diseños propios se documentan en [MOTOR_ILUSTRACIONES.md](docs/MOTOR_ILUSTRACIONES.md).
 
 Ambos motores comparten el empaquetador SPR/ACT, el presupuesto de imágenes y la calibración real. La calidad visual y la semántica de acciones deben verificarse en el cliente RO. La generación procedural no es un sistema de IA ni reconstruye personajes conocidos.
 

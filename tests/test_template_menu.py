@@ -129,28 +129,24 @@ class TemplateMenuTests(unittest.TestCase):
                                       "output_integrity":{"valid":valid}}),encoding="utf-8")
         return report
 
-    def test_individual_reuses_previous_variant_or_generates_alternative_or_cancels(self):
-        for variant in (8,7,None):
-            with self.subTest(variant=variant),tempfile.TemporaryDirectory() as tmp:
+    def test_individual_search_never_asks_for_procedural_variant(self):
+        for proceed in (True,False):
+            with self.subTest(proceed=proceed),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp)
                 app,spr,act=self.make_app(root)
-                out=root/"RESULTADOS";out.mkdir()
-                (out/spr.name).touch()
-                (out/act.name).touch()
+                out=root/"RESULTADOS";out.mkdir();(out/spr.name).touch()
                 self.write_report(root,spr.stem,7)
-                self.write_report(root,spr.stem,999,valid=False)
                 with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",out), \
-                     patch.object(app,"choose_design_variant",return_value=variant) as prompt, \
+                     patch.object(gui.messagebox,"askyesno",return_value=proceed), \
+                     patch.object(app,"choose_design_variant",side_effect=AssertionError("no procedural fallback")) as prompt, \
                      patch.object(gui,"process_template_at_real_size") as generate:
                     app.one()
-                prompt.assert_called_once_with(spr.stem,7)
-                if variant is None:
-                    generate.assert_not_called()
-                else:
+                prompt.assert_not_called()
+                if proceed:
                     generate.assert_called_once()
-                    self.assertEqual(generate.call_args.kwargs["variant"],variant)
+                    self.assertEqual(generate.call_args.kwargs["generation_mode"],"illustrated")
                     self.assertTrue(generate.call_args.kwargs["overwrite"])
-                    self.assertEqual(generate.call_args.kwargs["official_template_pair"],app.choose_template_for_mob.return_value["pair"])
+                else:generate.assert_not_called()
 
     def test_batch_reference_action_stays_available_in_image_tab(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -189,7 +185,7 @@ class TemplateMenuTests(unittest.TestCase):
             app.choose_template_for_mob.assert_not_called()
 
     def test_create_new_alternative_and_reference_modes(self):
-        for mode,expected in (("procedural",5),("illustrated",5),("references",0)):
+        for mode,expected in (("procedural",5),("illustrated",0),("references",0)):
             with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp)
                 app,spr,act=self.make_app(root)
@@ -210,7 +206,7 @@ class TemplateMenuTests(unittest.TestCase):
                 self.assertEqual(generate.call_args.kwargs["online_guidance"],mode!="references")
                 self.assertEqual(generate.call_args.kwargs["variant"],expected)
                 self.assertEqual(generate.call_args.kwargs["force_refresh"],mode!="procedural")
-                if mode!="references":alternative.assert_called_once_with(name,4,replace_output=True)
+                if mode=="procedural":alternative.assert_called_once_with(name,4,replace_output=True)
                 else:alternative.assert_not_called()
 
 if __name__=="__main__":

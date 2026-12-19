@@ -1,19 +1,19 @@
 # Motor procedural original (desde 6.24.0)
 
-> Desde 6.26.0 esta es la alternativa automática cuando no se dispone de una ilustración apta. El flujo primario se explica en [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md). Los pasos siguientes describen solo la ruta procedural.
+> Desde 6.27.0 este motor se elige explícitamente en CREAR DESDE CERO; no sustituye automáticamente referencias ausentes. El flujo primario se explica en [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md). Los pasos siguientes describen solo la ruta procedural.
 
 ## Flujo de usuario
 
-1. **MOB / NPC EXISTENTE**: PROCESAR SPR/ACT SELECCIONADO o PROCESAR TODOS LOS SPR/ACT.
-2. Elegir **NUEVO DESDE PLANTILLA**. La variante 0 es automática en el lote y en la primera generación individual.
+1. **CREAR DESDE CERO**: introducir un identificador de criatura original.
+2. Elegir **Diseño original procedural**. La variante 0 es automática en la primera generación.
 3. El perfil local elige una plantilla de movimiento. En el modo individual puede elegirse otra.
 4. Se utiliza la altura física guardada localmente, o se solicita una altura de diseño si no existe.
-5. Se analiza localmente el primer bloque con hasta ocho vistas visibles del ACT (incluidas las capas SPR, escalas, rotaciones, transparencia y tintes).
+5. En las llamadas API que proporcionan una pareja de entrada, se analiza localmente el primer bloque con hasta ocho vistas visibles del ACT (incluidas las capas SPR, escalas, rotaciones, transparencia y tintes).
 6. La interfaz intenta una búsqueda auxiliar gratuita por familia (lizard, moth, frog, jellyfish, ogre, salamander) en Wikimedia Commons y Openverse. No busca arte identificativo de los personajes nombrados en los archivos. Limita la consulta a una por familia y lote, con caché, intentos rápidos sin pausas de reintento y caída automática al perfil local.
 7. Se genera una pareja SPR/ACT a la escala real global, con el nombre de salida. Los originales de ENTRADA no se sobrescriben; los píxeles de la referencia no se copian.
 
 
-**CREAR DESDE CERO** utiliza este motor cuando falla la búsqueda automática de ilustración. Un identificador igual, una misma plantilla/arquetipo, las mismas categorías de orientación y una misma variante dan un diseño reproducible. Una referencia web disponible o un cambio de categorías puede modificar la apariencia. Internamente las variantes son enteros entre 0 y 999999; no cambian la altura asignada. Desde 6.24.1, al regenerar una salida con un informe procedural válido anterior, el usuario puede repetir el diseño (con la misma plantilla) o generar otro de forma automática, sin seleccionar un número. El modo de referencias gráficas sigue disponible en CREAR DESDE CERO y como lote en CREAR DESDE IMAGEN.
+**CREAR DESDE CERO** utiliza este motor solo cuando se elige el modo procedural. Un identificador igual, una misma plantilla/arquetipo, las mismas categorías de orientación y una misma variante dan un diseño reproducible. Una referencia web disponible o un cambio de categorías puede modificar la apariencia. Internamente las variantes son enteros entre 0 y 999999; no cambian la altura asignada. Desde 6.24.1, al regenerar una salida con un informe procedural válido anterior, el usuario puede repetir el diseño (con la misma plantilla) o generar otro de forma automática, sin seleccionar un número. El modo de referencias gráficas sigue disponible en CREAR DESDE CERO y como lote en CREAR DESDE IMAGEN.
 
 ## Diseños originales y movimiento
 

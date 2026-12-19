@@ -22,7 +22,7 @@ from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
 from processing_report import summarize_results
-from visual_references import search_visual_references, import_visual_reference, MissingVisualReference, _catalogue_identity, _own_reference
+from visual_references import search_visual_references, import_visual_reference, MissingVisualReference, _catalogue_identity, own_reference_by_name, name_variants
 from procedural_creatures import make_design, infer_archetype, ProceduralFrames
 from visual_profile import VisualProfile, TONES, analyze_visual_pair, analyze_isolated_image
 from illustration_rig import IllustrationFrames, IllustrationUnavailable
@@ -779,7 +779,7 @@ def _prepare_visual_pose(refs, destination, progress=None):
                         image=pose.crop(bbox);break
                 if image is None or min(image.size)<4:
                     continue
-                score=(int(has_alpha),min(image.width,image.height,128),min(image.width*image.height,128*128))
+                score=(record.get("match_score",0),int(has_alpha),min(image.width,image.height,128),min(image.width*image.height,128*128))
                 candidates.append((score,image,record))
         except (OSError,ValueError,TypeError):
             continue
@@ -802,14 +802,14 @@ def _prepare_visual_pose(refs, destination, progress=None):
 
 def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False,
                              output_name=None, template_pair=None, force_refresh=False,
-                             reference_result=None, output_dir=None, classification=None, generic_reference=False):
+                             reference_result=None, output_dir=None, classification=None):
     """Motor común para referencias web autorizadas e imágenes importadas."""
     clean_name=str(name).strip()
     if not clean_name:
         raise ValueError("Escribe el nombre del mob antes de procesarlo.")
     if not template_pair:
         raise ValueError("Selecciona una plantilla SPR/ACT de movimiento.")
-    if _catalogue_identity(clean_name,root) and not (generic_reference and reference_result):
+    if _catalogue_identity(clean_name,root):
         # No convertir ilustraciones de un personaje de juego conocido en
         # sprites nuevos. Los diseños propios pueden usar identificadores propios.
         raise MissingVisualReference(clean_name,{"search_status":"requires_original_design","reference_count":0})
@@ -868,6 +868,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "reference_folder":refs["reference_folder"],"reference_manifest":refs["manifest"],
         "reference_preparation":prepared,"prepared_png_folder":str(source),
         "selected_reference":prepared["selected_reference"],
+        "reference_search_queries":refs.get("search_variants",[]),
         "generation_report_path":str(report_path),
         "generation_method":"illustration_articulated_local_rig",
         "source_original_animation_used":False,"source_original_pixels_used":False,
@@ -1022,77 +1023,54 @@ def _process_procedural(name,root,output_suffix,project_folder,progress=None,ove
     return result
 
 
-# Conceptos independientes, por locomoción, para ocupar identificadores de
-# entrada que correspondan a personajes de juegos. No se consultan sus nombres.
-_ILLUSTRATION_CONCEPTS={
-    "quadruped":("lizard","wild boar","armadillo","salamander"),
-    "flying":("moth","dragonfly","owl","beetle"),
-    "floating":("jellyfish","sea angel","lantern fish","manta ray"),
-    "jumping":("frog","toad","grasshopper","springtail"),
-    "melee":("ogre","golem","troll","tree spirit"),
-    "ranged":("archer","sling thrower","bowman","forest spirit"),
-}
-
-
 class AutomaticIllustrations:
-    """Busca ilustraciones independientes por nombre o concepto de locomoción.
-
-    Caché por consulta (incluidos fallos), deduplicación por criatura y
-    alternativa procedural. No consulta nombres de personajes de juegos.
-    """
+    """Busca por identidad, con caché por lote y sin sustituciones por arquetipo."""
     def __init__(self,online=False):
         self.online=online
         self.cache={}
         self.used={}
         self.rejected=set()
-        self.guidance=ProceduralGuidance() if online else None
-
-    def _query(self,query,root,progress,force_refresh):
-        key=(str(Path(root).resolve()),query.casefold())
-        if key not in self.cache:
-            try:
-                if self.online:
-                    refs=search_visual_references(query,root,progress=progress,force_refresh=force_refresh,
-                                                   catalogue_lookup=False,quick=True)
-                else:
-                    refs=_own_reference(query,root)
-                status=(refs or {}).get("search_status","not_available")
-                report={"status":status,"query":query,"providers":(refs or {}).get("search_providers",{}),
-                        "manifest":(refs or {}).get("manifest")}
-                self.cache[key]=(refs,report)
-            except Exception as exc:
-                self.cache[key]=(None,{"status":"service_unavailable","query":query,"reason":str(exc)})
-        return self.cache[key]
 
     def references(self,name,root,kind,progress=None,force_refresh=False):
         key=(str(Path(root).resolve()),name.casefold())
         known=bool(_catalogue_identity(name,root))
-        queries=_ILLUSTRATION_CONCEPTS[kind] if known and self.online else (() if known else (name,))
-        attempts=[]
-        for query in queries:
-            refs,report=self._query(query,root,progress,force_refresh)
-            report=dict(report)
-            if refs and refs.get("reference_count"):
-                records=[]
-                for item in refs.get("references",[]):
-                    digest=item.get("sha256") or item.get("source_url")
-                    if digest and (digest,kind) in self.rejected:
-                        continue
-                    if digest and digest in self.used and self.used[digest]!=key:
-                        continue
-                    records.append(item)
-                if records:
-                    return {**refs,"references":records,"reference_count":len(records)},{
-                        **report,"generic_reference":known,"attempts":attempts}
-                report["status"]="unsuitable_illustration" if any(
-                    ((item.get("sha256") or item.get("source_url")),kind) in self.rejected
-                    for item in refs.get("references",[])) else "duplicate_reference"
-            attempts.append(report)
-        last=attempts[-1] if attempts else {"status":"not_available"}
-        detail={**last,"generic_reference":known,"attempts":attempts}
+        variants=name_variants(name,root)
+        if key not in self.cache:
+            try:
+                if self.online:
+                    # Para nombres de juegos, solo catálogo informativo.
+                    refs=search_visual_references(name,root,progress=progress,force_refresh=force_refresh,
+                                                   catalogue_lookup=known,quick=True)
+                else:
+                    refs=None if known else own_reference_by_name(name,root,variants)
+                status=(refs or {}).get("search_status","no_reusable_reference")
+                report={"status":status,"query":name,"names":variants,
+                        "providers":(refs or {}).get("search_providers",{}),
+                        "manifest":(refs or {}).get("manifest"),
+                        "search_variants":(refs or {}).get("search_variants",[]),
+                        "reason":(refs or {}).get("reason")}
+                self.cache[key]=(refs,report)
+            except (OSError,RuntimeError) as exc:
+                self.cache[key]=(None,{"status":"service_unavailable","query":name,"names":variants,"reason":str(exc)})
+        refs,report=self.cache[key]
+        report=dict(report)
         if known:
-            detail["reason"]="Identificador de juego conocido; se buscan diseños independientes por locomoción, no ilustraciones del personaje."
-        return None,detail
+            report.update(status="requires_original_design",
+                          reason="Identificador de juego conocido; fichas de catálogo únicamente, sin sustitución.")
+            return None,report
+        if refs and refs.get("reference_count"):
+            records=[]
+            for item in refs.get("references",[]):
+                digest=item.get("sha256") or item.get("source_url")
+                if digest and (digest,kind) in self.rejected:continue
+                if digest and digest in self.used and self.used[digest]!=key:continue
+                records.append(item)
+            if records:
+                return {**refs,"references":records,"reference_count":len(records)},report
+            report["status"]="unsuitable_illustration" if any(
+                ((item.get("sha256") or item.get("source_url")),kind) in self.rejected
+                for item in refs.get("references",[])) else "duplicate_reference"
+        return None,report
 
     def mark_rejected(self,refs,kind):
         for item in refs.get("references",[]):
@@ -1124,18 +1102,18 @@ def _generate_visual(name,root,suffix,project,progress=None,*,generation_mode="p
             try:
                 result=_process_from_references(name,root,suffix,project,progress,overwrite=overwrite,
                     output_name=output_name,template_pair=template_pair,reference_result=refs,
-                    output_dir=output_dir,classification=classification,generic_reference=report.get("generic_reference",False))
+                    output_dir=output_dir,classification=classification)
             except IllustrationUnavailable as exc:
                 session.mark_rejected(refs,kind)
                 report.update(status="unsuitable_illustration",reason=str(exc))
             else:
                 session.mark_used(name,root,result.get("selected_reference",{}))
                 return _record_illustration_attempt(result,{**report,"status":"used"},True)
-        if progress:progress(f"Ilustración no aplicada ({report.get('status')}); generando diseño original local.")
-        result=_process_procedural(name,root,suffix,project,progress,overwrite=overwrite,
-                output_name=output_name,template_pair=template_pair,output_dir=output_dir,
-                classification=classification,variant=variant,source_pair=source_pair,guidance=session.guidance)
-        return _record_illustration_attempt(result,report,False)
+        if progress:progress(f"{name}: pendiente de referencia ({report.get('status')}); no se genera un sustituto.")
+        raise MissingVisualReference(name,{"search_status":report.get("status","no_reusable_reference"),
+                    "search_providers":report.get("providers",{}),"manifest":report.get("manifest"),
+                    "search_variants":report.get("search_variants") or report.get("names",[]),
+                    "reason":report.get("reason")})
     if generation_mode=="procedural":
         return _process_procedural(name,root,suffix,project,progress,overwrite=overwrite,
                 output_name=output_name,template_pair=template_pair,output_dir=output_dir,
@@ -1346,7 +1324,12 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
                 illustration_session=illustration_session)
             results.append({"mob":spr.stem,**result})
         except MissingVisualReference as exc:
-            pending.append({"mob":spr.stem,"status":exc.status,"providers":exc.providers,"error":str(exc)})
+            pending.append({"mob":spr.stem,"status":exc.status,"providers":exc.providers,"error":str(exc),
+                            "manifest":exc.manifest,"queries":exc.queries,"reason":exc.reason,
+                            "previous_output_preserved":any((Path(root)/"RESULTADOS"/f"{spr.stem}.{ext}").exists() for ext in ("spr","act"))})
+        except IllustrationUnavailable as exc:
+            pending.append({"mob":spr.stem,"status":"unsuitable_illustration","error":str(exc),
+                            "previous_output_preserved":any((Path(root)/"RESULTADOS"/f"{spr.stem}.{ext}").exists() for ext in ("spr","act"))})
         except Exception as exc:
             errors.append({"mob":spr.stem,"error":str(exc)})
     return summarize_results(results, errors, len(mobs), pending_references=pending)
