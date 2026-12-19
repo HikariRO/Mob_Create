@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template, _transfer_template_motion_to_character, discover_official_templates
+from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template, _transfer_template_motion_to_character, discover_official_templates, default_official_template
 from PIL import Image
 
 
@@ -329,6 +329,20 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(len(list((root / "action_000").glob("*.png"))), 4)
             self.assertFalse(list((root / "action_001").glob("*.png")))
 
+
+    def test_default_template_matches_combat_and_locomotion_archetypes(self):
+        templates = [
+            {"name": "raydric", "type": "MOB", "spr": Path("raydric.spr"), "act": Path("raydric.act")},
+            {"name": "c_raydric_archer", "type": "MOB", "spr": Path("c_raydric_archer.spr"), "act": Path("c_raydric_archer.act")},
+            {"name": "poporing", "type": "MOB", "spr": Path("poporing.spr"), "act": Path("poporing.act")},
+            {"name": "1_f_01", "type": "NPC", "spr": Path("1_f_01.spr"), "act": Path("1_f_01.act")},
+        ]
+        self.assertEqual(default_official_template(templates, "melee")["name"], "raydric")
+        self.assertEqual(default_official_template(templates, "ranged")["name"], "c_raydric_archer")
+        self.assertEqual(default_official_template(templates, "jumping")["name"], "poporing")
+        self.assertIsNone(default_official_template(templates[:1], "ranged"))
+        with self.assertRaises(ValueError):
+            default_official_template(templates, "unknown")
 
     def test_official_template_catalogue_discovers_valid_spr_act_pairs(self):
         templates = discover_official_templates(ROOT)
