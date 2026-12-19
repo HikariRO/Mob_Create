@@ -536,6 +536,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "source_spr": str(template_pair[0]),
             "source_act": str(template_pair[1]),
             "act_actions": template_report["source_actions"],
+            "output_act_actions": template_report["output_actions"],
+            "expanded_to_standard_layout": template_report["expanded_to_standard_layout"],
             "action_intervals": template_report["action_intervals"],
             "frames_assigned_to_slot": template_mapping["frames_assigned"],
             "assigned_slots": template_mapping["assigned_slots"],
