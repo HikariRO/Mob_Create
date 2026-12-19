@@ -318,7 +318,7 @@ def _reference_queries(name):
     # Solo se consultan el nombre técnico limpio y, si existe, su alias canónico.
     # Evita repetir búsquedas equivalentes y ralentizar lotes grandes.
     for value in names[:2]:
-        for term in (f'{value} walk animation sprite', f'{value} attack animation sprite',
+        for term in (f'{value} idle animation sprite', f'{value} walk animation sprite', f'{value} attack animation sprite',
                      f'{value} hurt animation sprite', f'{value} death animation sprite',
                      f'{value} sprite', value, f'{value} Ragnarok Online', f'{value} Pokemon'):
             if term.casefold() not in {x.casefold() for x in queries}:
