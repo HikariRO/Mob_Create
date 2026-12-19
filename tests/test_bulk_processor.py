@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template
+from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template, discover_official_templates
 from PIL import Image
 
 
@@ -316,6 +316,34 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["selected_frame_counts"]["0"]["template_frames"], 4)
             self.assertEqual(len(list((root / "action_000").glob("*.png"))), 4)
             self.assertFalse(list((root / "action_001").glob("*.png")))
+
+
+    def test_official_template_catalogue_discovers_valid_spr_act_pairs(self):
+        templates = discover_official_templates(ROOT)
+        names = {item["name"] for item in templates if not item.get("error")}
+        self.assertIn("poporing", names)
+        poporing = next(item for item in templates if item["name"] == "poporing")
+        self.assertEqual(poporing["actions"], 72)
+        self.assertEqual(len(poporing["frame_counts"]), 72)
+        self.assertGreater(poporing["total_frames"], 0)
+
+    def test_template_mapping_pads_real_sequences_to_exact_act_frame_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ANIMACIONES"
+            folder = root / "idle" / "0"
+            folder.mkdir(parents=True)
+            for index in range(2):
+                image = Image.new("RGBA", (16, 16), (90 + index * 20, 120, 180, 255))
+                image.save(folder / f"frame_{index:03d}.png")
+            result = _map_semantic_frames_to_template(
+                root, 8, action_frame_counts=[5] + [0] * 7)
+            output = list((root / "action_000").glob("*.png"))
+            self.assertEqual(len(output), 5)
+            self.assertEqual(result["assigned_slots"], {"0": 5})
+            self.assertEqual(result["selected_frame_counts"]["0"]["source_frames"], 2)
+            self.assertEqual(result["selected_frame_counts"]["0"]["output_frames"], 5)
+            self.assertEqual(result["duplicated_frames_by_slot"], {"0": 3})
+            self.assertEqual(result["duplicated_frame_count"], 3)
 
 
 if __name__ == "__main__":
