@@ -1,6 +1,12 @@
 # HikariRO Automatic Mob Creator
 
 ## Historial de cambios
+### 6.16.2
+- CREAR DESDE CERO permite seleccionar una plantilla oficial SPR/ACT, igual que NUEVO DESDE PLANTILLA.
+- La plantilla aporta el número de acciones, los fotogramas por acción y los intervalos ACT; las imágenes del mob oficial no se copian al nuevo personaje.
+- Ambos flujos comparten la preparación de referencias, el mapeo de secuencias y el constructor/validador SPR 0x0201 + ACT 2.5.
+- Se elimina la diferencia obsoleta por la que CREAR DESDE CERO generaba siempre un ACT genérico de 40 acciones.
+
 ### 6.16.1
 - Se añade un botón para copiar el informe completo del procesamiento masivo, con resumen, estado por mob, rutas SPR/ACT y motivos de los incompletos/errores.
 - Se añade una vista previa bajo demanda del mob seleccionado, en una ventana independiente para no reducir el espacio del listado ni del registro.
@@ -11,7 +17,7 @@
 - La extracción conserva todos los índices de acción del ACT, sin limitarse a cinco grupos ni a 40 acciones.
 - Cada acción original se reconstruye por separado y los fotogramas comparten un lienzo común para mantener estable el punto de apoyo y evitar saltos al caminar o atacar.
 - Se corrige la lectura del tipo de sprite en las capas ACT 2.4/2.5: el campo de flags ya no se interpreta erróneamente como tipo SPR.
-- El constructor genera ACT con el número real de acciones recibido; la creación desde cero mantiene su esquema de 40 acciones.
+- El constructor genera ACT con el número real de acciones recibido; la creación desde cero usa una plantilla oficial seleccionada.
 - Las acciones sin fotogramas visibles se informan como incompletas y no se rellenan con poses de reposo falsas.
 
 ### 6.15.3
@@ -145,9 +151,11 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa únicamente **PROCESAR MOB**. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT; las acciones y direcciones no disponibles se indican como incompletas.
+Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Antes de generar, selecciona una plantilla oficial de `PLANTILLAS` (o utiliza la opción automática). Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT usando la estructura del ACT oficial seleccionado.
 
-No hay que elegir carpetas ni proporcionar una plantilla. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente. No se utilizan APIs generativas ni servicios de IA.
+La plantilla aporta únicamente la estructura: número de acciones, cantidad de frames por acción e intervalos. No se copian sus imágenes, capas anatómicas ni identidad visual al nuevo personaje. Los frames nuevos proceden de las referencias encontradas. Los slots para los que no exista una secuencia real permanecen vacíos y se indican como incompletos; si hay menos poses que frames requeridos, pueden repetirse poses para conservar el conteo, pero esos duplicados no representan movimiento nuevo.
+
+No hay que elegir carpetas ni proporcionar un SPR/ACT de entrada del personaje nuevo; la plantilla oficial se selecciona desde el catálogo local. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente.
 
 **Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. El programa ya no simula esos movimientos mediante rotaciones, espejos, escalados o deformaciones 2D: conserva la vista y los fotogramas reales disponibles. Las acciones y direcciones ausentes se rellenan únicamente mediante fallbacks de visualización del ACT y quedan marcadas como incompletas. La selección automática sigue descartando imágenes sin coincidencia textual con el nombre del mob.
 
