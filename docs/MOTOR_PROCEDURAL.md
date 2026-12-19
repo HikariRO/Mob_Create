@@ -1,5 +1,7 @@
 # Motor procedural original (desde 6.24.0)
 
+> Desde 6.26.0 esta es la alternativa automática cuando no se dispone de una ilustración apta. El flujo primario se explica en [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md). Los pasos siguientes describen solo la ruta procedural.
+
 ## Flujo de usuario
 
 1. **MOB / NPC EXISTENTE**: PROCESAR SPR/ACT SELECCIONADO o PROCESAR TODOS LOS SPR/ACT.
@@ -11,7 +13,7 @@
 7. Se genera una pareja SPR/ACT a la escala real global, con el nombre de salida. Los originales de ENTRADA no se sobrescriben; los píxeles de la referencia no se copian.
 
 
-**CREAR DESDE CERO** usa el mismo motor por defecto. Un identificador igual, una misma plantilla/arquetipo, las mismas categorías de orientación y una misma variante dan un diseño reproducible. Una referencia web disponible o un cambio de categorías puede modificar la apariencia. Internamente las variantes son enteros entre 0 y 999999; no cambian la altura asignada. Desde 6.24.1, al regenerar una salida con un informe procedural válido anterior, el usuario puede repetir el diseño (con la misma plantilla) o generar otro de forma automática, sin seleccionar un número. El modo de referencias gráficas sigue disponible en CREAR DESDE CERO y como lote en CREAR DESDE IMAGEN.
+**CREAR DESDE CERO** utiliza este motor cuando falla la búsqueda automática de ilustración. Un identificador igual, una misma plantilla/arquetipo, las mismas categorías de orientación y una misma variante dan un diseño reproducible. Una referencia web disponible o un cambio de categorías puede modificar la apariencia. Internamente las variantes son enteros entre 0 y 999999; no cambian la altura asignada. Desde 6.24.1, al regenerar una salida con un informe procedural válido anterior, el usuario puede repetir el diseño (con la misma plantilla) o generar otro de forma automática, sin seleccionar un número. El modo de referencias gráficas sigue disponible en CREAR DESDE CERO y como lote en CREAR DESDE IMAGEN.
 
 ## Diseños originales y movimiento
 

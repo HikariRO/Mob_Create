@@ -141,7 +141,7 @@ class VisualReferenceTests(unittest.TestCase):
             self.openverse.assert_not_called()
             self.assertEqual(report["processed"],0)
             self.assertEqual(report["errors"],[])
-            self.assertEqual(report["pending_references"][0]["status"],"requires_authorized_image")
+            self.assertEqual(report["pending_references"][0]["status"],"requires_original_design")
             self.assertFalse((root/"RESULTADOS").exists())
 
     def test_import_authorization_and_reuse(self):
@@ -300,6 +300,8 @@ class VisualReferenceTests(unittest.TestCase):
                 self.assertTrue(r["output_integrity"]["valid"])
                 self.assertFalse(r["source_original_pixels_used"])
                 self.assertEqual(r["act_frames"],600)
+                self.assertEqual(r["generation_method"],"illustration_articulated_local_rig")
+                self.assertEqual(len(r["direction_fallbacks"]),7)
                 self.assertEqual(r["selected_reference"]["sha256"],first["selected_reference"]["sha256"])
 
 

@@ -53,7 +53,7 @@ class TemplateMenuTests(unittest.TestCase):
             app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
             generate.assert_called_once()
             self.assertEqual(generate.call_args.args[:5],(spr,act,root,{"height_cm":110},{"test":True}))
-            self.assertEqual(generate.call_args.kwargs["generation_mode"],"procedural")
+            self.assertEqual(generate.call_args.kwargs["generation_mode"],"illustrated")
             self.assertTrue(generate.call_args.kwargs["online_guidance"])
             self.assertEqual(generate.call_args.kwargs["variant"],0)
 
@@ -76,7 +76,7 @@ class TemplateMenuTests(unittest.TestCase):
             generate.assert_called_once()
             self.assertEqual(generate.call_args.args[:2],([(spr,act)],root))
             self.assertEqual(generate.call_args.kwargs["size_settings"]["sizes"][spr.stem]["height_cm"],110)
-            self.assertEqual(generate.call_args.kwargs["generation_mode"],"procedural")
+            self.assertEqual(generate.call_args.kwargs["generation_mode"],"illustrated")
             self.assertTrue(generate.call_args.kwargs["online_guidance"])
             self.assertEqual(generate.call_args.kwargs["variant"],0)
             app.choose_design_variant.assert_not_called()
@@ -189,7 +189,7 @@ class TemplateMenuTests(unittest.TestCase):
             app.choose_template_for_mob.assert_not_called()
 
     def test_create_new_alternative_and_reference_modes(self):
-        for mode,expected in (("procedural",5),("references",0)):
+        for mode,expected in (("procedural",5),("illustrated",5),("references",0)):
             with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp)
                 app,spr,act=self.make_app(root)
@@ -207,10 +207,10 @@ class TemplateMenuTests(unittest.TestCase):
                     app.create_new()
                 generate.assert_called_once()
                 self.assertEqual(generate.call_args.kwargs["generation_mode"],mode)
-                self.assertEqual(generate.call_args.kwargs["online_guidance"],mode=="procedural")
+                self.assertEqual(generate.call_args.kwargs["online_guidance"],mode!="references")
                 self.assertEqual(generate.call_args.kwargs["variant"],expected)
-                self.assertEqual(generate.call_args.kwargs["force_refresh"],mode=="references")
-                if mode=="procedural":alternative.assert_called_once_with(name,4,replace_output=True)
+                self.assertEqual(generate.call_args.kwargs["force_refresh"],mode!="procedural")
+                if mode!="references":alternative.assert_called_once_with(name,4,replace_output=True)
                 else:alternative.assert_not_called()
 
 if __name__=="__main__":

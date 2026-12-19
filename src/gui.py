@@ -112,26 +112,26 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla analiza el SPR y genera un diseño original a tamaño real.',9,MUTED).pack(anchor='w')
+  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla busca una ilustración reutilizable y genera a tamaño real, con alternativa local.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Genera criaturas originales en el PC; la búsqueda gráfica es auxiliar y no requiere IA.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
+  self.lab(p,'Busca ilustraciones originales reutilizables y articula la figura en el PC, sin IA de pago.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
   self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
   self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=36)
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Centinela melee')
   self.btn(row,'CREAR MOB / NPC',self.create_new,GREEN).pack(side='left')
-  self.new_mode=tk.StringVar(value='procedural')
+  self.new_mode=tk.StringVar(value='illustrated')
   options=tk.Frame(panel,bg=PANEL); options.pack(fill='x',padx=18,pady=(0,8))
-  tk.Radiobutton(options,text='Diseño original procedural',variable=self.new_mode,value='procedural',
+  tk.Radiobutton(options,text='Ilustración automática',variable=self.new_mode,value='illustrated',
    bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left',padx=(0,18))
-  tk.Radiobutton(options,text='Referencia gráfica web / importada',variable=self.new_mode,value='references',
+  tk.Radiobutton(options,text='Solo referencia gráfica web / importada',variable=self.new_mode,value='references',
    bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left')
   self.new_refresh=tk.BooleanVar(value=False)
-  tk.Checkbutton(panel,text='Actualizar referencias online (solo modo referencia)',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,8))
+  tk.Checkbutton(panel,text='Actualizar referencias online',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,8))
   self.lab(p,'Se conservan los tamaños y la estructura ACT. Puedes generar otro diseño al volver a crear una salida existente.',9,MUTED).pack(anchor='w',padx=28,pady=8)
 
 
@@ -139,7 +139,7 @@ class App:
   """Importación visual explícita y generación con el motor compartido."""
   p=self.tab_image
   self.lab(p,'Crear personaje desde una imagen',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Importa una figura aislada (preferiblemente PNG transparente) y elige su plantilla de movimiento.',10,MUTED).pack(anchor='w',padx=28,pady=(0,12))
+  self.lab(p,'Importa una ilustración propia aislada (PNG transparente recomendado). Las vistas no observadas se aproximan.',10,MUTED).pack(anchor='w',padx=28,pady=(0,12))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
   self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(12,5))
   self.image_name=tk.Entry(panel,bg=BG,fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',11))
@@ -230,19 +230,19 @@ class App:
      return
   generation_mode=self.new_mode.get()
   variant=0
-  if generation_mode=='procedural' and collision:
+  if generation_mode in ('procedural','illustrated') and collision:
    previous=self.previous_design_variant(name,'PREPARACION',base)
    if previous is not None:
     variant=self.choose_design_variant(name,previous,replace_output=overwrite)
     if variant is None:return
-  force_refresh=self.new_refresh.get() if generation_mode=='references' else False
-  settings=self.real_size_settings([name],force_refresh=force_refresh,offline=generation_mode=='procedural')
+  force_refresh=self.new_refresh.get() if generation_mode in ('illustrated','references') else False
+  settings=self.real_size_settings([name],force_refresh=force_refresh,offline=generation_mode!='references')
   if not settings:return
   self.start(f'Generando {name} a tamaño real ({generation_mode})...',
     lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
      output_name=output_name,official_template_pair=official_template,force_refresh=force_refresh,
      size_info=settings['sizes'][name],calibration=settings['calibration'],classification=selection,
-     generation_mode=generation_mode,variant=variant,online_guidance=generation_mode=='procedural'))
+     generation_mode=generation_mode,variant=variant,online_guidance=generation_mode in ('procedural','illustrated')))
 
  def create_image(self):
   name=self.image_name.get().strip()
@@ -422,7 +422,7 @@ class App:
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué diseño quieres generar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,8))
   self.lab(win,f'{name} ya tiene un diseño original.',10,MUTED).pack(anchor='w',padx=18,pady=(0,4))
-  self.lab(win,'Con la misma plantilla se conserva el diseño al repetirlo.',9,MUTED).pack(anchor='w',padx=18,pady=(0,4))
+  self.lab(win,'Si no se encuentra una ilustración apta, se aplicará esta elección al diseño local.',9,MUTED).pack(anchor='w',padx=18,pady=(0,4))
   if replace_output:
    self.lab(win,'Se reemplazará la salida en RESULTADOS, no los originales de ENTRADA.',9,MUTED).pack(anchor='w',padx=18,pady=(0,8))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
@@ -440,7 +440,7 @@ class App:
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Tamaño real conserva el original. Nuevo desde plantilla analiza el SPR y busca inspiración gráfica.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Tamaño real conserva el original. Nuevo desde plantilla busca ilustraciones originales y utiliza un rig local.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
@@ -533,7 +533,7 @@ class App:
    label=f"[{item.get('type','MOB')}] {item['name']} — {item.get('spr_frames','?')} SPR · {item['actions']} acciones · {item['total_frames']} frames ACT"
    listing.insert('end',label)
   listing.pack(fill='both',expand=True,padx=16,pady=8)
-  note=tk.Label(win,text='La plantilla aporta cupos SPR, acciones, fotogramas e intervalos ACT. El motor procedural anima articulaciones propias; el modo referencia aproxima movimiento sin copiar imágenes de la plantilla.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
+  note=tk.Label(win,text='La plantilla aporta cupos SPR, acciones, fotogramas e intervalos ACT. El motor articula la ilustración o un diseño original local. Las vistas no observadas son aproximadas; no copia las imágenes de la plantilla.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
   note.pack(fill='x',padx=16,pady=6)
   def apply_default(*_):
    archetype=archetypes[archetype_var.get()]
@@ -607,7 +607,7 @@ class App:
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
      official_template_pair=selection['pair'],classification=selection,force_refresh=False,
-     generation_mode='procedural',variant=variant,online_guidance=True))
+     generation_mode='illustrated',variant=variant,online_guidance=True))
 
  def all(self):
   if not self.items:
@@ -637,7 +637,7 @@ class App:
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
   if mode not in ('real','template','template_reference'):return
   is_template=mode!='real'
-  generation_mode='procedural' if mode=='template' else 'references'
+  generation_mode='illustrated' if mode=='template' else 'references'
   # Para el lote de plantilla no preguntar por alturas de criaturas que no
   # puedan clasificarse. Se informan como error al procesar cada pareja.
   if is_template:
@@ -653,7 +653,7 @@ class App:
      names.append(spr.stem)
     except ValueError as exc:
      self._log(str(exc))
-   detail=('Se analizará cada SPR y se buscará inspiración gráfica cuando esté disponible. La generación es local, sin IA.' if mode=='template' else
+   detail=('Se buscarán ilustraciones originales reutilizables. Si no hay una adecuada, se generará una criatura original localmente, sin IA de pago.' if mode=='template' else
            'Se buscarán imágenes reutilizables o importadas; los mobs sin referencia quedarán pendientes.')
    if not messagebox.askyesno('Generación automática desde plantilla',
     f'Se generarán {len(names)} mobs con su plantilla individual y la escala común de tamaño real. {detail} ¿Continuar?'):return
@@ -729,12 +729,18 @@ class App:
      if details:animation_msg+='\n'+details
      template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Revisar movimiento en el cliente." if template else '')
      design=res.get('procedural_design') or {}
+     rig=res.get('illustration_rig') or {}
      design_msg=(f"Diseño original: {design['family']} · {design['palette_name']} · variante {design['variant']}.\nVistas: {res.get('preview_path','—')}" if design else f"Referencias: {res.get('reference_folder','—')}")
      if design:
       profile=design.get('visual_profile') or {}
       web=res.get('web_guidance') or {}
       if profile:design_msg+=f"\nPerfil: {profile.get('tone')} · {profile.get('shape')} · masa {profile.get('mass')}."
       design_msg+="\nInspiración web: "+("aplicada" if web.get('status')=='used' else "no disponible; generación local")
+     if rig:
+      design_msg=f"Ilustración articulada: {len(rig['parts'])} zonas · 1 vista observada, 7 aproximadas.\nVistas: {res.get('preview_path','—')}\nRig: {res.get('rig_preview_path','—')}"
+     search=res.get('illustration_search') or {}
+     if search.get('used') and search.get('generic_reference'):design_msg+="\nConcepto independiente: "+str(search.get('query',''))
+     if search and not search.get('used'):design_msg+="\nIlustración no aplicada: "+str(search.get('reason') or search.get('status'))
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('act_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\n{design_msg}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')

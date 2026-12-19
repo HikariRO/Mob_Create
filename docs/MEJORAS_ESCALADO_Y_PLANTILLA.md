@@ -1,8 +1,8 @@
 # Tamaño físico y animaciones desde plantilla
 
-## Generación procedural guiada (6.25.0)
+## Generación guiada por ilustraciones (6.26.0)
 
-El modo predeterminado **NUEVO DESDE PLANTILLA** analiza categorías generales del SPR, intenta obtener inspiración gráfica genérica y genera dibujos orgánicos originales con un modelo articulado en ocho direcciones. Si no hay red o referencia apta, el proceso continúa localmente. El modo de referencia gráfica conserva el flujo basado en imágenes documentado a continuación. Ambos conservan la escala real común y los límites SPR/ACT. Consulta [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
+El modo predeterminado **NUEVO DESDE PLANTILLA** busca ilustraciones originales reutilizables y articula una figura aislada localmente. Si no hay una apta, continúa con el generador orgánico original guiado por categorías. Ambos conservan la escala real común y los límites SPR/ACT. Consulta [MOTOR_ILUSTRACIONES.md](MOTOR_ILUSTRACIONES.md) y [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
 
 ## Escalar a tamaño real
 
@@ -76,7 +76,7 @@ Al combinar generación con tamaño real se mantiene el SPR compacto sin segunda
 ## Correcciones tras pruebas de usuario
 
 - **Tamaño real:** no extrae cada frame del ACT para volver a reconstruir un SPR. Conserva cada celda original o la amplía una sola vez (2x seguro), conserva paleta y cantidad de imágenes, y aplica la geometría y los multiplicadores de capa ACT según la calibración visual. El número de acciones y frames ACT debe ser idéntico antes y después.
-- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles se generan proceduralmente. En los flujos de referencia gráfica proceden de la nueva referencia visual, no de ENTRADA.
+- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles proceden de una ilustración elegible articulada; si no está disponible, se generan proceduralmente. No proceden de ENTRADA.
 - **Nombres:** los archivos SPR/ACT de salida conservan el nombre base original, sin sufijos `_REAL` ni `_TEMPLATE`. Si ya existen, la interfaz pregunta antes de reemplazarlos; nunca modifica ENTRADA.
 - **RESULTADOS:** únicamente los dos archivos SPR y ACT; informes y caché permanecen en PROYECTOS.
 
@@ -96,4 +96,4 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No era necesario regenerar los pares producidos por 6.21.1 para corregir ese mensaje; las parejas creadas solo desde plantilla con versiones anteriores a 6.21.3 sí necesitan ajustar su tamaño real.
 
 
-La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla procedural, cada mob selecciona su patrón de movimiento mediante perfiles locales y analiza el SPR y genera su diseño original. La búsqueda de inspiración genérica es auxiliar y su fallo no interrumpe el lote. El lote procedural usa la variante 0 automáticamente. Para procesar con imágenes importadas o referencias web aptas, se ofrece **GENERAR LOTE DESDE REFERENCIAS** en CREAR DESDE IMAGEN y se informa de los pendientes si falta material apto. No utiliza servicios de IA.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante perfiles locales. Busca una ilustración reutilizable por identificador original o concepto independiente, y usa el motor procedural si no hay una apta. El fallo de búsqueda no interrumpe el lote; la variante de respaldo es 0 automáticamente. Para procesar con imágenes importadas o referencias web aptas, se ofrece **GENERAR LOTE DESDE REFERENCIAS** en CREAR DESDE IMAGEN y se informa de los pendientes si falta material apto. No utiliza servicios de IA.

@@ -415,7 +415,7 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
     # Para identidades conocidas de juegos, la búsqueda sirve de catálogo de
     # referencias; no se descarga/reconstruye automáticamente arte del personaje.
     queries=list(dict.fromkeys(f"{v} {suffix}" for v in variants for suffix in
-                               (("illustration",) if third_party or quick else ("pixel art","creature illustration"))))[:1 if quick else 6]
+                               (("illustration",) if third_party or quick else ("pixel art","creature illustration"))))[:2 if quick else 6]
     max_records=1 if quick else 6
     records,errors,candidates,seen=[],[],[],set()
     unavailable=False
@@ -468,7 +468,7 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
     if not records and not third_party:
         providers["Openverse"]="searched"
         # Una consulta por alias principal, hasta dos nombres, sin páginas extra.
-        openverse_queries=list(dict.fromkeys(f"{v} illustration" for v in variants))[:1 if quick else 2]
+        openverse_queries=list(dict.fromkeys(f"{v} illustration" for v in variants))[:2]
         seen_openverse=set()
         for query in openverse_queries:
             if progress:progress(f"Openverse · {query}")
@@ -514,6 +514,8 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
 
 def missing_reference_message(name,refs):
     status=refs.get("search_status")
+    if status=="requires_original_design":
+        return (f"«{name}» identifica un personaje de un juego conocido. Utiliza una criatura original y su ilustración propia o reutilizable; no se reconstruye el personaje existente.")
     if status=="service_unavailable":
         unavailable=", ".join(k for k,v in (refs.get("search_providers") or {}).items() if v=="unavailable")
         return (f"No se pudo completar la búsqueda de «{name}»: {unavailable or 'un buscador'} no está disponible temporalmente. "

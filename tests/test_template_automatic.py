@@ -132,9 +132,11 @@ class AutomaticTemplateTests(unittest.TestCase):
             canvas=Image.new("RGBA",(64,64),(0,0,0,0))
             ImageDraw.Draw(canvas).ellipse((12,8,50,52), fill=(240,60,120,255))
             canvas.save(art)
-            import_visual_reference(self.fixture.stem,tmp,str(art),"pc",True)
+            # La ilustración de prueba representa una criatura original y no un personaje de juego.
+            original=Path(tmp)/"MossBeast.spr"
+            import_visual_reference(original.stem,tmp,str(art),"pc",True)
             result=process_template_at_real_size(
-                self.fixture,self.fixture.with_suffix(".act"),tmp,{"height_cm":70,"source":"test"},
+                original,original.with_suffix(".act"),tmp,{"height_cm":70,"source":"test"},
                 calibration,official_template_pair=selection["pair"],classification=selection,generation_mode="references")
             self.assertTrue(result["output_integrity"]["valid"])
             self.assertTrue(result["visual_review_pending"])

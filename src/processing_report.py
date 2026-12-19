@@ -56,7 +56,9 @@ def summarize_results(results, errors, total, pending_references=None):
         "processed": len(results), "total": total, "results": results, "errors": errors,
         "pending_references": pending,
         "reference_search_unavailable": sum(item.get("status")=="service_unavailable" for item in pending),
-        "reference_authorization_required": sum(item.get("status")=="requires_authorized_image" for item in pending),
+        "reference_authorization_required": sum(item.get("status") in ("requires_authorized_image","requires_original_design") for item in pending),
+        "illustration_used": sum(bool(item.get("illustration_rig")) for item in results),
+        "illustration_fallback": sum(bool(item.get("illustration_search")) and not item["illustration_search"].get("used") for item in results),
         "web_guidance_used": web.count("used"),
         "web_guidance_fallback": sum(status not in (None,"disabled","used") for status in web),
         "structure_validated": validated,
@@ -75,6 +77,8 @@ def format_batch_summary(report):
              f"{info['structure_validated']} con estructura validada"]
     if info["real_size_applied"]:
         parts.append(f"{info['real_size_applied']} ajustados a tamaño real")
+    if info["illustration_used"] or info["illustration_fallback"]:
+        parts.append(f"{info['illustration_used']} con ilustración articulada y {info['illustration_fallback']} con diseño original alternativo")
     if info["web_guidance_used"] or info["web_guidance_fallback"]:
         parts.append(f"{info['web_guidance_used']} con inspiración web y {info['web_guidance_fallback']} con alternativa local")
     if info["visual_review_pending"]:
@@ -174,6 +178,16 @@ def item_report(item):
         elif web.get("status") and web.get("status")!="disabled":
             lines.append(f"  Inspiración web no aplicada ({web.get('status')}); generación local.")
         lines.append("  No se reutilizan píxeles de referencia ni ENTRADA; movimiento articulado propio.")
+    attempt=item.get("illustration_search") or {}
+    if attempt:
+        lines.append(f"  Búsqueda automática de ilustración: {attempt.get('status')} · {attempt.get('query','')}")
+        if attempt.get("generic_reference"):lines.append("  Concepto independiente por locomoción; no es una ilustración del personaje original.")
+        if attempt.get("reason"):lines.append("  Motivo: "+str(attempt["reason"]))
+    rig=item.get("illustration_rig") or {}
+    if rig:
+        lines.append(f"  Rig 2D local: {len(rig.get('parts',[]))} zonas · una vista observada y {len(rig.get('approximate_directions',[]))} aproximadas.")
+        lines.append("  Vistas: "+str(item.get("preview_path","")))
+        lines.append("  Rig: "+str(item.get("rig_preview_path","")))
     reference = item.get("selected_reference") or {}
     if reference:
         def plain(value):
