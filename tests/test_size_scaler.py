@@ -11,7 +11,7 @@ from hikariro_toolkit import parse_act
 
 
 class RealSizeScalingTests(unittest.TestCase):
-    def test_scales_against_native_spr_act_reference_and_keeps_action_timing(self):
+    def test_scales_on_generated_baseline_and_keeps_action_timing(self):
         spr = ROOT / "tests" / "fixtures" / "Poke_001_Bulbizarre.spr"
         act = ROOT / "tests" / "fixtures" / "Poke_001_Bulbizarre.act"
         with tempfile.TemporaryDirectory() as tmp:
