@@ -370,7 +370,7 @@ class App:
   except (OSError,ValueError,TypeError,KeyError) as exc:
    messagebox.showerror('Referencia de tamaño real',f'No se pudo leer {CALIBRATION_FILE}: {exc}',parent=self.root)
    return None
-  self._log(f"Referencia global: {calibration['reference_min_height_cm']:g} cm = {calibration['reference_visible_height_px']:g} px visibles.")
+  self._log(f"Referencia global: {calibration['reference_min_height_cm']:g}–{calibration['reference_max_height_cm']:g} cm = {calibration['reference_visible_height_px']:g}–{calibration['reference_max_visible_height_px']:g} px visibles.")
   sizes={}
   for name in names:
    info=None
@@ -388,9 +388,9 @@ class App:
     info={'height_cm':height,'source':'manual','source_url':'','matched_name':name,'confidence':'user_supplied'}
    sizes[name]=info
    self._log(f"{name}: {info['height_cm']} cm · fuente: {info['source']}.")
-  smaller=[name for name,info in sizes.items() if info['height_cm']<calibration['reference_min_height_cm']]
-  if smaller:
-   messagebox.showerror('Referencia de tamaño real',f"Hay {len(smaller)} mob(s) por debajo de la referencia física global de {calibration['reference_min_height_cm']:g} cm (por ejemplo, {smaller[0]}). Ajusta {CALIBRATION_FILE} y vuelve a generar todos los mobs para mantener las proporciones.",parent=self.root)
+  outside=[name for name,info in sizes.items() if not calibration['reference_min_height_cm']<=info['height_cm']<=calibration['reference_max_height_cm']]
+  if outside:
+   messagebox.showerror('Referencia de tamaño real',f"Hay {len(outside)} mob(s) fuera del rango físico global de {calibration['reference_min_height_cm']:g}–{calibration['reference_max_height_cm']:g} cm (por ejemplo, {outside[0]}). Ajusta {CALIBRATION_FILE} y vuelve a generar todos los mobs para mantener la escala común.",parent=self.root)
    return None
   return {'sizes':sizes,'calibration':calibration}
 
@@ -662,7 +662,8 @@ class App:
       scaling=item.get('scaling',{})
       if scaling:
        report_lines.append(f"  Figura visible: {scaling['source_visible_height_px']:g} → {scaling['actual_visible_height_px']:g} px (objetivo {scaling['target_visible_height_px']:g} px)")
-       report_lines.append(f"  Referencia global: {scaling['reference_min_height_cm']:g} cm = {scaling['reference_visible_height_px']:g} px visibles")
+       report_lines.append(f"  Referencia global: {scaling['reference_min_height_cm']:g}–{scaling['reference_max_height_cm']:g} cm = {scaling['reference_visible_height_px']:g}–{scaling['reference_max_visible_height_px']:g} px visibles")
+       report_lines.append(f"  Escala SPR: {scaling['spr_raster_factor']:g}x · escala de capa ACT: {scaling['act_layer_factor']:g}x")
       integrity=item.get('output_integrity',{})
       if integrity.get('issues'):
        for issue in integrity['issues']:

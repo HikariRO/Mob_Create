@@ -1,4 +1,6 @@
 {
   "reference_min_height_cm": 20,
-  "reference_visible_height_px": 26.5
+  "reference_visible_height_px": 26.5,
+  "reference_max_height_cm": 880,
+  "reference_max_visible_height_px": 164.125
 }

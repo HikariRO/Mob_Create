@@ -9,8 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from size_scaler import (scale_pair_to_real_height, measure_visible_height,
-                         load_real_size_calibration, _scale_indexed_frame)
-from hikariro_toolkit import parse_act, read_spr, scale_act
+                         load_real_size_calibration, calibrated_visual_height, _scale_indexed_frame)
+from hikariro_toolkit import parse_act, read_spr, scale_act, write_spr
+from mob_builder import _build_act
 
 
 class RealSizeScalingTests(unittest.TestCase):
@@ -25,10 +26,11 @@ class RealSizeScalingTests(unittest.TestCase):
                 size_info={"source":"test","height_cm":170},
             )
             scaling = result["scaling"]
-            self.assertAlmostEqual(scaling["factor"], 170 * 26.5 / 20 / scaling["source_visible_height_px"], places=5)
-            self.assertAlmostEqual(scaling["target_visible_height_px"], 225.25)
-            self.assertAlmostEqual(scaling["actual_visible_height_px"], 225.25, delta=2)
-            self.assertEqual(result["scaling"]["method"], "direct_spr_frame_scaling_preserve_act")
+            target = 26.5 + (170 - 20) * (164.125 - 26.5) / (880 - 20)
+            self.assertAlmostEqual(scaling["factor"], target / scaling["source_visible_height_px"], places=5)
+            self.assertAlmostEqual(scaling["target_visible_height_px"], target)
+            self.assertAlmostEqual(scaling["actual_visible_height_px"], target, delta=2)
+            self.assertEqual(result["scaling"]["method"], "linear_visual_calibration_safe_spr_act_scaling")
             self.assertEqual(result["scaling"]["size_lookup"]["source"], "test")
             output_spr = root / "RESULTADOS" / "Poke_001_Bulbizarre.spr"
             output_act = root / "RESULTADOS" / "Poke_001_Bulbizarre.act"
@@ -42,6 +44,18 @@ class RealSizeScalingTests(unittest.TestCase):
             _, output_indexed, output_rgba, _ = read_spr(output_spr)
             self.assertEqual(len(source_indexed), len(output_indexed))
             self.assertEqual(len(source_rgba), len(output_rgba))
+            self.assertEqual(output_indexed, [_scale_indexed_frame(w,h,pix,2) for w,h,pix in source_indexed])
+            self.assertEqual(scaling["spr_raster_factor"], 2.0)
+            for original, scaled in zip(source_info["frames"], output_info["frames"]):
+                for old, new in zip(original["layers"], scaled["layers"]):
+                    self.assertEqual(source_data[old+8:old+20], output_data[new+8:new+20])
+                    self.assertEqual(source_data[old+28:old+source_info["layer_size"]], output_data[new+28:new+output_info["layer_size"]])
+                    for old_v, new_v in zip(struct.unpack_from("<ff",source_data,old+20),
+                                              struct.unpack_from("<ff",output_data,new+20)):
+                        self.assertAlmostEqual(new_v, old_v * scaling["act_layer_factor"], places=5)
+                    for old_v,new_v in zip(struct.unpack_from("<ii",source_data,old),
+                                            struct.unpack_from("<ii",output_data,new)):
+                        self.assertAlmostEqual(new_v, old_v * scaling["factor"], delta=0.51)
             source_intervals = [
                 source_data[source_info["intervals_off"] + i * 4:source_info["intervals_off"] + (i + 1) * 4]
                 for i in range(source_info["actions"])
@@ -64,11 +78,31 @@ class RealSizeScalingTests(unittest.TestCase):
         self.assertEqual(previous_height, 26.5)
         self.assertEqual(load_real_size_calibration(ROOT)["reference_visible_height_px"], previous_height)
 
+    def test_upper_reference_matches_existing_c_raydric(self):
+        spr = ROOT / "PLANTILLAS_MOB" / "c_raydric.spr"
+        _, indexed, rgba, _ = read_spr(spr)
+        act_data, act_info = parse_act(spr.with_suffix(".act"))
+        self.assertEqual(measure_visible_height(indexed, rgba, act_data, act_info), 164.125)
+        self.assertEqual(load_real_size_calibration(ROOT)["reference_max_visible_height_px"], 164.125)
+
+    def test_interpolation_preserves_order_and_uniform_differences(self):
+        calibration = load_real_size_calibration(ROOT)
+        self.assertEqual(calibrated_visual_height(20, calibration), 26.5)
+        self.assertEqual(calibrated_visual_height(880, calibration), 164.125)
+        self.assertAlmostEqual(calibrated_visual_height(450, calibration), (26.5 + 164.125) / 2)
+        self.assertAlmostEqual(calibrated_visual_height(300, calibration) - calibrated_visual_height(200, calibration),
+                               calibrated_visual_height(800, calibration) - calibrated_visual_height(700, calibration))
+
     def test_different_source_silhouettes_use_one_proportional_scale(self):
         examples = [
             ("Poke_050_Taupiqueur", 20),
             ("Poke_021_Piafabec", 30),
+            ("Poke_019_Rattata", 30),
+            ("Poke_039_Rondoudou", 50),
+            ("Poke_007_Carapuce", 50),
+            ("Poke_004_Salameche", 60),
             ("Poke_017_Roucoups", 110),
+            ("Poke_130_Leviator", 650),
             ("Poke_095_Onix", 880),
         ]
         with tempfile.TemporaryDirectory() as tmp:
@@ -80,9 +114,11 @@ class RealSizeScalingTests(unittest.TestCase):
                     source_data = (spr.read_bytes(), act.read_bytes())
                     result = scale_pair_to_real_height(spr, act, root, cm)
                     scaling = result["scaling"]
-                    self.assertAlmostEqual(scaling["target_visible_height_px"] / cm, 26.5 / 20)
-                    self.assertAlmostEqual(scaling["actual_visible_height_px"], cm * 26.5 / 20, delta=2)
-                    self.assertTrue(all(max(w,h) <= 2048 for w,h in scaling["spr_dimensions_after"]))
+                    expected = 26.5 + (cm - 20) * (164.125 - 26.5) / (880 - 20)
+                    self.assertAlmostEqual(scaling["target_visible_height_px"], expected)
+                    self.assertAlmostEqual(scaling["actual_visible_height_px"], expected, delta=2)
+                    self.assertEqual(scaling["spr_dimensions_after"], [(100,100)])
+                    self.assertEqual(scaling["spr_raster_factor"], 2.0)
                     self.assertEqual((spr.read_bytes(), act.read_bytes()), source_data)
             # Ejecutar la misma pareja por separado (incluso sin otros mobs).
             name, cm = examples[1]
@@ -101,7 +137,8 @@ class RealSizeScalingTests(unittest.TestCase):
                 scale_pair_to_real_height(spr, spr.with_suffix(".act"), root, 10)
             self.assertFalse((root / "RESULTADOS").exists())
             (root / "ESCALA_TAMANO_REAL.json").write_text(json.dumps({
-                "reference_min_height_cm": 10, "reference_visible_height_px": 26.5
+                "reference_min_height_cm": 10, "reference_visible_height_px": 26.5,
+                "reference_max_height_cm": 880, "reference_max_visible_height_px": 164.125
             }), encoding="utf-8")
             result = scale_pair_to_real_height(spr, spr.with_suffix(".act"), root, 10)
             self.assertEqual(result["scaling"]["target_visible_height_px"], 26.5)
@@ -118,13 +155,57 @@ class RealSizeScalingTests(unittest.TestCase):
         # Primera capa ocupa [-2, 2], segunda ocupa [4, 7].
         self.assertEqual(measure_visible_height(indexed, rgba, data, info), 9)
 
-    def test_oversize_is_rejected_without_capping(self):
+    def test_outside_maximum_needs_global_recalibration(self):
         spr = ROOT / "tests" / "fixtures" / "Poke_001_Bulbizarre.spr"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with self.assertRaisesRegex(ValueError, "superaría 2048 px"):
-                scale_pair_to_real_height(spr, spr.with_suffix(".act"), root, 3000)
+            with self.assertRaisesRegex(ValueError, "referencia global"):
+                scale_pair_to_real_height(spr, spr.with_suffix(".act"), root, 900)
             self.assertFalse((root / "RESULTADOS").exists())
+
+    def test_act_25_dimensions_track_texture_while_geometry_tracks_visual_scale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spr = root / "synthetic.spr"
+            act = spr.with_suffix(".act")
+            write_spr(spr, 0x0200, [(60,40,bytes([1])*2400)], [], bytes(1024))
+            act.write_bytes(_build_act([[0]], [(60,40)]))
+            result = scale_pair_to_real_height(spr, act, root, 880)
+            scaling = result["scaling"]
+            out, info = parse_act(result["output_act"])
+            layer = info["frames"][0]["layers"][0]
+            self.assertEqual(struct.unpack_from("<ii",out,layer+36),(120,80))
+            self.assertEqual(struct.unpack_from("<ii",out,layer),(0,round(-20*scaling["factor"])))
+            self.assertAlmostEqual(struct.unpack_from("<f",out,layer+20)[0],scaling["factor"]/2,places=5)
+            self.assertAlmostEqual(scaling["actual_visible_height_px"],164.125,delta=1)
+
+    def test_rle_overflow_keeps_original_texture_and_adjusts_act(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spr = root / "synthetic.spr"
+            act = spr.with_suffix(".act")
+            # Una celda 128x128 completamente opaca necesitaría 65536
+            # bytes RLE al duplicarse, superior al uint16 de SPR 2.1.
+            write_spr(spr, 0x0201, [(128,128,bytes([1])*16384)], [], bytes(1024))
+            act.write_bytes(_build_act([[0]],[(128,128)]))
+            result = scale_pair_to_real_height(spr, act, root, 880)
+            scaling = result["scaling"]
+            self.assertEqual(scaling["spr_raster_factor"], 1.0)
+            self.assertEqual(scaling["spr_dimensions_after"], [(128,128)])
+            self.assertEqual(Path(result["output_spr"]).read_bytes(),spr.read_bytes())
+            self.assertAlmostEqual(scaling["actual_visible_height_px"],164.125,delta=1)
+
+    def test_large_existing_texture_is_not_enlarged_or_reduced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            spr = root / "synthetic.spr"
+            act = spr.with_suffix(".act")
+            write_spr(spr,0x0200,[(160,160,bytes([1])*25600)],[],bytes(1024))
+            act.write_bytes(_build_act([[0]],[(160,160)]))
+            result=scale_pair_to_real_height(spr,act,root,20)
+            self.assertEqual(result["scaling"]["spr_dimensions_after"],[(160,160)])
+            self.assertEqual(Path(result["output_spr"]).read_bytes(),spr.read_bytes())
+            self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],26.5,delta=1)
 
 
 if __name__ == "__main__":

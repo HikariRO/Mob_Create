@@ -143,20 +143,34 @@ def parse_act(path):
     result['sha256']=hashlib.sha256(data).hexdigest(); result['bytes']=len(data)
     return data,result
 
-def scale_act(data,info,factor):
+def scale_act(data,info,factor,raster_factor=None):
+    """Escala la geometría ACT; permite separar ampliación SPR de escala visual.
+
+    Si raster_factor no se indica, conserva el comportamiento histórico:
+    todo el factor se aplica al SPR, sin alterar los multiplicadores de capa.
+    """
+    if raster_factor is None:
+        raster_factor = factor
+    layer_factor = factor / raster_factor
     out=bytearray(data); ver=info['version']; ls=info['layer_size']
     for fr in info['frames']:
         # Los dos rectangulos de rango se conservan: son campos legacy/unused
         # en las especificaciones publicas y algunas muestras los usan como packed data.
         for lo in fr['layers']:
-            # X/Y del layer; indices, tint, escala y rotacion se conservan.
+            # X/Y del layer siguen el factor visual total.
             for off in (0,4):
                 v=struct.unpack_from('<i',out,lo+off)[0]
                 struct.pack_into('<i',out,lo+off,int(round(v*factor)))
+            # Solo el factor restante se aplica a la escala de cada capa.
+            # Se mantienen signos, proporción X/Y, espejo, giro y demás datos.
+            if layer_factor != 1.0:
+                for off in (20,24):
+                    v=struct.unpack_from('<f',out,lo+off)[0]
+                    struct.pack_into('<f',out,lo+off,v*layer_factor)
             if ver==0x0205:
                 for off in (36,40):
                     v=struct.unpack_from('<i',out,lo+off)[0]
-                    if v>0: struct.pack_into('<i',out,lo+off,int(round(v*factor)))
+                    if v>0: struct.pack_into('<i',out,lo+off,int(round(v*raster_factor)))
         for ao in fr['anchors']:
             for off in (4,8):
                 v=struct.unpack_from('<i',out,ao+off)[0]

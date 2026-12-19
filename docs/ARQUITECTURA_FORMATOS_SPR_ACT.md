@@ -171,14 +171,14 @@ Esta operación puede volver a empaquetar las imágenes, por lo que el número d
 Esta operación no necesita extraer cada fotograma ACT ni generar imágenes nuevas a partir de las acciones.
 
 1. Leer todas las imágenes indexadas y RGBA del SPR.
-2. Escalar cada imagen exactamente una vez, manteniendo el orden, la paleta y el número de imágenes.
+2. Conservar cada celda original o ampliarla exactamente 2x cuando resulte representable por el formato y no cree texturas mayores de 256 px. Mantener el orden, la paleta y el número de imágenes.
 3. Mantener el número de acciones y fotogramas ACT, así como sus capas y referencias SPR.
-4. Escalar las posiciones X/Y de las capas y los anclajes.
-5. En ACT 2.5, escalar también ancho/alto explícitos de las capas.
-6. Conservar intervalos, eventos, flags, tintes, índices, tipo de imagen, escalas y rotaciones.
-7. Volver a abrir ambos archivos y comprobar la integridad estructural.
+4. Escalar las posiciones X/Y de las capas y los anclajes con el factor visual total.
+5. En ACT 2.5, actualizar ancho/alto explícitos con el factor de textura SPR, no con el factor visual total.
+6. Multiplicar la escala X/Y existente de cada capa por el cociente entre factor visual y factor SPR. Conservar intervalos, eventos, flags, tintes, índices, tipo de imagen y rotaciones.
+7. Volver a abrir ambos archivos, medir nuevamente la altura visible y comprobar la integridad estructural.
 
-La escala física utiliza la calibración global de `ESCALA_TAMANO_REAL.json`: 20 cm = 26,5 px visibles, derivados de la altura mínima del catálogo original y la silueta de Pidgeotto con el escalado anterior. La altura visible de referencia de un mob se mide mediante la mediana de la extensión vertical opaca de los fotogramas ACT de reposo, excluyendo transparencia y respetando capas y transformaciones. Se calcula `factor = (altura_cm × 26,5 / 20) / altura_visible_original_px`. Es una escala común en píxeles del sprite, no de pantalla; solo se aplica un factor uniforme por pareja SPR/ACT. La altura física debe venir de una fuente fiable o de una entrada manual identificada en el informe. No se recortan ni limitan individualmente las criaturas para forzar un tamaño: si se excede un límite de formato, se informa del error. La validación final siempre debe hacerse en el cliente. Consulta [la calibración del tamaño real](MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
+La calibración global de `ESCALA_TAMANO_REAL.json` establece dos referencias: 20 cm = 26,5 px visibles (Pidgeotto del escalado anterior) y 880 cm = 164,125 px visibles (Onix asociado al tamaño de C. Raydric). La altura visible del mob de origen se mide mediante la mediana de la extensión vertical opaca de los fotogramas ACT de reposo, excluyendo transparencia y respetando capas y transformaciones. Se interpola linealmente entre ambos extremos y se calcula `factor_visual = altura_objetivo_px / altura_visible_original_px`. Las diferencias de altura son proporcionales a lo largo del intervalo; las relaciones de altura física estricta no se mantienen, por compatibilidad visual con el juego. La altura física debe proceder de una fuente fiable o de una entrada manual identificada en el informe. Un mob fuera del intervalo requiere recalibrar el catálogo entero. La validación final siempre debe hacerse en el cliente. Consulta [la calibración del tamaño real](MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
 ### 7.3 NUEVO DESDE PLANTILLA
 

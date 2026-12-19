@@ -10,7 +10,7 @@ from statistics import median
 from pathlib import Path
 from PIL import Image
 
-from hikariro_toolkit import read_spr, write_spr, parse_act, scale_act
+from hikariro_toolkit import read_spr, write_spr, parse_act, scale_act, encode_rle
 
 
 # Calibración del catálogo original de 151 Pokémon:
@@ -18,6 +18,13 @@ from hikariro_toolkit import read_spr, write_spr, parse_act, scale_act
 # tras el escalado histórico 2 * 110 / 170 de sus celdas y ACT originales.
 DEFAULT_MIN_HEIGHT_CM = 20.0
 DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX = 26.5
+# Onix (880 cm) se asocia a la silueta de C. Raydric (164,125 px).
+# Son extremos de una escala visual lineal, no una equivalencia 1:1 de cm.
+DEFAULT_MAX_HEIGHT_CM = 880.0
+DEFAULT_REFERENCE_MAX_VISIBLE_HEIGHT_PX = 164.125
+# Evitar generar celdas que excedan una textura conservadora de 256 px.
+# Solo se rasteriza el 2x probado; el resto se expresa en el ACT.
+MAX_NEW_TEXTURE_DIMENSION = 256
 CALIBRATION_FILE = "ESCALA_TAMANO_REAL.json"
 
 
@@ -27,6 +34,8 @@ def load_real_size_calibration(root):
     values = {
         "reference_min_height_cm": DEFAULT_MIN_HEIGHT_CM,
         "reference_visible_height_px": DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX,
+        "reference_max_height_cm": DEFAULT_MAX_HEIGHT_CM,
+        "reference_max_visible_height_px": DEFAULT_REFERENCE_MAX_VISIBLE_HEIGHT_PX,
     }
     if path.is_file():
         with path.open(encoding="utf-8-sig") as file:
@@ -37,11 +46,33 @@ def load_real_size_calibration(root):
 
 
 def _validate_calibration(values):
-    values = {key: float(values[key]) for key in ("reference_min_height_cm", "reference_visible_height_px")}
+    values = {key: float(values[key]) for key in (
+        "reference_min_height_cm", "reference_visible_height_px",
+        "reference_max_height_cm", "reference_max_visible_height_px",
+    )}
     for key, value in values.items():
         if not math.isfinite(value) or value <= 0:
             raise ValueError(f"Referencia de tamaño real no válida: {key} = {value}.")
+    if values["reference_max_height_cm"] <= values["reference_min_height_cm"]:
+        raise ValueError("La altura física máxima debe superar la mínima.")
+    if values["reference_max_visible_height_px"] <= values["reference_visible_height_px"]:
+        raise ValueError("La altura visual máxima debe superar la mínima.")
     return values
+
+
+def calibrated_visual_height(height_cm, calibration):
+    """Interpola linealmente entre las dos referencias de todo el catálogo."""
+    low = calibration["reference_min_height_cm"]
+    high = calibration["reference_max_height_cm"]
+    low_px = calibration["reference_visible_height_px"]
+    high_px = calibration["reference_max_visible_height_px"]
+    if not low <= height_cm <= high:
+        raise ValueError(
+            f"{height_cm:g} cm está fuera de la referencia global "
+            f"({low:g}–{high:g} cm). Ajusta {CALIBRATION_FILE} y vuelve a generar "
+            "todos los mobs para mantener la escala común; no se recortan tamaños individuales."
+        )
+    return low_px + (height_cm - low) * (high_px - low_px) / (high - low)
 
 
 def measure_visible_height(indexed, rgba, act_data, act_info):
@@ -151,7 +182,7 @@ def scale_pair_to_real_height(
     overwrite=False,
     calibration=None,
 ):
-    """Escala cada celda SPR una sola vez y conserva íntegra la estructura ACT.
+    """Escala el tamaño visible con la calibración común y texturas seguras.
 
     No rasteriza las acciones del ACT para volver a construir un SPR: los índices
     SPR referenciados, el número de imágenes, las acciones, los frames por acción,
@@ -168,43 +199,50 @@ def scale_pair_to_real_height(
 
     calibration = (load_real_size_calibration(root) if calibration is None
                    else _validate_calibration(calibration))
+    target_visible_height = calibrated_visual_height(target_height_cm, calibration)
     reference_cm = calibration["reference_min_height_cm"]
     reference_px = calibration["reference_visible_height_px"]
-    if target_height_cm < reference_cm:
-        raise ValueError(
-            f"{target_height_cm:g} cm está por debajo de la referencia global "
-            f"({reference_cm:g} cm). Ajusta {CALIBRATION_FILE} y vuelve a generar "
-            "todos los mobs para mantener sus proporciones; no se aplican mínimos individuales."
-        )
-    pixels_per_cm = reference_px / reference_cm
-    target_visible_height = target_height_cm * pixels_per_cm
+    reference_max_cm = calibration["reference_max_height_cm"]
+    reference_max_px = calibration["reference_max_visible_height_px"]
+    pixels_per_cm = (reference_max_px - reference_px) / (reference_max_cm - reference_cm)
 
     version, indexed, rgba, palette = read_spr(spr_path)
     act_data, act_info = parse_act(act_path)
     source_visible_height = measure_visible_height(indexed, rgba, act_data, act_info)
     factor = target_visible_height / source_visible_height
-    # No limitar el factor arbitrariamente: se conservan las proporciones.
-    # El límite real es el tamaño de las celdas SPR y el formato de archivo.
     if not math.isfinite(factor) or factor <= 0:
         raise ValueError("El factor físico calculado no es válido.")
-    for w, h, _ in indexed + rgba:
-        if max(round(w * factor), round(h * factor)) > 2048:
-            raise ValueError(
-                f"La escala proporcional ({factor:.3f}x) superaría 2048 px "
-                f"en una celda SPR ({round(w * factor)}x{round(h * factor)}). "
-                "No se reduce un mob individualmente: revisa la calibración global "
-                "o el tamaño del lienzo original."
-            )
+
+    # Mantener una textura de tamaño conocido y evitar ampliar en exceso las
+    # celdas transparentes. El 2x entero conserva el pixel art sin redondeos
+    # de lienzo; el ACT aplica toda diferencia de escala visual restante.
+    # No se reduce una textura existente ni se escribe un SPR mayor que 256
+    # px si su tamaño original ya era compatible con ese límite conservador.
+    raster_factor = 1.0
+    scaled_indexed, scaled_rgba = indexed, rgba
+    if all(max(w, h) * 2 <= MAX_NEW_TEXTURE_DIMENSION
+                             for w, h, _ in indexed + rgba):
+        candidate_indexed = [_scale_indexed_frame(w, h, pixels, 2.0)
+                             for w, h, pixels in indexed]
+        # SPR 2.1 almacena cada longitud RLE en un uint16. Mantener el
+        # original si la ampliación no puede representarse en ese formato.
+        if version != 0x0201 or all(len(encode_rle(pixels)) <= 65535
+                                    for _, _, pixels in candidate_indexed):
+            raster_factor = 2.0
+            scaled_indexed = candidate_indexed
+            scaled_rgba = [_scale_rgba_frame(w, h, pixels, raster_factor)
+                           for w, h, pixels in rgba]
+    layer_factor = factor / raster_factor
     if progress:
-        progress(f"Escala global: {reference_cm:g} cm = {reference_px:g} px visibles; "
-                 f"{target_height_cm:g} cm → {target_visible_height:.1f} px; "
-                 f"silueta original {source_visible_height:g} px; factor {factor:.3f}x.")
-        progress(f"SPR original: {len(indexed)} frames indexados + {len(rgba)} RGBA; escalando cada uno una sola vez.")
+        progress(f"Escala global: {reference_cm:g}–{reference_max_cm:g} cm = "
+                 f"{reference_px:g}–{reference_max_px:g} px visibles; "
+                 f"{target_height_cm:g} cm → {target_visible_height:.1f} px.")
+        progress(f"Silueta original {source_visible_height:g} px; factor visual {factor:.3f}x "
+                 f"(SPR {raster_factor:g}x, ACT {layer_factor:.3f}x).")
+        progress(f"SPR original: {len(indexed)} frames indexados + {len(rgba)} RGBA.")
         progress(f"ACT original: {act_info['actions']} acciones y {len(act_info['frames'])} frames de animación.")
 
-    scaled_indexed = [_scale_indexed_frame(w, h, pixels, factor) for w, h, pixels in indexed]
-    scaled_rgba = [_scale_rgba_frame(w, h, pixels, factor) for w, h, pixels in rgba]
-    scaled_act = scale_act(act_data, act_info, factor)
+    scaled_act = scale_act(act_data, act_info, factor, raster_factor=raster_factor)
 
     output = root / "RESULTADOS"
     output.mkdir(parents=True, exist_ok=True)
@@ -224,7 +262,7 @@ def scale_pair_to_real_height(
             raise RuntimeError("La validación SPR ha detectado cambios en el número de imágenes.")
         if check_info["actions"] != act_info["actions"] or len(check_info["frames"]) != len(act_info["frames"]):
             raise RuntimeError("La validación ACT ha detectado cambios en acciones o fotogramas.")
-        if any((new[0], new[1]) != (max(1, round(old[0] * factor)), max(1, round(old[1] * factor)))
+        if any((new[0], new[1]) != (max(1, round(old[0] * raster_factor)), max(1, round(old[1] * raster_factor)))
                for old, new in zip(indexed + rgba, check_indexed + check_rgba)):
             raise RuntimeError("Las dimensiones escaladas del SPR no coinciden con el factor calculado.")
         actual_visible_height = measure_visible_height(check_indexed, check_rgba, check_act, check_info)
@@ -238,7 +276,7 @@ def scale_pair_to_real_height(
         "output_spr": str(out_spr),
         "output_act": str(out_act),
         "scaling": {
-            "method": "direct_spr_frame_scaling_preserve_act",
+            "method": "linear_visual_calibration_safe_spr_act_scaling",
             "target_height_cm": target_height_cm,
             **calibration,
             "pixels_per_cm": pixels_per_cm,
@@ -246,8 +284,10 @@ def scale_pair_to_real_height(
             "target_visible_height_px": target_visible_height,
             "actual_visible_height_px": actual_visible_height,
             "factor": round(factor, 6),
+            "spr_raster_factor": raster_factor,
+            "act_layer_factor": round(layer_factor, 6),
             "size_lookup": size_info or {},
-            "formula": "factor = (target_height_cm * reference_visible_height_px / reference_min_height_cm) / source_visible_height_px",
+            "formula": "target_px = min_px + (height_cm - min_cm) * (max_px - min_px) / (max_cm - min_cm); factor = target_px / source_visible_height_px",
             "spr_dimensions_before": sorted({(w, h) for w, h, _ in indexed + rgba}),
             "spr_dimensions_after": sorted({(w, h) for w, h, _ in check_indexed + check_rgba}),
             "spr_indexed_frames_before": len(indexed),
@@ -261,7 +301,7 @@ def scale_pair_to_real_height(
             "act_intervals_preserved": True,
             "act_layers_and_anchors_preserved": True,
         },
-        "note": "Escalado directo de celdas SPR; no se reconstruyen ni duplican los fotogramas de animación.",
+        "note": "Texturas SPR originales o 2x seguro; escala visual restante en ACT. No se reconstruyen ni duplican los fotogramas.",
     }
     project = root / "PROYECTOS" / spr_path.stem
     project.mkdir(parents=True, exist_ok=True)

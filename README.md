@@ -175,11 +175,13 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 
 Este modo utiliza el SPR/ACT original como fuente de animación. Extrae todas las acciones y fotogramas definidos por el ACT, sin limitarse a 40 acciones o cinco grupos, y reconstruye el par manteniendo un lienzo común y los intervalos de cada acción. El SPR/ACT original nunca se sobrescribe; el nuevo par se guarda en `RESULTADOS` con el mismo nombre base. Las acciones sin fotogramas visibles se informan como incompletas.
 
-#### Tamaño real proporcional (6.20.1)
+#### Tamaño real adaptado al juego (6.20.2)
 
-El modo **TAMAÑO REAL** usa la misma calibración global para cualquier mob: la altura física mínima del catálogo (20 cm) se corresponde con la silueta visible del Pidgeotto generado anteriormente (26,5 px de mediana). Se mide la figura visible a partir de los SPR/ACT, no su lienzo completo. El resto de criaturas se escala estrictamente en proporción a su altura física, sin mínimos ni máximos independientes.
+El modo **TAMAÑO REAL** usa dos referencias globales: 20 cm físicos = silueta del Pidgeotto anterior (26,5 px visibles) y 880 cm físicos = silueta de C. Raydric (164,125 px visibles). La altura visual se interpola linealmente entre ambos extremos, manteniendo las diferencias de altura proporcionales, sin bonificaciones individuales. Se mide la figura visible a partir de los SPR/ACT, no su lienzo completo.
 
-La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`; está pensada para mantenerse constante entre ejecuciones individuales y masivas. Si se cambia, hay que regenerar todos los resultados de tamaño real para no mezclar escalas. El modo **ESCALADO 2X** sigue funcionando igual. Los límites SPR/ACT se verifican y los tamaños que los superen se informan como errores, sin reducir criaturas grandes artificialmente.
+Para evitar texturas sobredimensionadas, se mantiene el SPR original o se amplía únicamente 2x cuando el formato lo permite y ninguna celda nueva supera 256 px. El ACT aplica el resto de la escala visual sin reconstruir las animaciones. El modo **ESCALADO 2X** sigue funcionando igual.
+
+La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se modifica el intervalo o se incorpora una criatura fuera de sus extremos, hay que regenerar todos los resultados de tamaño real para no mezclar escalas. Se debe validar el resultado en el cliente.
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
