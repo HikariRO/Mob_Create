@@ -323,7 +323,7 @@ class App:
    self.start(f'Escalando {len(valid)} mobs a tamaño real...',job);return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}_TEMPLATE.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas _TEMPLATE que se reemplazarán. ¿Continuar?'):return
-  if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias para {len(valid)} mobs y se tomará de cada ACT el número de acciones y sus intervalos. Solo se asignarán fotogramas reales encontrados; no se inventarán movimientos. ¿Continuar?'):return
+  if not messagebox.askyesno('Generar desde plantilla',f'Se buscarán referencias de reposo, caminar, ataque, daño y muerte para {len(valid)} mobs. Se conservarán todas las acciones e intervalos del ACT plantilla y solo se rellenarán estados/direcciones con animaciones reales encontradas. Los movimientos sin fuente fiable quedarán pendientes; no se inventarán. ¿Continuar?'):return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
    for index,(spr,act) in enumerate(valid,1):
