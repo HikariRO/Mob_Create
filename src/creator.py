@@ -387,9 +387,11 @@ def search_web_references(name, root, limit=20, progress=None):
     allowed = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
     clean_name = _clean_mob_name(query) or query
     searches = _reference_queries(query)
+    per_query_limit = max(2, limit // max(1, len(searches)))
     for search_index, search_term in enumerate(searches, 1):
         if len(records) >= limit:
             break
+        query_start_count = len(records)
         # No se fuerza filetype:bitmap: ese operador puede excluir imágenes válidas
         # de Commons aunque estén correctamente indexadas en el espacio de archivos.
         params = {
@@ -422,7 +424,7 @@ def search_web_references(name, root, limit=20, progress=None):
         if isinstance(pages, dict):
             pages = list(pages.values())
         for page in pages:
-            if len(records) >= limit:
+            if len(records) >= limit or len(records) - query_start_count >= per_query_limit:
                 break
             info_list = page.get('imageinfo') or []
             if not info_list:
