@@ -182,22 +182,22 @@ El factor físico actual se calcula con la referencia base del proyecto (170 cm 
 
 ### 7.3 NUEVO DESDE PLANTILLA
 
-Este modo separa la identidad del mob custom de la estructura de animación oficial. El ACT del mob custom de ENTRADA no debe decidir qué acciones tendrá el resultado.
+Este modo separa la identidad del mob nuevo de la estructura de animación oficial. La plantilla no debe limitarse a aportar el número de acciones y frames: sus fotogramas compuestos son también la fuente del movimiento.
 
-Flujo esperado:
-1. Identificar el mob custom de ENTRADA, que proporciona el nombre/identidad que se va a reconstruir.
-2. Descubrir las parejas SPR/ACT válidas de `PLANTILLAS`.
-3. Permitir elegir una plantilla oficial o usar la selección automática, que prioriza el ACT con más acciones y fotogramas.
-4. Analizar el ACT oficial seleccionado: acciones, fotogramas por acción, intervalos y acciones con contenido.
-5. Buscar y preparar referencias visuales animadas del personaje custom.
-6. Asociar secuencias reales a los slots semánticos reconocidos por el perfil de mapeo actual (idle, walk, attack, damage y death, con ocho direcciones por grupo).
-7. Para cada slot con una fuente válida, mantener exactamente el número de fotogramas del ACT oficial. Si la fuente tiene más poses, se muestrean; si tiene menos, se reutilizan poses reales para completar el conteo. Esta repetición conserva la estructura temporal, pero no crea movimiento nuevo y debe quedar registrada.
-8. Los slots sin una fuente válida o cuya semántica no se reconoce permanecen pendientes; no se rellenan con el sprite del mob oficial ni se presentan como animaciones completas.
-9. Construir un SPR nuevo y un ACT nuevo con referencias válidas, intervalos oficiales y el número de acciones del ACT seleccionado.
+Flujo implementado desde 6.16.4:
+1. Leer la pareja SPR/ACT oficial seleccionada y extraer todos sus fotogramas visibles, agrupados por índice de acción, respetando el orden de frames.
+2. Componer las capas ACT de cada frame en un lienzo común. La extracción utiliza las imágenes de la plantilla solo como referencia geométrica temporal.
+3. Preparar la pose base del personaje nuevo a partir de sus propias referencias visuales.
+4. Para cada frame de cada acción plantilla, medir el bounding box visible, su centro y sus dimensiones relativas a la pose neutra de la primera acción.
+5. Aplicar esos cambios normalizados de escala y centro a la silueta del personaje nuevo. No se copian píxeles, paleta ni partes del mob plantilla.
+6. Escribir una secuencia PNG independiente por cada índice ACT que tenga frames visibles. Se conservan el número de frames por acción, el orden, los índices de acción y los intervalos originales.
+7. Construir el SPR/ACT nuevo y validar referencias y conteos antes de exportar.
 
-**Importante sobre las capas:** el generador actual compone cada pose de referencia como una imagen completa y reconstruye una capa centrada por fotograma. Por tanto, usa la estructura temporal (acciones, cantidad de frames e intervalos) del ACT oficial, pero todavía no conserva la composición anatómica multicapa ni los anclajes originales del mob plantilla. Copiar literalmente las capas oficiales haría que aparecieran partes del mob oficial en el personaje custom. Una futura reconstrucción multicapa necesitará segmentación o asignación explícita de partes del personaje; no debe simularse copiando las referencias SPR del mob oficial.
+Esta transferencia incluye las acciones especiales de plantillas grandes, no solo los primeros 40 slots. No se asignan etiquetas como caminar, ataque o muerte a índices no verificados: se conserva cada acción en su índice original. Si la plantilla contiene una acción de muerte, sus fotogramas alimentan esa acción del nuevo personaje.
 
-La selección automática solo elige la plantilla con más acciones y, como desempate, más fotogramas. No implica que sus acciones tengan la semántica ideal para todos los mobs. El perfil actual solo reconoce cinco grupos validados (idle, walk, attack, damage y death) con ocho direcciones cada uno. Para Poporing, el ACT tiene 72 acciones: los slots 40–71 se registran como acciones especiales sin semántica validada, no se descartan silenciosamente ni se les inventa un significado por el índice. El informe también señala expresamente si falta cualquiera de los cinco grupos, incluida muerte. Mientras falten referencias reales, `animation_complete` debe permanecer en falso; conservar el número de acciones y los intervalos no significa que la animación esté reconstruida.
+**Límite visual importante:** la versión 6.16.4 transfiere el movimiento geométrico global 2D (cambios de escala y centro) de cada frame compuesto. No reconstruye articulaciones, extremidades ni poses anatómicas independientes. Por tanto, es un avance real frente a repetir las ocho imágenes de entrada, pero no garantiza por sí solo un movimiento natural. La validación final requiere revisar las secuencias en el cliente Ragnarok Online.
+
+La plantilla nunca se usa como fallback visual: solo se utilizan sus medidas de pose y su secuencia temporal. Si una acción del ACT no tiene fotogramas visibles, el slot queda vacío y se informa como incompleto.
 
 ### 7.4 CREAR DESDE CERO
 
