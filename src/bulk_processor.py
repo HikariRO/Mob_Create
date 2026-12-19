@@ -835,19 +835,19 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "source_act": selected_template["act"],
             "act_actions": selected_template["source_actions"],
             "source_frames": selected_template["source_frames"],
-            "output_act_actions": 40,
-            "applied": False,
-            "reason": "No existe un perfil semántico verificado para asignar cada índice ACT a reposo/caminar/ataque/daño/muerte.",
-            "assigned_slots": {},
-            "unassigned_slots": list(range(40)),
-            "structure_policy": "standard_5_actions_x_8_directions; only independently sourced action clips are populated",
+            "output_act_actions": selected_template["source_actions"],
+            "applied": bool(template_mapping),
+            "reason": "Se conservan los índices y tiempos ACT originales; no se asignan nombres semánticos sin un perfil verificado.",
+            "assigned_slots": template_mapping["assigned_slots"] if template_mapping else {},
+            "unassigned_slots": template_mapping["missing_slots"] if template_mapping else list(range(selected_template["source_actions"])),
+            "structure_policy": "exact_template_action_indices_with_optical_flow_retargeting",
         } if selected_template else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
             "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Se conservan todos los frames reales de los GIF y se buscan fuentes independientes para idle, walk, attack, damage y death. Las acciones/direcciones sin una fuente fiable permanecen vacías y se marcan incompletas.",
-            "La plantilla seleccionada solo identifica el arquetipo: sus índices ACT no se reutilizan porque no existe un perfil semántico verificado. La salida usa 5 grupos x 8 direcciones y solo incorpora clips reales independientes; los slots ausentes quedan vacíos. No se repiten poses de reposo ni se deforma el personaje con los cambios geométricos de otro mob."
+            "La plantilla aporta sus índices ACT, sus intervalos y un campo de flujo óptico local para transferir movimiento. No se copian sus píxeles. La transferencia 2D requiere una silueta compatible y no garantiza anatomía natural en mobs de morfología distinta."
         ]
     }
     report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
