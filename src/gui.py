@@ -316,14 +316,14 @@ class App:
    messagebox.showerror('Sin plantillas oficiales','No se han encontrado parejas SPR/ACT válidas en PLANTILLAS_MOB o PLANTILLAS_NPC.')
    return None
   # La opción automática prioriza el ACT con más acciones y, después, más frames.
-  automatic=max(templates,key=lambda item:(item['actions'],item['total_frames'],item['visible_frames']))
+  automatic=max(templates,key=lambda item:(item.get('type') == 'MOB', item['actions'], item['total_frames'], item['visible_frames']))
   win=tk.Toplevel(self.root); win.title('Plantilla oficial de animación'); win.configure(bg=PANEL)
   win.geometry('560x430'); win.resizable(False,False); win.transient(self.root); win.grab_set()
   selected={'pair':None}
   self.lab(win,'Selecciona el mob oficial que aportará la estructura SPR/ACT',12,'white',True).pack(anchor='w',padx=16,pady=(14,6))
   self.lab(win,'El personaje conserva su identidad; la plantilla aporta la estructura de acciones, fotogramas e intervalos ACT, no sus imágenes.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
   rows=[]
-  auto_label=f"Automática — {automatic['name']} ({automatic['actions']} acciones · {automatic['total_frames']} frames)"
+  auto_label=f"Automática — [{automatic.get('type', 'MOB')}] {automatic['name']} ({automatic['actions']} acciones · {automatic['total_frames']} frames)"
   rows.append((auto_label,automatic))
   for item in sorted(templates,key=lambda value:value['name'].casefold()):
    label=f"[{item.get('type', 'MOB')}] {item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} acciones con contenido"
