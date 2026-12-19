@@ -231,9 +231,9 @@ class BulkProcessorTests(unittest.TestCase):
                 {"reference_folder": str(refs), "references": [{"file": "long.gif"}]},
                 root / "ANIMACIONES")
             self.assertEqual(result["source_animation_frames_available"], 24)
-            self.assertLessEqual(result["source_animation_frames"], 4)
-            self.assertEqual(result["idle_direction_frames"], 4)
-            self.assertEqual(result["generated_sprite_frame_estimate"], 4)
+            self.assertEqual(result["source_animation_frames"], 24)
+            self.assertEqual(result["idle_direction_frames"], 24)
+            self.assertEqual(result["generated_sprite_frame_estimate"], 24)
             self.assertEqual(result["native_direction_slots"], [0])
             self.assertEqual(result["procedural_actions"], [])
             self.assertFalse((root / "ANIMACIONES" / "walk").exists())
