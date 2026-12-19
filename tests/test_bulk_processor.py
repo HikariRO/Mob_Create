@@ -299,5 +299,19 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertFalse((root / "action_008").exists())
 
 
+    def test_template_frame_counts_limit_long_web_gifs_to_act_timing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ANIMACIONES"
+            folder = root / "idle" / "0"
+            folder.mkdir(parents=True)
+            for frame in range(12):
+                Image.new("RGBA", (16, 16), (frame * 15, 80, 120, 255)).save(folder / f"frame_{frame:03d}.png")
+            result = _map_semantic_frames_to_template(root, 8, action_frame_counts=[4] + [0] * 7)
+            self.assertEqual(result["assigned_slots"], {"0": 4})
+            self.assertEqual(result["frames_assigned"], 4)
+            self.assertEqual(result["selected_frame_counts"]["0"]["template_frames"], 4)
+            self.assertEqual(len(list((root / "action_000").glob("*.png"))), 4)
+
+
 if __name__ == "__main__":
     unittest.main()
