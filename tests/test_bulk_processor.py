@@ -133,6 +133,25 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["incomplete"], 1)
             self.assertEqual(result["errors"], [])
 
+    def test_missing_semantic_actions_remain_empty_instead_of_reusing_idle(self):
+        from mob_builder import _load_animation_sources
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            idle = root / "idle" / "0"
+            idle.mkdir(parents=True)
+            image = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+            for x in range(10, 22):
+                for y in range(5, 28):
+                    image.putpixel((x, y), (220, 80, 40, 255))
+            image.save(idle / "idle_000.png")
+            images, sequences, meta = _load_animation_sources(root)
+            self.assertEqual(len(sequences), 40)
+            self.assertEqual(len(images), 1)
+            self.assertEqual(len(sequences[0]), 1)
+            self.assertTrue(all(not sequence for sequence in sequences[1:]))
+            self.assertEqual(meta["missing_action_groups"], ["walk", "attack", "damage", "death"])
+            self.assertEqual(len(meta["missing_action_slots"]), 39)
+
     def test_create_from_pngs_skips_fully_transparent_frames(self):
         from mob_builder import _load_animation_sources
         with tempfile.TemporaryDirectory() as tmp:
