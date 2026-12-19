@@ -25,8 +25,8 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(len(sizes), 1)
 
     def test_poporing_template_keeps_all_72_actions(self):
-        spr = ROOT / "PLANTILLAS" / "poporing.spr"
-        act = ROOT / "PLANTILLAS" / "poporing.act"
+        spr = ROOT / "PLANTILLAS_MOB" / "poporing.spr"
+        act = ROOT / "PLANTILLAS_MOB" / "poporing.act"
         with tempfile.TemporaryDirectory() as tmp:
             report = _extract_act_sequences(spr, act, Path(tmp) / "ANIMACIONES")
             self.assertEqual(report["source_actions"], 72)
@@ -363,7 +363,7 @@ class BulkProcessorTests(unittest.TestCase):
         from bulk_processor import process_new_mob
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            template = (root / "PLANTILLAS" / "poporing.spr", root / "PLANTILLAS" / "poporing.act")
+            template = (root / "PLANTILLAS_MOB" / "poporing.spr", root / "PLANTILLAS_MOB" / "poporing.act")
             with self.assertRaisesRegex(ValueError, "Selecciona una plantilla"):
                 process_new_mob("NuevoMob", root)
             with patch("bulk_processor._process_from_references", return_value={"new_mob": "NuevoMob"}) as pipeline:
