@@ -375,7 +375,7 @@ class App:
      msg=(f"Procesamiento masivo terminado: {res['processed']}/{res['total']} mobs; "
           f"{res.get('animation_complete',0)} completos; {res.get('incomplete',0)} incompletos; "
           f"{len(res.get('errors',[]))} errores.")
-     report_lines=['INFORME DE PROCESAMIENTO MASIVO (ESCALADO 2X)',msg,'']
+     report_lines=['INFORME DE PROCESAMIENTO MASIVO',msg,'']
      self.status.configure(text=msg); self._log(msg)
      for item in res.get('results',[]):
       self._log(f"  {item['mob']}: factor {item.get('factor','?')}x · "
