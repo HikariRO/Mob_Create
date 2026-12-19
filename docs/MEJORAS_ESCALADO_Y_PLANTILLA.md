@@ -15,12 +15,12 @@ La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa p�
 
 ## Nuevo desde plantilla: animaciones
 
-1. Se usa el mob seleccionado como plantilla de estructura: se conserva el número de acciones y los intervalos del ACT.
+1. Se usa el mob seleccionado como plantilla de estructura: se conservan todas las acciones e intervalos originales; si tiene menos de 40 acciones, la salida se amplía al bloque estándar de 5 estados × 8 direcciones.
 2. Se consultan referencias del personaje y búsquedas específicas para reposo, caminar, atacar, recibir daño y morir.
 3. Los GIF se leen completos, sin reducirlos a cuatro fotogramas (máximo de seguridad: 1000 frames por archivo).
 4. Los grupos semánticos se asignan a los slots de estado/dirección estándar del constructor: 5 estados × 8 direcciones. Se asigna únicamente una dirección cuando solo existe esa referencia; las demás quedan vacías.
 5. Si no se encuentra una referencia animada fiable para caminar, atacar, daño, muerte o una dirección, el slot permanece vacío y el informe lo marca como incompleto. No se repite una pose estática para fingir movimiento ni se inventa una animación mediante deformaciones 2D.
-6. Las acciones ACT adicionales de la plantilla (por encima de los cinco estados estándar) se conservan en número e intervalo, pero quedan sin asignar hasta disponer de referencias compatibles.
+6. Si la plantilla ya tiene 40 o más acciones, se conserva su número total; las acciones por encima de los cinco estados estándar se mantienen, con sus intervalos, pero quedan sin asignar hasta disponer de referencias compatibles.
 
 La salida se guarda como `*_TEMPLATE.spr` + `*_TEMPLATE.act`. Los originales de `ENTRADA` no se modifican. `RESULTADOS` contiene únicamente los pares SPR/ACT; los informes y archivos auxiliares se guardan en `PROYECTOS`.
 
@@ -40,7 +40,7 @@ La salida se guarda como `*_TEMPLATE.spr` + `*_TEMPLATE.act`. Los originales de 
 - La casilla **Actualizar referencias online** permite ignorar la caché expresamente y volver a buscar. Por defecto no se repiten búsquedas.
 - Las carpetas de referencias descargadas no se eliminan al regenerar las animaciones; solo se reconstruye la subcarpeta temporal `ANIMACIONES`.
 
-En plantillas ACT compactas con menos de ocho acciones, las acciones se asignan como estados diferenciados (reposo, caminar, atacar, daño y muerte) en vez de interpretar cada índice como una dirección de reposo. En ACT con ocho o más acciones se conserva la distribución estándar de ocho direcciones por estado. Cada secuencia conserva todos los fotogramas reales disponibles del GIF; no se crean poses artificiales para rellenar estados sin referencias.
+Los índices ACT representan variantes direccionales: cada estado se organiza en bloques de ocho direcciones (reposo 0–7, caminar 8–15, atacar 16–23, daño 24–31 y muerte 32–39). Si la plantilla tiene menos de 40 acciones, se amplía la salida hasta 40 para habilitar esos cinco estados; se mantienen todos los índices e intervalos originales y los nuevos intervalos heredan el de la misma dirección o la media cuando no existe. Si la plantilla ya tiene 40 o más acciones, se conserva su cantidad. Cada secuencia se rellena únicamente con referencias animadas reales. Se extraen todos los frames del GIF original, no miniaturas aplanadas, y no se crean poses artificiales para rellenar estados sin referencias.
 
 ## Procesamiento masivo
 
