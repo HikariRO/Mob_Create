@@ -97,6 +97,7 @@ def _frame_sort_key(path: Path):
 def _load_animation_sources(frames_dir: Path, progress=None):
     """Carga acciones ACT numeradas o, para creación manual, grupos semánticos."""
     images = []
+    image_cache = {}
     numeric_dirs = {}
     for folder in frames_dir.iterdir():
         if folder.is_dir():
@@ -122,8 +123,15 @@ def _load_animation_sources(frames_dir: Path, progress=None):
             # recortar cada pose por separado destruye el anclaje y provoca saltos.
             if not preserve_canvas:
                 image = image.crop(visible)
-            indexes.append(len(images))
-            images.append(image)
+            # Reutilizar un único índice SPR cuando varios fotogramas son idénticos.
+            # El ACT conserva todos sus tiempos/frames; solo se evita duplicar píxeles en el SPR.
+            cache_key = (image.size, image.tobytes())
+            sprite_index = image_cache.get(cache_key)
+            if sprite_index is None:
+                sprite_index = len(images)
+                image_cache[cache_key] = sprite_index
+                images.append(image)
+            indexes.append(sprite_index)
         return indexes
 
     if numeric_dirs:
