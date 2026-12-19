@@ -306,11 +306,16 @@ class BulkProcessorTests(unittest.TestCase):
             folder.mkdir(parents=True)
             for frame in range(12):
                 Image.new("RGBA", (16, 16), (frame * 15, 80, 120, 255)).save(folder / f"frame_{frame:03d}.png")
+            walk = root / "walk" / "0"
+            walk.mkdir(parents=True)
+            for frame in range(3):
+                Image.new("RGBA", (16, 16), (20, 80 + frame, 120, 255)).save(walk / f"walk_{frame:03d}.png")
             result = _map_semantic_frames_to_template(root, 8, action_frame_counts=[4] + [0] * 7)
             self.assertEqual(result["assigned_slots"], {"0": 4})
             self.assertEqual(result["frames_assigned"], 4)
             self.assertEqual(result["selected_frame_counts"]["0"]["template_frames"], 4)
             self.assertEqual(len(list((root / "action_000").glob("*.png"))), 4)
+            self.assertFalse(list((root / "action_001").glob("*.png")))
 
 
 if __name__ == "__main__":
