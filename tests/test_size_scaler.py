@@ -21,7 +21,9 @@ class RealSizeScalingTests(unittest.TestCase):
                 base_height_cm=170, output_name="BULBASAUR_REAL",
                 size_info={"source":"test","height_cm":340},
             )
-            self.assertAlmostEqual(result["scaling"]["factor"], 4.0, places=3)\n            self.assertEqual(result["scaling"]["method"], "existing_generated_scale_relative_height")\n            self.assertEqual(result["scaling"]["size_lookup"]["source"], "test")
+            self.assertAlmostEqual(result["scaling"]["factor"], 4.0, places=3)
+            self.assertEqual(result["scaling"]["method"], "existing_generated_scale_relative_height")
+            self.assertEqual(result["scaling"]["size_lookup"]["source"], "test")
             output_spr = root / "RESULTADOS" / "BULBASAUR_REAL.spr"
             output_act = root / "RESULTADOS" / "BULBASAUR_REAL.act"
             self.assertTrue(output_spr.is_file())
