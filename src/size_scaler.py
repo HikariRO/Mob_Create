@@ -11,7 +11,7 @@ from bulk_processor import _extract_act_sequences
 from mob_builder import create_from_pngs
 
 
-DEFAULT_BASE_HEIGHT_CM = 170.0
+DEFAULT_BASE_HEIGHT_CM = 170.0\nDEFAULT_GENERATED_SCALE = 2.0
 
 
 def _scale_frames(source: Path, factor: float, progress=None):
@@ -53,7 +53,7 @@ def scale_pair_to_real_height(
 ):
     """Aplica altura real al sprite de entrada sin requerir un SPR humano externo.
 
-    La escala base que ya genera Mob_Create representa una criatura de 170 cm.
+    La escala base de Mob_Create aplica el escalado 2x; dentro de esa escala, 170 cm es la referencia neutral.
     El factor físico es target_height_cm / base_height_cm. Los 94 px de capturas
     nunca se usan como dimensiones SPR ni como factor de conversión.
     """
@@ -69,7 +69,7 @@ def scale_pair_to_real_height(
     if not spr_path.is_file() or not act_path.is_file():
         raise FileNotFoundError("Falta el SPR o el ACT de entrada.")
 
-    factor = target_height_cm / base_height_cm
+    factor = DEFAULT_GENERATED_SCALE * target_height_cm / base_height_cm
     with tempfile.TemporaryDirectory(prefix="hikariro_real_scale_") as temporary:
         frames = Path(temporary) / "mob"
         extracted = _extract_act_sequences(spr_path, act_path, frames, progress)
@@ -89,13 +89,13 @@ def scale_pair_to_real_height(
                 "method": "existing_generated_scale_relative_height",
                 "target_height_cm": target_height_cm,
                 "base_height_cm": base_height_cm,
-                "factor": round(factor, 6),
+                "factor": round(factor, 6),\n                "generated_base_scale": DEFAULT_GENERATED_SCALE,
                 "scaled_frames": scaled_count,
                 "source_actions": extracted["source_actions"],
                 "source_frames": extracted["extracted_frames"],
                 "source_canvas": extracted["canvas"],
                 "size_lookup": size_info or {},
-                "formula": "factor = target_height_cm / 170.0",
+                "formula": "factor = 2.0 * target_height_cm / 170.0",
                 "warning": (
                     "El tamaño físico se aplica proporcionalmente a la escala base "
                     "generada por Mob_Create; validar en cliente RO y ajustar la "
