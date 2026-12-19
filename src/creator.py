@@ -65,17 +65,102 @@ def pokemon_asset_identity(name):
     return number, known_name
 
 
+def _normal_size_name(value):
+    return re.sub(r"[^a-z0-9]+", " ", _plain_text(value).casefold()).strip()
+
+
+# Estimaciones proporcionadas para calibración del proyecto. No son alturas SPR.
+_PROJECT_HEIGHT_ESTIMATES_CM = {
+    "arch mage gray": 170,
+    "arch mage": 170,
+    "cardinal": 168,
+    "arch bishop": 168,
+    "deep sea sedora": 128,
+}
+
+
+def lookup_character_height(name, progress=None):
+    """Busca altura física en fuentes públicas; devuelve cm + fuente o None.
+
+    PokéAPI aporta la altura de Pokédex. Para otras criaturas se consulta Wikidata
+    y solo se acepta una entidad con etiqueta coincidente y propiedad de altura.
+    Las categorías Small/Medium/Large de RO no se convierten en centímetros.
+    """
+    identity = pokemon_asset_identity(name)
+    if identity:
+        number, canonical = identity
+        payload = get_json(f"https://pokeapi.co/api/v2/pokemon/{number}/")
+        height_dm = payload.get("height")
+        if isinstance(height_dm, int) and height_dm > 0:
+            return {
+                "height_cm": height_dm * 10,
+                "source": "PokeAPI",
+                "source_url": f"https://pokeapi.co/api/v2/pokemon/{number}/",
+                "matched_name": canonical,
+                "confidence": "official_pokedex",
+            }
+
+    clean = _clean_mob_name(name) or str(name).strip()
+    search = get_json("https://www.wikidata.org/w/api.php?" + urlencode({
+        "action": "wbsearchentities", "search": clean, "language": "en",
+        "format": "json", "limit": 8, "type": "item",
+    }))
+    target = _normal_size_name(clean)
+    for result in search.get("search", []):
+        label = _normal_size_name(result.get("label", ""))
+        if not label or (label != target and target not in label and label not in target):
+            continue
+        entity_id = result.get("id")
+        if not entity_id:
+            continue
+        entity_url = f"https://www.wikidata.org/wiki/Special:EntityData/{entity_id}.json"
+        entity_payload = get_json(entity_url)
+        entity = entity_payload.get("entities", {}).get(entity_id, {})
+        claims = entity.get("claims", {}).get("P2048", [])
+        for claim in claims:
+            amount = claim.get("mainsnak", {}).get("datavalue", {}).get("value", {})
+            try:
+                value = float(amount.get("amount"))
+            except (TypeError, ValueError):
+                continue
+            unit = str(amount.get("unit", ""))
+            if unit.endswith("/Q11573"):  # metre
+                value *= 100
+            elif unit.endswith("/Q174728"):  # centimetre
+                pass
+            else:
+                continue
+            if 1 <= value <= 3000:
+                return {
+                    "height_cm": round(value, 2),
+                    "source": "Wikidata",
+                    "source_url": f"https://www.wikidata.org/wiki/{entity_id}",
+                    "matched_name": result.get("label", clean),
+                    "confidence": "entity_height_property",
+                }
+
+    estimate_key = _normal_size_name(clean)
+    for known_name, height in _PROJECT_HEIGHT_ESTIMATES_CM.items():
+        if estimate_key == known_name or estimate_key.endswith(" " + known_name):
+            return {
+                "height_cm": height,
+                "source": "project_estimate",
+                "source_url": "",
+                "matched_name": known_name,
+                "confidence": "estimated_user_reference",
+                "uncertainty": "±5–15% (captura/perspectiva)",
+            }
+    if progress:
+        progress(f"No se encontró una altura física verificable online para {name}.")
+    return None
+
+
 def pokemon_height_cm(name, timeout=12):
-    """Altura oficial de Pokédex en centímetros; None si el nombre no identifica Pokémon."""
+    """Compatibilidad: devuelve solo la altura Pokémon en centímetros."""
     identity = pokemon_asset_identity(name)
     if not identity:
         return None
-    number, _ = identity
-    payload = get_json(f"https://pokeapi.co/api/v2/pokemon/{number}/")
-    height_dm = payload.get("height")
-    if not isinstance(height_dm, int) or height_dm <= 0:
-        return None
-    return height_dm * 10
+    return lookup_character_height(name).get("height_cm")
 
 
 def fetch_static_pokemon_references(name, root, progress=None):
@@ -163,7 +248,9 @@ def _reference_queries(name):
                 names.append(value)
     queries = []
     for value in names:
-        for term in (value, f'{value} Ragnarok Online', f'{value} sprite'):
+        for term in (value, f'{value} Ragnarok Online', f'{value} sprite',
+                     f'{value} walk animation sprite', f'{value} attack animation sprite',
+                     f'{value} hurt animation sprite', f'{value} death animation sprite'):
             if term.casefold() not in {x.casefold() for x in queries}:
                 queries.append(term)
     return queries
