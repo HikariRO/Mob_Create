@@ -327,11 +327,15 @@ def _prepare_new_mob_frames(reference_result, destination, progress=None):
     }
 
 
-def _map_semantic_frames_to_template(source, action_count, progress=None):
-    """Asigna estados en bloques de ocho direcciones, como espera el cliente RO."""
+def _map_semantic_frames_to_template(source, action_count, progress=None, action_frame_counts=None):
+    """Mapea fuentes reales a los slots ACT existentes y respeta sus frames por acción."""
     source = Path(source)
     action_order = ("idle", "walk", "attack", "damage", "death")
+    action_frame_counts = list(action_frame_counts or [])
+    if action_frame_counts and len(action_frame_counts) != action_count:
+        raise ValueError("El número de recuentos de frames no coincide con las acciones ACT.")
     assigned = {}
+    selected_counts = {}
     for action_index in range(action_count):
         (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
     for group_index, action in enumerate(action_order):
@@ -344,20 +348,33 @@ def _map_semantic_frames_to_template(source, action_count, progress=None):
                 continue
             target_folder = source / f"action_{action_index:03d}"
             files = sorted(source_folder.glob("*.png"))
+            expected = action_frame_counts[action_index] if action_frame_counts else 0
+            # La plantilla marca el máximo de frames del slot. Si la referencia
+            # trae más, se muestrean uniformemente para evitar decenas de poses
+            # casi idénticas y mantener la duración/ritmo esperado del ACT.
+            if expected > 0 and len(files) > expected:
+                indexes = sorted({round(i * (len(files) - 1) / max(1, expected - 1)) for i in range(expected)})
+                keep = {files[index] for index in indexes}
+                for path in files:
+                    if path not in keep:
+                        path.unlink()
+                files = [path for path in files if path in keep]
             for path in files:
                 path.replace(target_folder / path.name)
             if files:
                 assigned[str(action_index)] = len(files)
+                selected_counts[str(action_index)] = {"source_frames": len(list(target_folder.glob("*.png"))), "template_frames": expected or None}
     import shutil
     for action in action_order:
         shutil.rmtree(source / action, ignore_errors=True)
     if progress:
         progress(
-            f"ACT: {len(assigned)} dirección(es)/estado(s) con animación real; "
-            f"{sum(assigned.values())} frames asignados. Los slots sin fuente permanecen vacíos."
+            f"ACT: {len(assigned)} slot(s) con referencias animadas; "
+            f"{sum(assigned.values())} frames seleccionados respetando los máximos de la plantilla."
         )
     return {
         "assigned_slots": assigned,
+        "selected_frame_counts": selected_counts,
         "frames_assigned": sum(assigned.values()),
         "missing_slots": [index for index in range(action_count) if str(index) not in assigned],
         "slot_layout": "idle_walk_attack_damage_death_x_8_directions",
@@ -481,7 +498,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "source_action_frame_counts": action_frame_counts,
             "expanded_to_standard_layout": False,
         }
-        template_mapping = _map_semantic_frames_to_template(source, template_info["actions"], progress)
+        template_mapping = _map_semantic_frames_to_template(source, template_info["actions"], progress, action_frame_counts)
         if progress:
             progress(
                 f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones e intervalos ACT conservados. "
@@ -523,6 +540,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "output_act_actions": template_report["output_actions"],
             "expanded_to_standard_layout": False,
             "source_action_frame_counts": template_report["source_action_frame_counts"],
+            "selected_frame_counts": template_mapping["selected_frame_counts"],
             "action_intervals": template_report["action_intervals"],
             "frames_assigned_to_slot": template_mapping["frames_assigned"],
             "assigned_slots": template_mapping["assigned_slots"],
