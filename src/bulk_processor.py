@@ -596,6 +596,8 @@ def discover_official_templates(root):
         if not spr_path.is_file():
             continue
         try:
+            # La pareja solo se ofrece si ambos archivos se pueden interpretar.
+            read_spr(spr_path)
             _, info = parse_act(act_path)
             frame_counts = [0] * info["actions"]
             visible_counts = [0] * info["actions"]
