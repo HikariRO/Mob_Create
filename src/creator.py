@@ -89,22 +89,31 @@ def lookup_character_height(name, progress=None):
     identity = pokemon_asset_identity(name)
     if identity:
         number, canonical = identity
-        payload = get_json(f"https://pokeapi.co/api/v2/pokemon/{number}/")
-        height_dm = payload.get("height")
-        if isinstance(height_dm, int) and height_dm > 0:
-            return {
-                "height_cm": height_dm * 10,
-                "source": "PokeAPI",
-                "source_url": f"https://pokeapi.co/api/v2/pokemon/{number}/",
-                "matched_name": canonical,
-                "confidence": "official_pokedex",
-            }
+        try:
+            payload = get_json(f"https://pokeapi.co/api/v2/pokemon/{number}/")
+            height_dm = payload.get("height")
+            if isinstance(height_dm, int) and height_dm > 0:
+                return {
+                    "height_cm": height_dm * 10,
+                    "source": "PokeAPI",
+                    "source_url": f"https://pokeapi.co/api/v2/pokemon/{number}/",
+                    "matched_name": canonical,
+                    "confidence": "official_pokedex",
+                }
+        except Exception as exc:
+            if progress:
+                progress(f"PokéAPI no disponible para {name}: {exc}")
 
     clean = _clean_mob_name(name) or str(name).strip()
-    search = get_json("https://www.wikidata.org/w/api.php?" + urlencode({
-        "action": "wbsearchentities", "search": clean, "language": "en",
-        "format": "json", "limit": 8, "type": "item",
-    }))
+    try:
+        search = get_json("https://www.wikidata.org/w/api.php?" + urlencode({
+            "action": "wbsearchentities", "search": clean, "language": "en",
+            "format": "json", "limit": 8, "type": "item",
+        }))
+    except Exception as exc:
+        search = {}
+        if progress:
+            progress(f"Wikidata no disponible para {name}: {exc}")
     target = _normal_size_name(clean)
     for result in search.get("search", []):
         label = _normal_size_name(result.get("label", ""))
