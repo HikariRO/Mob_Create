@@ -147,10 +147,10 @@ class BulkProcessorTests(unittest.TestCase):
             images, sequences, meta = _load_animation_sources(root)
             self.assertEqual(len(sequences), 40)
             self.assertEqual(len(images), 1)
-            self.assertEqual(len(sequences[0]), 1)
-            self.assertTrue(all(not sequence for sequence in sequences[1:]))
+            self.assertTrue(all(len(sequence) == 1 for sequence in sequences[:8]))
+            self.assertTrue(all(not sequence for sequence in sequences[8:]))
             self.assertEqual(meta["missing_action_groups"], ["walk", "attack", "damage", "death"])
-            self.assertEqual(len(meta["missing_action_slots"]), 39)
+            self.assertEqual(len(meta["missing_action_slots"]), 32)
 
     def test_create_from_pngs_skips_fully_transparent_frames(self):
         from mob_builder import _load_animation_sources
