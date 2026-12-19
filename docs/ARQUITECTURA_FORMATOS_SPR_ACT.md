@@ -201,7 +201,11 @@ La selección automática solo elige la plantilla con más acciones y, como dese
 
 ### 7.4 CREAR DESDE CERO
 
-El constructor puede crear un ACT 2.5 autónomo y su SPR. En el modo semántico actual usa cinco grupos de ocho direcciones (40 acciones). Esto es una política del generador, no una regla del formato. Si solo existe reposo, los demás grupos pueden quedar como fallback/incompletos y deben aparecer así en el informe. No se deben rellenar con poses falsas.
+Este modo ya no debe generar un ACT genérico fijo de 40 acciones. Antes de buscar y preparar las imágenes del personaje, debe seleccionar una pareja oficial válida de `PLANTILLAS` (o utilizar la selección automática). La plantilla aporta exactamente la estructura temporal ACT: número de acciones, cantidad de frames por acción e intervalos. Sus imágenes SPR, capas anatómicas y apariencia no se copian al personaje nuevo.
+
+Después utiliza el mismo flujo de referencias, preparación de PNG, mapeo semántico y constructor SPR/ACT que NUEVO DESDE PLANTILLA. La diferencia es la identidad de entrada: CREAR DESDE CERO recibe un nombre, mientras NUEVO DESDE PLANTILLA parte de un mob custom de `ENTRADA`.
+
+Los dos modos deben compartir las mejoras del constructor y de la validación. Si una plantilla contiene acciones cuyo significado no está identificado por el perfil semántico actual, esos slots quedan pendientes; no se debe asumir que todos los ACT siguen cinco grupos de ocho direcciones. La imagen del mob oficial nunca debe aparecer como fallback visual del personaje nuevo.
 
 ## 8. Validaciones obligatorias antes de exportar
 
