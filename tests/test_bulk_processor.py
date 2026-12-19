@@ -96,6 +96,29 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue(result["results"][0]["source_original_animation_used"])
             self.assertTrue(result["results"][0]["output_integrity"]["valid"])
 
+    def test_existing_mob_is_incomplete_when_rebuilt_act_loses_actions_or_frames(self):
+        from unittest.mock import patch
+        from bulk_processor import process_all_mobs
+        with tempfile.TemporaryDirectory() as tmp:
+            spr = Path(tmp) / "Poporing.spr"
+            act = Path(tmp) / "Poporing.act"
+            spr.write_bytes(b"spr")
+            act.write_bytes(b"act")
+            extraction = {"source_actions": 72, "extracted_frames": 180,
+                          "empty_actions": [], "action_intervals": [4.0] * 72}
+            generated = {"output_spr": "new.spr", "output_act": "new.act",
+                         "animation_complete": True, "act_actions": 71, "act_frames": 179,
+                         "animation_validation": {"action_count": 71, "invalid_sprite_references": []}}
+            with patch("bulk_processor._extract_act_sequences", return_value=extraction):
+                with patch("bulk_processor.create_from_pngs", return_value=generated):
+                    result = process_all_mobs([(spr, act)], Path(tmp))
+            item = result["results"][0]
+            self.assertFalse(item["output_integrity"]["valid"])
+            self.assertEqual(len(item["output_integrity"]["issues"]), 3)
+            self.assertFalse(item["animation_complete"])
+            self.assertEqual(result["incomplete"], 1)
+            self.assertEqual(result["errors"], [])
+
     def test_create_from_pngs_skips_fully_transparent_frames(self):
         from mob_builder import _load_animation_sources
         with tempfile.TemporaryDirectory() as tmp:
