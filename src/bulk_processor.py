@@ -443,7 +443,7 @@ def process_all_mobs(mobs, root, progress=None):
                     "valid": (
                         report.get("act_actions") == validation.get("action_count")
                         and not validation.get("invalid_sprite_references")
-                        and report.get("act_frames") == validation.get("total_frames")
+                        and report.get("act_frames") == sum(action.get("frames", 0) for action in validation.get("actions", []))
                     ),
                     "issues": []
                 }
