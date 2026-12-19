@@ -496,7 +496,7 @@ def _transfer_template_motion_to_character(template_spr, template_act, reference
             base_cy = (char_bbox[1] + char_bbox[3]) / 2
             center_x = base_cx + shift_x * max(1, char_bbox[2] - char_bbox[0])
             center_y = base_cy + shift_y * max(1, char_bbox[3] - char_bbox[1])
-            canvas.alpha_composite(sprite, (round(center_x - sprite.width / 2), round(center_y - sprite.height / 2)))
+            canvas.paste(sprite, (round(center_x - sprite.width / 2), round(center_y - sprite.height / 2)), sprite)
             canvas.save(target_folder / f"frame_{frame_index:04d}.png")
             output_count += 1
         if output_count:
