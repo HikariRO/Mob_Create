@@ -404,7 +404,7 @@ class BulkProcessorTests(unittest.TestCase):
                     frame.save(folder / "frame_0000.png")
                 return {"extracted_frames": 2}
 
-            act_info = {"actions": 2, "frames": []}
+            act_info = {"actions": 3, "frames": []}
             with patch("bulk_processor._extract_act_sequences", side_effect=fake_extract):
                 with patch("bulk_processor.parse_act", return_value=(b"", act_info)):
                     result = _transfer_template_motion_to_character(
@@ -412,7 +412,10 @@ class BulkProcessorTests(unittest.TestCase):
                     )
 
             self.assertEqual(result["assigned_slots"], {"0": 1, "1": 1})
+            self.assertTrue((animations / "action_002").is_dir())
+            self.assertEqual(list((animations / "action_002").glob("*.png")), [])
             self.assertEqual(result["motion_transfer"]["transferred_actions"], 2)
+            self.assertEqual(result["missing_slots"], [2])
             first = Image.open(animations / "action_000" / "frame_0000.png").getchannel("A").getbbox()
             second = Image.open(animations / "action_001" / "frame_0000.png").getchannel("A").getbbox()
             self.assertNotEqual(first, second)
