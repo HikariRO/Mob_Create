@@ -337,9 +337,11 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
     assigned = {}
     selected_counts = {}
     duplicated_frames = {}
+    available_groups = []
     for action_index in range(action_count):
         (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
     for group_index, action in enumerate(action_order):
+        group_has_source = False
         for direction in range(8):
             action_index = group_index * 8 + direction
             if action_index >= action_count:
@@ -380,8 +382,11 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
                 files = sorted(target_folder.glob("*.png"))
                 duplicated_frames[str(action_index)] = missing
             if files:
+                group_has_source = True
                 assigned[str(action_index)] = len(files)
                 selected_counts[str(action_index)] = {"source_frames": source_frame_count, "output_frames": len(files), "template_frames": expected or None}
+        if group_has_source:
+            available_groups.append(action)
     import shutil
     for action in action_order:
         shutil.rmtree(source / action, ignore_errors=True)
@@ -397,7 +402,11 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
         "duplicated_frame_count": sum(duplicated_frames.values()),
         "frames_assigned": sum(assigned.values()),
         "missing_slots": [index for index in range(action_count) if str(index) not in assigned],
+        "available_semantic_groups": available_groups,
+        "missing_semantic_groups": [name for name in action_order if name not in available_groups],
+        "unclassified_template_actions": list(range(min(40, action_count), action_count)),
         "slot_layout": "idle_walk_attack_damage_death_x_8_directions",
+        "mapping_policy": "only_the_first_40_slots_have_a_validated_semantic_mapping;_extra_actions_are_left_unassigned_until_a_template_profile_exists",
     }
 
 
@@ -518,12 +527,26 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "action_intervals": source_intervals,
             "source_action_frame_counts": action_frame_counts,
             "expanded_to_standard_layout": False,
+            "profile": {
+                "known_semantic_groups": {
+                    "idle": list(range(0, min(8, template_info["actions"]))),
+                    "walk": list(range(8, min(16, template_info["actions"]))),
+                    "attack": list(range(16, min(24, template_info["actions"]))),
+                    "damage": list(range(24, min(32, template_info["actions"]))),
+                    "death": list(range(32, min(40, template_info["actions"]))),
+                },
+                "unclassified_actions": list(range(min(40, template_info["actions"]), template_info["actions"])),
+                "profile_basis": "validated_common_five_groups_only; special_action_semantics_not_inferred_from_action_count",
+            },
         }
         template_mapping = _map_semantic_frames_to_template(source, template_info["actions"], progress, action_frame_counts)
+        template_report["mapping"] = template_mapping
         if progress:
             progress(
                 f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones e intervalos ACT conservados. "
-                "Se asignan solo acciones/direcciones con referencias animadas reales."
+                "Se asignan solo acciones/direcciones con referencias animadas reales. "
+                f"Grupos semánticos ausentes: {', '.join(template_mapping['missing_semantic_groups']) or 'ninguno'}. "
+                f"Acciones especiales sin perfil validado: {len(template_mapping['unclassified_template_actions'])}."
             )
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
