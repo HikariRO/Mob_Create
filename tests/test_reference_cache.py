@@ -97,4 +97,7 @@ class ReferenceCacheTests(unittest.TestCase):
             with Image.open(Path(result["reference_folder"]) / result["references"][0]["file"]) as image:
                 self.assertEqual(image.n_frames, 2)
 
+
+
+if __name__ == "__main__":
     unittest.main()
