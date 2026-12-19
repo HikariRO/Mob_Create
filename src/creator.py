@@ -507,7 +507,8 @@ def search_web_references(name, root, limit=20, progress=None, manifest_name='RE
             mime = info.get('mime', '')
             if mime not in allowed:
                 continue
-            image_url = info.get('thumburl') or info.get('url')
+            # Las miniaturas de Wikimedia pueden aplanar o perder la animación GIF; descargar siempre el original GIF.
+            image_url = info.get('url') if mime == 'image/gif' else (info.get('thumburl') or info.get('url'))
             source_url = info.get('descriptionurl')
             identity = source_url or image_url
             if not image_url or identity in seen:
