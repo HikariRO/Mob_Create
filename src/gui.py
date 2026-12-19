@@ -481,7 +481,7 @@ class App:
      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
    else:
     def generate_real_size():
-     process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),
+     process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),
       output_name=name,overwrite=overwrite,force_refresh=refresh_refs,official_template_pair=official_template)
      return scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
       settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],
@@ -531,7 +531,7 @@ class App:
      try:
       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}'))
       if real_mode=='generate':
-       process_mob_from_template(spr,act,ROOT,progress=progress,output_name=spr.stem,
+       process_new_mob(spr.stem,ROOT,progress=progress,output_name=spr.stem,
         overwrite=True,force_refresh=refresh_refs,official_template_pair=official_template)
        source_spr,source_act=OUT_DIR/f'{spr.stem}.spr',OUT_DIR/f'{spr.stem}.act'
       else:
