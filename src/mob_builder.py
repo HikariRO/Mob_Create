@@ -190,19 +190,24 @@ def _load_animation_sources(frames_dir: Path, progress=None):
 
     sequences = []
     missing_groups = []
+    missing_slots = []
     direction_fallbacks = []
     for action in ("idle", "walk", "attack", "damage", "death"):
         source = action_data.get(action)
-        if not source or not (source["common"] or source["directions"]):
+        action_has_frames = bool(source and (source["common"] or source["directions"]))
+        if not action_has_frames:
             if action != "idle":
                 missing_groups.append(action)
-            source = action_data["idle"]
         for direction in _DIRECTIONS:
-            sequence = source["directions"].get(direction) or source["common"]
+            sequence = []
+            if source:
+                sequence = source["directions"].get(direction) or source["common"]
+            # Nunca rellenar caminar/ataque/daño/muerte con una pose de reposo.
+            # Un slot sin referencia propia queda vacío y se declara incompleto.
             if not sequence:
-                sequence = idle_dirs.get(direction) or idle_common
-            if not source["directions"].get(direction):
-                direction_fallbacks.append({"action": action, "direction": int(direction)})
+                missing_slots.append({"action": action, "direction": int(direction)})
+            elif not source["directions"].get(direction) and action_has_frames:
+                direction_fallbacks.append({"action": action, "direction": int(direction), "source": "common_action_clip"})
             sequences.append(list(sequence))
 
     meta = {
@@ -214,7 +219,7 @@ def _load_animation_sources(frames_dir: Path, progress=None):
             } for action in _ACTION_ALIASES
         },
         "missing_action_groups": missing_groups,
-        "missing_action_slots": [],
+        "missing_action_slots": missing_slots,
         "direction_fallbacks": direction_fallbacks,
         "action_slot_order": ["idle", "walk", "attack", "damage", "death"],
         "directions_per_group": 8,
@@ -359,7 +364,7 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
         **animation_meta,
         "animation_validation": animation_validation,
         "animation_complete": animation_complete,
-        "note": ("Se conserva una secuencia por índice ACT original y un lienzo estable." if animation_meta.get("preserved_canvas") else "Cada acción/dirección usa su secuencia PNG. Las secuencias ausentes usan reposo como fallback y se enumeran; no se inventan movimientos desde una imagen estática."),
+        "note": ("Se conserva una secuencia por índice ACT original y un lienzo estable." if animation_meta.get("preserved_canvas") else "Solo se asignan secuencias con referencias propias de cada acción. Los slots ausentes quedan vacíos; nunca se sustituyen por reposo."),
     }
     (project / "VALIDACION_GENERACION.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
