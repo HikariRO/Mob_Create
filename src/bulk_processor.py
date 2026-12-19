@@ -336,6 +336,7 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
         raise ValueError("El número de recuentos de frames no coincide con las acciones ACT.")
     assigned = {}
     selected_counts = {}
+    duplicated_frames = {}
     for action_index in range(action_count):
         (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
     for group_index, action in enumerate(action_order):
@@ -362,8 +363,22 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
                     if path not in keep:
                         path.unlink()
                 files = [path for path in files if path in keep]
-            for path in files:
-                path.replace(target_folder / path.name)
+            source_frame_count = len(files)
+            if expected > 0 and files and len(files) < expected:
+                # Mantener el número de fotogramas definido por el ACT oficial.
+                # Se reparten duplicados de poses reales; no se presentan como movimiento nuevo.
+                import shutil
+                originals = list(files)
+                for index in range(expected - len(files)):
+                    source_path = originals[round(index * (len(originals) - 1) / max(1, expected - len(files) - 1))]
+                    duplicate = target_folder / f"repeat_{index:04d}_{source_path.name}"
+                    shutil.copy2(source_path, duplicate)
+                files = sorted(list(target_folder.glob("*.png")) + [source / action / str(direction) / f"repeat_{index:04d}_{originals[round(index * (len(originals) - 1) / max(1, expected - len(originals) - 1))].name}" for index in range(expected - len(originals))])
+                duplicated_frames[str(action_index)] = expected - source_frame_count
+            for path in list(source_folder.glob("*.png")):
+                if path.exists():
+                    path.replace(target_folder / path.name)
+            files = sorted(target_folder.glob("*.png"))
             if files:
                 assigned[str(action_index)] = len(files)
                 selected_counts[str(action_index)] = {"source_frames": len(list(target_folder.glob("*.png"))), "template_frames": expected or None}
@@ -378,6 +393,8 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
     return {
         "assigned_slots": assigned,
         "selected_frame_counts": selected_counts,
+        "duplicated_frames_by_slot": duplicated_frames,
+        "duplicated_frame_count": sum(duplicated_frames.values()),
         "frames_assigned": sum(assigned.values()),
         "missing_slots": [index for index in range(action_count) if str(index) not in assigned],
         "slot_layout": "idle_walk_attack_damage_death_x_8_directions",
@@ -493,6 +510,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         action_frame_counts = [0] * template_info["actions"]
         for frame in template_info["frames"]:
             action_frame_counts[frame["action"]] += 1
+        template_intervals = source_intervals
         template_report = {
             "source_actions": template_info["actions"],
             "output_actions": template_info["actions"],
@@ -544,6 +562,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "expanded_to_standard_layout": False,
             "source_action_frame_counts": template_report["source_action_frame_counts"],
             "selected_frame_counts": template_mapping["selected_frame_counts"],
+            "duplicated_frames_by_slot": template_mapping.get("duplicated_frames_by_slot", {}),
+            "duplicated_frame_count": template_mapping.get("duplicated_frame_count", 0),
             "action_intervals": template_report["action_intervals"],
             "frames_assigned_to_slot": template_mapping["frames_assigned"],
             "assigned_slots": template_mapping["assigned_slots"],
@@ -556,7 +576,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
             "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Se conservan todos los frames reales de los GIF y se buscan fuentes independientes para idle, walk, attack, damage y death. Las acciones/direcciones sin una fuente fiable permanecen vacías y se marcan incompletas.",
-            "El SPR/ACT plantilla aporta número de acciones e intervalos, no imágenes del nuevo mob. Las secuencias se asignan por grupos de estado y dirección (5 × 8); las capas y offsets se reconstruyen como una capa centrada por frame."
+            "El ACT oficial seleccionado aporta el número de acciones, fotogramas por acción e intervalos. La reconstrucción actual vuelve a componer cada fotograma como una capa centrada; no conserva las capas anatómicas originales de la plantilla. Cuando una secuencia válida tiene menos imágenes que fotogramas ACT, se repiten poses reales para respetar el conteo, sin crear movimiento nuevo. Los slots cuya semántica no está identificada permanecen pendientes."
         ]
     }
     report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
@@ -565,13 +585,43 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
 
 
 
-def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None, force_refresh=False):
-    """Genera una identidad nueva desde referencias y toma slots/intervalos del mob seleccionado."""
+def discover_official_templates(root):
+    """Descubre parejas SPR/ACT oficiales y resume su estructura de animación."""
+    folder = Path(root).resolve() / "PLANTILLAS"
+    templates = []
+    if not folder.is_dir():
+        return templates
+    for act_path in sorted(folder.glob("*.act"), key=lambda path: path.stem.casefold()):
+        spr_path = act_path.with_suffix(".spr")
+        if not spr_path.is_file():
+            continue
+        try:
+            _, info = parse_act(act_path)
+            frame_counts = [0] * info["actions"]
+            visible_counts = [0] * info["actions"]
+            for frame in info["frames"]:
+                frame_counts[frame["action"]] += 1
+                if frame["layers"]:
+                    visible_counts[frame["action"]] += 1
+            templates.append({
+                "name": act_path.stem, "spr": spr_path, "act": act_path,
+                "actions": info["actions"], "total_frames": len(info["frames"]),
+                "visible_frames": sum(visible_counts), "frame_counts": frame_counts,
+                "nonempty_actions": sum(1 for count in visible_counts if count),
+            })
+        except Exception as exc:
+            templates.append({"name": act_path.stem, "spr": spr_path, "act": act_path, "error": str(exc)})
+    return templates
+
+
+def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):
+    """Genera un mob custom usando un ACT oficial independiente como estructura."""
     spr_path, act_path = Path(spr_path), Path(act_path)
+    selected_pair = tuple(map(Path, official_template_pair)) if official_template_pair else (spr_path, act_path)
     return _process_from_references(
         spr_path.stem, Path(root).resolve(), "_TEMPLATE", "PLANTILLA",
         progress, overwrite=overwrite, output_name=output_name or _safe_folder(spr_path.stem),
-        template_pair=(spr_path, act_path),
+        template_pair=selected_pair,
         force_refresh=force_refresh,
     )
 
