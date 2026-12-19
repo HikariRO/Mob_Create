@@ -784,6 +784,28 @@ def discover_official_templates(root):
     return templates
 
 
+def default_official_template(templates, archetype="melee"):
+    """Selecciona el patrón de movimiento predeterminado para cada arquetipo."""
+    normalized = {
+        str(item.get("name", "")).casefold().replace("-", "_").replace(" ", "_"): item
+        for item in templates
+        if not item.get("error") and item.get("type", "MOB") in ("MOB", "LEGACY")
+    }
+    preferred = {
+        "melee": ("raydric", "c_raydric"),
+        "ranged": ("raydric_archer", "c_raydric_archer"),
+        "jumping": ("poporing",),
+    }.get(str(archetype).casefold())
+    if preferred is None:
+        raise ValueError(f"Arquetipo de movimiento no reconocido: {archetype}")
+    for name in preferred:
+        if name in normalized:
+            return normalized[name]
+    # No sustituir silenciosamente una plantilla específica por Poporing u otra
+    # locomoción incompatible: si falta la plantilla requerida, avisar al usuario.
+    return None
+
+
 def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):
     """Genera un mob custom usando un ACT oficial independiente como estructura."""
     spr_path, act_path = Path(spr_path), Path(act_path)
