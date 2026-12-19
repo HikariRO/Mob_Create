@@ -282,6 +282,18 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertTrue((root / "action_020" / "frame.png").is_file())
             self.assertTrue((root / "action_032" / "frame.png").is_file())
 
+    def test_poporing_template_profile_exposes_unclassified_actions_and_missing_death(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ANIMACIONES"
+            for action, direction in (("idle", 0), ("walk", 0), ("attack", 0), ("damage", 0)):
+                folder = root / action / str(direction)
+                folder.mkdir(parents=True)
+                Image.new("RGBA", (16, 16), (90, 120, 180, 255)).save(folder / "frame.png")
+            result = _map_semantic_frames_to_template(root, 72, action_frame_counts=[1] * 72)
+            self.assertEqual(result["available_semantic_groups"], ["idle", "walk", "attack", "damage"])
+            self.assertEqual(result["missing_semantic_groups"], ["death"])
+            self.assertEqual(result["unclassified_template_actions"], list(range(40, 72)))
+
     def test_template_uses_only_actions_present_in_source_act(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "ANIMACIONES"
