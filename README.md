@@ -206,3 +206,12 @@ python -m unittest discover -s tests -v
 ```
 
 La validación automática comprueba estructura y variedad de referencias, pero la compatibilidad final debe verificarse en el cliente Ragnarok Online utilizado por el servidor.
+
+
+## Retargeting de movimiento desde plantilla (6.20.0)
+
+En el flujo **Nuevo desde plantilla**, el programa extrae las secuencias compuestas de cada índice ACT y conserva el número de acciones, el orden de fotogramas y los intervalos originales. La plantilla no aporta píxeles de color al sprite nuevo: se calcula un campo de flujo óptico denso (OpenCV Farneback) entre la pose neutra de referencia y cada fotograma, y ese campo de desplazamiento se aplica a la imagen del personaje nuevo.
+
+El lienzo de salida se amplía a 160×160 para dejar margen a los desplazamientos y reducir recortes. Las secuencias se guardan como `action_NNN`, por lo que el constructor conserva los índices ACT originales. Se requiere `opencv-python-headless`.
+
+**Límite importante:** el flujo óptico transfiere movimiento local 2D; no es un sistema de comprensión anatómica ni garantiza una pose natural para cualquier morfología. Debe usarse una plantilla compatible (Raydric para humanoides melee, Raydric Archer para humanoides ranged y Poporing para slimes saltarines). Las direcciones del ACT se conservan, pero si el personaje de origen solo tiene una vista, esa misma imagen base se utiliza como materia prima para todas las direcciones. La salida debe validarse visualmente en el cliente Ragnarok Online.
