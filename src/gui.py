@@ -314,7 +314,7 @@ class App:
     for index,(spr,act) in enumerate(valid,1):
      try:
       result=scale_pair_to_real_height(spr,act,ROOT,settings['heights'][spr.stem],settings['reference_spr'],settings['reference_act'],settings['reference_height_cm'],
-       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_REAL')
+       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_REAL',overwrite=True)
       results.append({'mob':spr.stem,**result})
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
     return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
@@ -326,7 +326,7 @@ class App:
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
    for index,(spr,act) in enumerate(valid,1):
     try:
-     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_TEMPLATE')
+     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_TEMPLATE',overwrite=True)
      results.append({'mob':spr.stem,**result})
     except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
