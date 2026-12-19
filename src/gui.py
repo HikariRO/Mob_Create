@@ -68,28 +68,29 @@ class App:
   self.log.insert('end','Listo. Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n')
   self.log.configure(state='disabled')
 
-   def _load_brand_logo_async(self):
-   """Carga el logotipo de Dead Branch Forge desde assets/ en la raíz."""
-   logo_path=ROOT/'assets'/'dead_branch_forge_logo.png'
-   if not logo_path.is_file():
-    return
-   def load():
-    try:
-     with Image.open(logo_path) as source:
-      image=source.convert('RGBA')
-      image.thumbnail((190,58),Image.Resampling.LANCZOS)
-     self.root.after(0,self._apply_brand_logo,image)
-    except Exception:
-     return
-   threading.Thread(target=load,daemon=True).start()
-
-  def _apply_brand_logo(self,image):
+ def _load_brand_logo_async(self):
+  """Carga el logotipo de Dead Branch Forge desde assets/ en la raíz."""
+  logo_path=ROOT/'assets'/'dead_branch_forge_logo.png'
+  if not logo_path.is_file():
+   return
+  def load():
    try:
-    photo=ImageTk.PhotoImage(image)
-    self.logo_label.configure(image=photo)
-    self.logo_label.image=photo
+    with Image.open(logo_path) as source:
+     image=source.convert('RGBA')
+     image.thumbnail((190,58),Image.Resampling.LANCZOS)
+    self.root.after(0,self._apply_brand_logo,image)
    except Exception:
-    pass
+    return
+  threading.Thread(target=load,daemon=True).start()
+
+ def _apply_brand_logo(self,image):
+  try:
+   photo=ImageTk.PhotoImage(image)
+   self.logo_label.configure(image=photo)
+   self.logo_label.image=photo
+  except Exception:
+   pass
+
   def existing_ui(self):
   p=self.tab_existing
   top=tk.Frame(p,bg=BG); top.pack(fill='x',pady=(6,5))
