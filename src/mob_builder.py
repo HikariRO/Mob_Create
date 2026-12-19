@@ -224,8 +224,8 @@ def _load_animation_sources(frames_dir: Path, progress=None):
     return images, sequences, meta
 
 
-def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=False, action_intervals=None):
-    """Genera SPR/ACT autónomos a partir de secuencias PNG organizadas por acción."""
+def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=False, action_intervals=None, template_info=None):
+    """Genera SPR/ACT desde PNG; admite estructura e intervalos ACT de plantilla."""
     frames_dir = Path(frames_dir).resolve()
     root = Path(root).resolve()
     name = safe_name(output_name)
@@ -344,7 +344,9 @@ def create_from_pngs(frames_dir, root, output_name, progress=None, overwrite=Fal
     )
     report = {
         "new_mob": name,
-        "created_without_template": True,
+        "created_without_template": not bool(template_info),
+        "created_with_template": bool(template_info),
+        "template_structure": template_info,
         "spr_version": f"0x{version:04X}",
         "indexed_sprites": len(indexed),
         "rgba_sprites": len(rgba),
