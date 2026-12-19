@@ -10,8 +10,9 @@ from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
-from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences\nfrom size_scaler import scale_pair_to_real_height\nfrom creator import pokemon_height_cm
-
+from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences
+from size_scaler import scale_pair_to_real_height
+from creator import pokemon_height_cm
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
