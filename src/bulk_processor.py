@@ -7,6 +7,7 @@ import re
 import traceback
 import struct
 import math
+import uuid
 from pathlib import Path
 from PIL import Image
 
@@ -497,12 +498,13 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             + detail
         )
 
-    project = Path(root) / "PROYECTOS" / _safe_folder(clean_name) / project_folder
+    # Cada generación trabaja en un directorio exclusivo. La carpeta común del
+    # personaje conserva las referencias/caché, pero nunca se borra el trabajo
+    # de una ejecución anterior ni se bloquea por existir PREPARACION/PLANTILLA.
+    project_root = Path(root) / "PROYECTOS" / _safe_folder(clean_name) / project_folder
+    project = project_root / "EJECUCIONES" / uuid.uuid4().hex[:12]
     source = project / "ANIMACIONES"
-    if source.exists():
-        import shutil
-        shutil.rmtree(source)
-    source.mkdir(parents=True, exist_ok=True)
+    source.mkdir(parents=True, exist_ok=False)
     prepared = _prepare_new_mob_frames(refs, source, progress)
     template_report = None
     template_mapping = None
