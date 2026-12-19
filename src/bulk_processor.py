@@ -312,7 +312,7 @@ def _reference_relevance(name, record):
     return score
 
 
-def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False, output_name=None):
+def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False, output_name=None, template_pair=None):
     """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
     clean_name = str(name).strip()
     if not clean_name:
@@ -360,6 +360,29 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         shutil.rmtree(source)
     source.mkdir(parents=True, exist_ok=True)
     prepared = _prepare_new_mob_frames(refs, source, progress)
+    template_report = None
+    template_intervals = None
+    if template_pair:
+        template_spr, template_act = map(Path, template_pair)
+        template_layout = project / "ESTRUCTURA_PLANTILLA"
+        template_report = _extract_act_sequences(template_spr, template_act, template_layout, progress)
+        # La referencia visual se coloca solo en el primer slot ACT. No se
+        # copia la imagen del mob plantilla ni se simulan acciones ausentes.
+        idle_root = source / "idle" / "0"
+        first_slot = source / "action_000"
+        first_slot.mkdir(parents=True, exist_ok=True)
+        for frame in sorted(idle_root.glob("*.png")):
+            frame.replace(first_slot / frame.name)
+        import shutil
+        shutil.rmtree(source / "idle", ignore_errors=True)
+        for action_index in range(template_report["source_actions"]):
+            (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
+        template_intervals = template_report["action_intervals"]
+        if progress:
+            progress(
+                f"Plantilla {template_spr.stem}: {template_report['source_actions']} slots ACT e intervalos conservados. "
+                "Solo se asignan frames reales de referencia al slot 000; no se inventan movimientos."
+            )
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
     # En MOB EXISTENTE la salida debe conservar exactamente el nombre del SPR original.
@@ -369,7 +392,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     output_name = _safe_folder(output_name) if output_name else output_base
     if not overwrite and output_name == output_base:
         output_name = _unique_output_name(root, output_name)
-    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
+    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite, action_intervals=template_intervals)
     report = {
         **built,
         "reference_count": refs["reference_count"],
@@ -388,17 +411,37 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "procedural_action_count": 0,
         "synthetic_pose_generation": False,
         "source_original_animation_used": False,
+        "template_structure": ({
+            "source_spr": str(template_pair[0]),
+            "source_act": str(template_pair[1]),
+            "act_actions": template_report["source_actions"],
+            "action_intervals": template_report["action_intervals"],
+            "frames_assigned_to_slot": 0,
+            "unassigned_slots": list(range(1, template_report["source_actions"])),
+            "structure_policy": "action_count_and_intervals_preserved; layers_and_offsets_rebuilt_as_single_centered_layer",
+        } if template_report else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
             "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Solo se usan los frames reales de la referencia; las acciones y direcciones ausentes quedan como fallbacks explícitos y la animación se marca incompleta.",
-            "El SPR/ACT original no se utiliza como plantilla ni como fuente de movimiento."
+            "El SPR/ACT original no aporta imágenes ni movimiento. En modo plantilla se conservan número de acciones e intervalos ACT; las capas y offsets se reconstruyen como una capa centrada por frame."
         ]
     }
     report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return report
+
+
+
+def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False, output_name=None):
+    """Genera una identidad nueva desde referencias y toma slots/intervalos del mob seleccionado."""
+    spr_path, act_path = Path(spr_path), Path(act_path)
+    return _process_from_references(
+        spr_path.stem, Path(root).resolve(), "_TEMPLATE", "PLANTILLA",
+        progress, overwrite=overwrite, output_name=output_name or f"{_safe_folder(spr_path.stem)}_TEMPLATE",
+        template_pair=(spr_path, act_path),
+    )
 
 
 def process_new_mob(name, root, progress=None, overwrite=False, output_name=None):
