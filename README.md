@@ -132,6 +132,13 @@ La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
 
 Este modo utiliza el SPR/ACT original como fuente de animación. Extrae todas las acciones y fotogramas definidos por el ACT, sin limitarse a 40 acciones o cinco grupos, y reconstruye el par manteniendo un lienzo común y los intervalos de cada acción. El SPR/ACT original nunca se sobrescribe; el nuevo par se guarda en `RESULTADOS` con el mismo nombre base. Las acciones sin fotogramas visibles se informan como incompletas.
 
+### CREAR DESDE IMAGEN (preparación)
+La tercera pestaña incorpora la selección de una imagen local desde el PC o la introducción de una URL. Esta parte es únicamente la base de interfaz: el botón de generación permanece desactivado hasta implementar y validar el flujo completo.
+
+La futura implementación deberá descargar o importar la imagen de forma segura, validar el formato y sus dimensiones, mostrar una vista previa, permitir definir el área del personaje y preparar los fotogramas necesarios. Una imagen estática no contiene movimiento real; por tanto, el sistema deberá distinguir entre extraer poses disponibles y cualquier animación que requiera recursos adicionales, sin presentar fotogramas duplicados como movimiento auténtico.
+
+El alcance y las fases previstas están documentados en [Plan de CREAR DESDE IMAGEN](docs/PLAN_CREAR_DESDE_IMAGEN.md).
+
 ### Catálogo de The Spriters Resource
 Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
 
