@@ -361,7 +361,11 @@ class App:
      static_count=len(validation.get('static_actions',[]))
      repeated_count=len(validation.get('repeated_action_sequences',[]))
      animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan acciones: {', '.join(missing) or 'ninguna'} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
-     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
+     scale=res.get('scaling',{})
+     scale_msg=(f"Altura objetivo: {scale.get('target_height_cm')} cm · factor aplicado: {scale.get('factor')}x · referencia nativa: {scale.get('reference_body_height_native_px')} px." if scale else '')
+     template=res.get('template_structure') or {}
+     template_msg=(f"Plantilla ACT: {template.get('act_actions')} acciones · {template.get('frames_assigned_to_slot')} frame(s) reales en slot 000; slots restantes pendientes." if template else '')
+     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('automatic_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\nReferencias: {res.get('reference_folder', '—')}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Personaje creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
     elif isinstance(res,dict) and res.get('animation_analysis'):
