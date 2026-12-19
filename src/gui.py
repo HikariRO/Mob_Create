@@ -378,10 +378,12 @@ class App:
      report_lines=['INFORME DE PROCESAMIENTO MASIVO',msg,'']
      self.status.configure(text=msg); self._log(msg)
      for item in res.get('results',[]):
-      self._log(f"  {item['mob']}: factor {item.get('factor','?')}x · "
+      factor=item.get('factor',item.get('scaling',{}).get('factor','?'))
+      valid=item.get('output_integrity',{}).get('valid',bool(item.get('output_spr') and item.get('output_act')))
+      self._log(f"  {item['mob']}: factor {factor}x · "
                 f"{item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames · "
-                f"{'VALIDADO' if item.get('output_integrity',{}).get('valid') else 'REVISAR'}")
-      report_lines.append(f"{item['mob']}: factor {item.get('factor','?')}x · {item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames")
+                f"{'VALIDADO' if valid else 'REVISAR'}")
+      report_lines.append(f"{item['mob']}: factor {factor}x · {item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames")
       report_lines.append(f"  SPR: {item.get('output_spr','—')}")
       report_lines.append(f"  ACT: {item.get('output_act','—')}")
       report_lines.append(f"  Dimensiones SPR: {item.get('spr_dimensions_before',[])} → {item.get('spr_dimensions_after',[])}")
