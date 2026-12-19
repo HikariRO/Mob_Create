@@ -30,11 +30,13 @@ class App:
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=7)
  def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
  def ui(self):
-  h=tk.Frame(self.root,bg='#123d52',height=88); h.pack(fill='x'); h.pack_propagate(False)
-  self.logo_label=tk.Label(h,bg='#123d52',bd=0); self.logo_label.pack(side='left',padx=(22,16),pady=8)
-  brand=tk.Frame(h,bg='#123d52'); brand.pack(side='left',fill='y',pady=12)
-  self.lab(brand,'DEAD BRANCH FORGE',22,'white',True).pack(anchor='w')
-  self.lab(brand,"GENERADOR DE MOBS Y NPC'S  •  SPR/ACT",10,'#b9dce4',True).pack(anchor='w')
+  # El nuevo logo apaisado ya incluye nombre y descripción: se centra y
+  # ocupa la cabecera sin repetir textos ni consumir espacio lateral.
+  h=tk.Frame(self.root,bg='#123d52',height=168)
+  h.pack(fill='x')
+  h.pack_propagate(False)
+  self.logo_label=tk.Label(h,bg='#123d52',bd=0)
+  self.logo_label.pack(expand=True,pady=5)
   self._load_brand_logo_async()
   # Zona principal y actividad en un divisor ajustable: el registro ya no queda
   # aplastado por una franja fija cuando la ventana está maximizada.
@@ -78,7 +80,7 @@ class App:
    try:
     with Image.open(logo_path) as source:
      image = source.convert('RGBA')
-     image.thumbnail((190, 58), Image.Resampling.LANCZOS)
+     image.thumbnail((500, 156), Image.Resampling.LANCZOS)
     self.root.after(0, self._apply_brand_logo, image)
    except Exception:
     return
