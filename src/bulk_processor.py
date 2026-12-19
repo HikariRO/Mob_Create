@@ -534,7 +534,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     output_name = _safe_folder(output_name) if output_name else output_base
     if not overwrite and output_name == output_base:
         output_name = _unique_output_name(root, output_name)
-    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite, action_intervals=template_intervals)
+    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite, action_intervals=template_intervals, template_info=template_report)
     report = {
         **built,
         "reference_count": refs["reference_count"],
