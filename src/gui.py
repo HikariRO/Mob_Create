@@ -313,7 +313,7 @@ class App:
   """Permite elegir qué mob oficial aporta la estructura ACT."""
   templates=[item for item in discover_official_templates(ROOT) if not item.get('error')]
   if not templates:
-   messagebox.showerror('Sin plantillas oficiales','No se han encontrado parejas SPR/ACT válidas en PLANTILLAS.')
+   messagebox.showerror('Sin plantillas oficiales','No se han encontrado parejas SPR/ACT válidas en PLANTILLAS_MOB o PLANTILLAS_NPC.')
    return None
   # La opción automática prioriza el ACT con más acciones y, después, más frames.
   automatic=max(templates,key=lambda item:(item['actions'],item['total_frames'],item['visible_frames']))
@@ -326,7 +326,7 @@ class App:
   auto_label=f"Automática — {automatic['name']} ({automatic['actions']} acciones · {automatic['total_frames']} frames)"
   rows.append((auto_label,automatic))
   for item in sorted(templates,key=lambda value:value['name'].casefold()):
-   label=f"{item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} acciones con contenido"
+   label=f"[{item.get('type', 'MOB')}] {item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} acciones con contenido"
    rows.append((label,item))
   listing=tk.Listbox(win,bg='#0c1520',fg=TEXT,selectbackground=TEAL,selectforeground='white',
    relief='flat',bd=0,font=('Segoe UI',10),height=13,exportselection=False)
