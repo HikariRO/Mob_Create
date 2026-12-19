@@ -378,17 +378,21 @@ def _unique_output_name(root, base):
 def _reference_relevance(name, record):
     """Puntuación conservadora por coincidencia del nombre en el título del recurso."""
     identity = pokemon_asset_identity(name)
-    clean = identity[1] if identity else _clean_mob_name(name)
-    clean = _plain_text(clean).casefold()
+    clean_names = [_plain_text(_clean_mob_name(name) or str(name)).casefold()]
+    if identity:
+        clean_names.append(_plain_text(identity[1]).casefold())
     title = _plain_text(record.get("title", "")).casefold()
-    tokens = [t for t in re.findall(r"[a-z0-9]+", clean) if len(t) >= 3]
     title_tokens = set(re.findall(r"[a-z0-9]+", title))
-    overlap = sum(1 for token in tokens if token in title_tokens)
-    if not overlap:
+    best = 0
+    for clean in clean_names:
+        tokens = [t for t in re.findall(r"[a-z0-9]+", clean) if len(t) >= 3]
+        overlap = sum(1 for token in tokens if token in title_tokens)
+        if overlap:
+            score = overlap * 10 + (15 if clean and clean in title else 0)
+            best = max(best, score)
+    if not best:
         return 0
-    score = overlap * 10
-    if clean and clean in title:
-        score += 15
+    score = best
     if "sprite" in title or "monster" in title or "ragnarok" in title:
         score += 3
     return score
