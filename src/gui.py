@@ -27,8 +27,8 @@ class App:
  def ui(self):
   h=tk.Frame(self.root,bg='#123d52',height=78); h.pack(fill='x'); h.pack_propagate(False); self.lab(h,'HIKARIRO',24,'white',True).pack(anchor='w',padx=26,pady=(8,0)); self.lab(h,'AUTOMATIC MOB CREATOR 6.16.1  •  SPR/ACT CON ANIMACIONES REALES',10,'#b9dce4',True).pack(anchor='w',padx=29)
   body=tk.Frame(self.root,bg=BG); body.pack(fill='both',expand=True,padx=22,pady=(8,4))
-  tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
-  self.existing_ui(); self.new_ui()
+  tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True); self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); self.tab_image=tk.Frame(tabs,bg=BG); tabs.add(self.tab_existing,text='  MOB EXISTENTE  '); tabs.add(self.tab_new,text='  CREAR DESDE CERO  '); tabs.add(self.tab_image,text='  CREAR DESDE IMAGEN  ')
+  self.existing_ui(); self.new_ui(); self.image_ui()
   # Panel fijo inferior, separado del contenido de las pestañas.
   foot=tk.Frame(self.root,bg=BG); foot.pack(side='bottom',fill='x',padx=22,pady=(0,12))
   self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(side='left',anchor='w')
@@ -63,6 +63,55 @@ class App:
   self.btn(row,'PROCESAR MOB',self.create_new,GREEN).pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
   self.lab(warn,'Sin IA generativa ni servicios externos. Solo se utilizan fotogramas reales de las referencias; las acciones y direcciones que falten se indican como incompletas, sin deformar una imagen estática.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+
+
+ def image_ui(self):
+  """Interfaz inicial del futuro flujo de creación desde una imagen."""
+  p=self.tab_image
+  self.lab(p,'Crear personaje desde una imagen',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
+  self.lab(p,'En el futuro podrás aportar una imagen de referencia y convertirla en un sprite SPR/ACT.',10,MUTED).pack(anchor='w',padx=28,pady=(0,12))
+  panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
+  self.lab(panel,'ORIGEN DE LA IMAGEN',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(12,8))
+  self.image_source=tk.StringVar(value='pc')
+  options=tk.Frame(panel,bg=PANEL); options.pack(fill='x',padx=18,pady=(0,10))
+  tk.Radiobutton(options,text='Importar desde el PC',variable=self.image_source,value='pc',
+   command=self._update_image_source,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,
+   activeforeground=TEXT,font=('Segoe UI',10)).pack(side='left',padx=(0,24))
+  tk.Radiobutton(options,text='Importar mediante URL',variable=self.image_source,value='url',
+   command=self._update_image_source,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,
+   activeforeground=TEXT,font=('Segoe UI',10)).pack(side='left')
+  self.image_input=tk.Entry(panel,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',
+   font=('Segoe UI',11))
+  self.image_input.pack(fill='x',padx=18,pady=(0,10),ipady=9)
+  self.image_browse=self.btn(panel,'SELECCIONAR IMAGEN',self.select_image_file,'#456078')
+  self.image_browse.pack(anchor='w',padx=18,pady=(0,14))
+  pending=tk.Frame(p,bg='#302a1c'); pending.pack(fill='x',padx=28,pady=10)
+  self.lab(pending,'MODO PREPARADO PARA FUTURA IMPLEMENTACIÓN',10,'#f1d59a',True).pack(anchor='w',padx=14,pady=(12,4))
+  self.lab(pending,'La selección de archivo y el campo URL ya están disponibles. La conversión a fotogramas, la generación de movimientos y la exportación SPR/ACT todavía no están conectadas.',9,'#f1d59a').pack(anchor='w',padx=14,pady=(0,12))
+  self.image_generate_btn=self.btn(p,'GENERACIÓN DE SPR/ACT (PRÓXIMAMENTE)',lambda:None,'#34566b')
+  self.image_generate_btn.pack(anchor='w',padx=28,pady=(8,0))
+  self.image_generate_btn.configure(state='disabled')
+
+ def _update_image_source(self):
+  source=self.image_source.get()
+  self.image_input.delete(0,'end')
+  if source=='pc':
+   self.image_input.configure(state='disabled')
+   self.image_browse.configure(state='normal')
+  else:
+   self.image_input.configure(state='normal')
+   self.image_input.insert(0,'https://')
+   self.image_browse.configure(state='disabled')
+
+ def select_image_file(self):
+  path=filedialog.askopenfilename(title='Selecciona una imagen de referencia',
+   filetypes=[('Imágenes','*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff'),('Todos los archivos','*.*')])
+  if path:
+   self.image_source.set('pc')
+   self._update_image_source()
+   self.image_input.configure(state='normal')
+   self.image_input.insert(0,path)
+   self.image_input.configure(state='disabled')
 
  def create_new(self):
   name=self.name.get().strip()
