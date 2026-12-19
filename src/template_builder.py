@@ -117,7 +117,7 @@ def _spr_encoding(indexed):
     return 0x0200
 
 
-def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None):
+def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None, output_dir=None):
     """Limita ambos bancos SPR y conserva acciones, frames (incluidos vacíos) y tiempos.
 
     La salida ACT 2.5 usa una capa compuesta por frame; no se atribuyen al nuevo
@@ -206,7 +206,7 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
     # Cabecera SPR 2.x y paleta fija, más dimensiones y píxeles por celda.
     uncompressed_bytes = 8 + 1024 + sum(4 + len(pixels) for _,_,pixels in indexed + rgba)
     name = safe_name(output_name)
-    output = Path(root) / "RESULTADOS"
+    output = Path(output_dir) if output_dir is not None else Path(root) / "RESULTADOS"
     output.mkdir(parents=True, exist_ok=True)
     spr_path, act_path = output / f"{name}.spr", output / f"{name}.act"
     if not overwrite and (spr_path.exists() or act_path.exists()):

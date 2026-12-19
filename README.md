@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.21.3
+
+- **NUEVO DESDE PLANTILLA** genera y adapta automáticamente a tamaño real, tanto para el mob seleccionado como para todos los SPR/ACT. Se elimina el submenú redundante de TAMAÑO REAL, que ahora escala directamente el original sin reconstruirlo.
+- Las 151 alturas del catálogo de Pokédex están disponibles localmente en `ALTURAS_POKEMON.json` (datos de PokéAPI, en centímetros). Se reutiliza una altura válida ya almacenada; solo se consulta Internet si no hay dato local o se solicita actualizar referencias.
+- El SPR compacto no se vuelve a ampliar; el tamaño real se aplica mediante ACT según la calibración común. La pareja sin escalar queda en una carpeta temporal y no se publica en RESULTADOS.
+- El informe registra altura física, fuente, tamaño visible objetivo y obtenido, y cantidad de resultados ajustados a tamaño real. Si no puede obtenerse una altura válida, no se genera una salida sin calibrar.
+
 ### 6.21.2
 
 - El informe distingue los SPR/ACT estructuralmente validados y pendientes de revisión visual de los resultados con incidencias reales. La generación desde plantilla ya no cuenta automáticamente como incompleta.
@@ -210,7 +217,9 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
-#### Nuevo desde plantilla (6.21.1)
+#### Nuevo desde plantilla (6.21.3)
+
+El botón **NUEVO DESDE PLANTILLA** regenera y ajusta automáticamente la altura a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. No requiere un tercer paso. El catálogo inicial de 151 Pokémon dispone de sus alturas locales verificadas. Si falta la altura de otra criatura, se consulta la caché o fuentes públicas y se permite introducirla manualmente.
 
 En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente.
 

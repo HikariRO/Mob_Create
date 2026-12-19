@@ -9,6 +9,7 @@ import struct
 import math
 import uuid
 import hashlib
+import tempfile
 from collections import defaultdict, OrderedDict
 from pathlib import Path
 from PIL import Image
@@ -20,6 +21,7 @@ from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
 from processing_report import summarize_results
+from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 
 
 def _safe_folder(value):
@@ -958,7 +960,7 @@ def default_official_template(templates, archetype="melee"):
 
 def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False,
                               output_name=None, force_refresh=False, official_template_pair=None,
-                              classification=None):
+                              classification=None, output_dir=None):
     """Genera desde la pareja local y una plantilla de movimiento, sin red ni IA."""
     spr_path, act_path, root = Path(spr_path), Path(act_path), Path(root).resolve()
     if official_template_pair is None:
@@ -989,7 +991,7 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
     if progress:
         progress(f"{spr_path.stem}: plantilla {selected_pair[0].stem}; poses de ENTRADA, procesamiento local.")
     mapping = _retarget_template_motion(*selected_pair, source, source, progress=progress)
-    result = build_template_pair(source, selected_pair, root, name, overwrite=overwrite, progress=progress)
+    result = build_template_pair(source, selected_pair, root, name, overwrite=overwrite, progress=progress, output_dir=output_dir)
     result["template_structure"].update({"assigned_slots": mapping["assigned_slots"],
                                           "unassigned_slots": mapping["missing_slots"]})
     result["reference_source_type"] = "local_existing_spr_act"
@@ -1002,8 +1004,47 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
     return result
 
 
-def process_template_batch(mobs, root, progress=None, overwrite=False):
-    """Una clasificación por pareja. Casos dudosos: error por mob, no diálogo por lote."""
+def process_template_at_real_size(spr, act, root, size_info, calibration, progress=None,
+                                  overwrite=False, official_template_pair=None, classification=None):
+    """Genera, escala y publica solo la pareja a tamaño real; conserva el SPR compacto."""
+    root, spr, act = Path(root), Path(spr), Path(act)
+    # No empezar a generar si falta la altura o queda fuera de la escala común.
+    height = float(size_info["height_cm"])
+    calibrated_visual_height(height, calibration)
+    output = root / "RESULTADOS"
+    spr_out, act_out = output / f"{spr.stem}.spr", output / f"{spr.stem}.act"
+    if not overwrite and (spr_out.exists() or act_out.exists()):
+        raise FileExistsError(f"Ya existe {spr.stem} en RESULTADOS.")
+    projects = root / "PROYECTOS"
+    projects.mkdir(parents=True, exist_ok=True)
+    # La pareja sin escalar no llega jamás a RESULTADOS, incluso si falla el escalado.
+    with tempfile.TemporaryDirectory(prefix="plantilla_real_", dir=projects) as tmp:
+        generated = process_mob_from_template(spr, act, root, progress=progress, overwrite=False,
+                                               official_template_pair=official_template_pair,
+                                               classification=classification, output_dir=Path(tmp))
+        scaled = scale_pair_to_real_height(
+            generated["output_spr"], generated["output_act"], root, height, size_info=size_info,
+            calibration=calibration, progress=progress, output_name=spr.stem,
+            overwrite=overwrite, allow_raster_2x=False)
+    scaling = scaled["scaling"]
+    validation = analyze_pair(scaled["output_spr"], scaled["output_act"])
+    valid = (not validation.get("invalid_sprite_references")
+             and validation["action_count"] == generated["act_actions"]
+             and sum(a["frames"] for a in validation["actions"]) == generated["act_frames"])
+    result = {**generated, **scaled, "mob":spr.stem, "factor":scaling["factor"],
+              "spr_dimensions_before":scaling["spr_dimensions_before"],
+              "spr_dimensions_after":scaling["spr_dimensions_after"],
+              "animation_validation":validation,
+              "output_integrity":{"valid":valid,"issues":[] if valid else ["La salida escalada no conserva la estructura de plantilla."]},
+              "animation_complete":False}
+    # Mantener el manifiesto con rutas finales y escala efectiva, no temporales.
+    project = Path(generated["reference_folder"]).parent
+    (project / "PROCESAMIENTO_REFERENCIA.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    return result
+
+
+def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings):
+    """Una clasificación y una altura por pareja; todas con calibración común."""
     templates = discover_official_templates(root)
     profiles = load_profiles(root)
     results, errors = [], []
@@ -1012,13 +1053,16 @@ def process_template_batch(mobs, root, progress=None, overwrite=False):
             if act is None:
                 raise ValueError("Falta ACT correspondiente en ENTRADA.")
             selected = select_mob_template(spr.stem, templates, profiles)
+            size_info = size_settings["sizes"].get(spr.stem)
+            if not size_info:
+                raise ValueError("No hay altura física; no se genera una salida sin calibrar.")
             def log(msg):
                 if progress:
                     progress(f"[{index}/{len(mobs)}] {msg}")
             log(f"{spr.stem}: {selected['archetype']} → {selected['template']} ({selected['confidence']}).")
-            result = process_mob_from_template(spr,act,root,progress=log,overwrite=overwrite,
-                                               output_name=spr.stem,official_template_pair=selected["pair"],
-                                               classification=selected)
+            result = process_template_at_real_size(
+                spr, act, root, size_info, size_settings["calibration"], progress=log,
+                overwrite=overwrite, official_template_pair=selected["pair"], classification=selected)
             results.append({"mob":spr.stem,**result})
         except Exception as exc:
             errors.append({"mob":spr.stem,"error":str(exc)})

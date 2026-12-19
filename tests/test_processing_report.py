@@ -73,6 +73,22 @@ class ProcessingReportTests(unittest.TestCase):
         self.assertEqual(summary["incomplete"],2)
         self.assertEqual(len(summary["errors"]),1)
 
+    def test_template_real_size_is_visible_in_summary_and_report(self):
+        item=copy.deepcopy(TEMPLATE_REPORT)
+        item["scaling"]={"target_height_cm":110,"source_visible_height_px":37,
+                         "actual_visible_height_px":41,"target_visible_height_px":40.9,
+                         "reference_min_height_cm":20,"reference_max_height_cm":880,
+                         "reference_visible_height_px":26.5,"reference_max_visible_height_px":164.125,
+                         "spr_raster_factor":1,"act_layer_factor":1.1054,
+                         "size_lookup":{"source":"PokeAPI_local_catalogue"}}
+        summary=summarize_results([item],[],1)
+        self.assertEqual(summary["real_size_applied"],1)
+        self.assertIn("1 ajustados a tamaño real",format_batch_summary(summary))
+        report=format_batch_report(summary)
+        self.assertIn("Altura física: 110 cm",report)
+        self.assertIn("fuente: PokeAPI_local_catalogue",report)
+        self.assertIn("Figura visible: 37 → 41 px",report)
+
     def test_report_uses_real_newlines_and_hides_nonapplicable_scale(self):
         text=format_batch_report(summarize_results([TEMPLATE_REPORT],[],1))
         self.assertIn("\n  SPR: RESULTADOS/",text)

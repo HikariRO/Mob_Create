@@ -51,6 +51,7 @@ def summarize_results(results, errors, total):
     return {
         "processed": len(results), "total": total, "results": results, "errors": errors,
         "structure_validated": validated,
+        "real_size_applied": sum(bool(item.get("scaling",{}).get("target_height_cm")) for item in results),
         "visual_review_pending": states.count("visual_review_pending"),
         "animation_complete": states.count("diagnostic_ok"),
         "incomplete": states.count("incomplete") + states.count("structural_issue"),
@@ -63,6 +64,8 @@ def format_batch_summary(report):
     info = summarize_results(report["results"], report.get("errors", []), report["total"])
     parts = [f"Procesamiento masivo terminado: {info['processed']}/{info['total']} generados",
              f"{info['structure_validated']} con estructura validada"]
+    if info["real_size_applied"]:
+        parts.append(f"{info['real_size_applied']} ajustados a tamaño real")
     if info["visual_review_pending"]:
         parts.append(f"{info['visual_review_pending']} pendientes de revisión visual")
     if info["animation_complete"]:
@@ -143,6 +146,9 @@ def item_report(item):
         lines.append(f"  Dimensiones máximas de celdas SPR: {w} × {h} px")
     scaling = item.get("scaling") or {}
     if scaling:
+        if scaling.get("target_height_cm") is not None:
+            lookup=scaling.get("size_lookup") or {}
+            lines.append(f"  Altura física: {scaling['target_height_cm']:g} cm · fuente: {lookup.get('source','sin especificar')}")
         lines.append(f"  Figura visible: {scaling['source_visible_height_px']:g} → "
                      f"{scaling['actual_visible_height_px']:g} px (objetivo {scaling['target_visible_height_px']:g} px)")
         lines.append(f"  Referencia global: {scaling['reference_min_height_cm']:g}–"

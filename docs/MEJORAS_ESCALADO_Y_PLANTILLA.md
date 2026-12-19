@@ -4,8 +4,8 @@
 
 La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa píxeles de capturas de pantalla.
 
-1. El programa busca la altura física del personaje en fuentes públicas.
-2. Para Pokémon identificados por número/nombre, consulta PokéAPI (altura en decímetros).
+1. El programa reutiliza una altura válida almacenada, o busca en fuentes públicas cuando no existe un dato local.
+2. Desde 6.21.3, el catálogo inicial de 151 Pokémon utiliza `ALTURAS_POKEMON.json` (alturas de PokéAPI convertidas de decímetros a centímetros, con fuente y SHA del archivo de datos). No necesita consultas a Internet salvo actualización solicitada o ausencia de una altura local.
 3. Para otras criaturas, consulta Wikidata y solo acepta una altura física asociada a una entidad cuyo nombre coincide. Si no encuentra una medida fiable, permite introducir centímetros manualmente.
 4. También conserva las estimaciones de referencia aportadas al proyecto: Arch Mage 170 cm, Cardinal/Arch Bishop 168 cm y Deep Sea Sedora 128 cm. Estas estimaciones tienen incertidumbre aproximada de ±5–15% y se identifican como estimaciones, no como medidas oficiales.
 5. Se mide la altura visible del mob en los fotogramas de referencia ACT (mediana por dirección entre las acciones 0–7, o el primer bloque con contenido). Se excluye la transparencia y se tienen en cuenta posiciones, escalas, rotaciones y capas; no se usa el tamaño del lienzo SPR.
@@ -21,6 +21,9 @@ La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa p�
 rAthena y bases de datos como Divine Pride publican la categoría de tamaño Small/Medium/Large para reglas de juego; esa categoría no es una altura en centímetros y no se convierte automáticamente a una medida física.
 
 ## Nuevo desde plantilla: animaciones
+
+**Desde 6.21.3:** esta opción genera el SPR/ACT y aplica a continuación la calibración común de tamaño real, en modo individual o masivo. La pareja intermedia se guarda temporalmente fuera de RESULTADOS, y el SPR compacto permanece sin ampliación adicional; el tamaño visual se expresa mediante el ACT. TAMAÑO REAL conserva la animación original y únicamente la escala. No existe un submenú adicional de regeneración.
+
 
 Desde 6.21.0 se clasifica cada mob de forma independiente, con perfiles locales de `PERFILES_MOBS.json`.
 
@@ -86,7 +89,7 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 
 ## Procesamiento masivo
 
-Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No es necesario regenerar los pares producidos correctamente por 6.21.1 para corregir este mensaje.
+Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No era necesario regenerar los pares producidos por 6.21.1 para corregir ese mensaje; las parejas creadas solo desde plantilla con versiones anteriores a 6.21.3 sí necesitan ajustar su tamaño real.
 
 
 La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante los perfiles locales y utiliza su propio SPR/ACT de ENTRADA como fuente visual. Solo CREAR DESDE CERO depende de la búsqueda de referencias visuales públicas; no utiliza servicios de IA.

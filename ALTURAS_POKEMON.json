@@ -1,0 +1,611 @@
+{
+  "source": "https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/pokemon.csv",
+  "source_blob_sha": "a425fe0fda9d4682cc016225a642518d789d1ab3",
+  "unit": "cm",
+  "pokemon": {
+    "1": {
+      "name": "bulbasaur",
+      "height_cm": 70
+    },
+    "2": {
+      "name": "ivysaur",
+      "height_cm": 100
+    },
+    "3": {
+      "name": "venusaur",
+      "height_cm": 200
+    },
+    "4": {
+      "name": "charmander",
+      "height_cm": 60
+    },
+    "5": {
+      "name": "charmeleon",
+      "height_cm": 110
+    },
+    "6": {
+      "name": "charizard",
+      "height_cm": 170
+    },
+    "7": {
+      "name": "squirtle",
+      "height_cm": 50
+    },
+    "8": {
+      "name": "wartortle",
+      "height_cm": 100
+    },
+    "9": {
+      "name": "blastoise",
+      "height_cm": 160
+    },
+    "10": {
+      "name": "caterpie",
+      "height_cm": 30
+    },
+    "11": {
+      "name": "metapod",
+      "height_cm": 70
+    },
+    "12": {
+      "name": "butterfree",
+      "height_cm": 110
+    },
+    "13": {
+      "name": "weedle",
+      "height_cm": 30
+    },
+    "14": {
+      "name": "kakuna",
+      "height_cm": 60
+    },
+    "15": {
+      "name": "beedrill",
+      "height_cm": 100
+    },
+    "16": {
+      "name": "pidgey",
+      "height_cm": 30
+    },
+    "17": {
+      "name": "pidgeotto",
+      "height_cm": 110
+    },
+    "18": {
+      "name": "pidgeot",
+      "height_cm": 150
+    },
+    "19": {
+      "name": "rattata",
+      "height_cm": 30
+    },
+    "20": {
+      "name": "raticate",
+      "height_cm": 70
+    },
+    "21": {
+      "name": "spearow",
+      "height_cm": 30
+    },
+    "22": {
+      "name": "fearow",
+      "height_cm": 120
+    },
+    "23": {
+      "name": "ekans",
+      "height_cm": 200
+    },
+    "24": {
+      "name": "arbok",
+      "height_cm": 350
+    },
+    "25": {
+      "name": "pikachu",
+      "height_cm": 40
+    },
+    "26": {
+      "name": "raichu",
+      "height_cm": 80
+    },
+    "27": {
+      "name": "sandshrew",
+      "height_cm": 60
+    },
+    "28": {
+      "name": "sandslash",
+      "height_cm": 100
+    },
+    "29": {
+      "name": "nidoran-f",
+      "height_cm": 40
+    },
+    "30": {
+      "name": "nidorina",
+      "height_cm": 80
+    },
+    "31": {
+      "name": "nidoqueen",
+      "height_cm": 130
+    },
+    "32": {
+      "name": "nidoran-m",
+      "height_cm": 50
+    },
+    "33": {
+      "name": "nidorino",
+      "height_cm": 90
+    },
+    "34": {
+      "name": "nidoking",
+      "height_cm": 140
+    },
+    "35": {
+      "name": "clefairy",
+      "height_cm": 60
+    },
+    "36": {
+      "name": "clefable",
+      "height_cm": 130
+    },
+    "37": {
+      "name": "vulpix",
+      "height_cm": 60
+    },
+    "38": {
+      "name": "ninetales",
+      "height_cm": 110
+    },
+    "39": {
+      "name": "jigglypuff",
+      "height_cm": 50
+    },
+    "40": {
+      "name": "wigglytuff",
+      "height_cm": 100
+    },
+    "41": {
+      "name": "zubat",
+      "height_cm": 80
+    },
+    "42": {
+      "name": "golbat",
+      "height_cm": 160
+    },
+    "43": {
+      "name": "oddish",
+      "height_cm": 50
+    },
+    "44": {
+      "name": "gloom",
+      "height_cm": 80
+    },
+    "45": {
+      "name": "vileplume",
+      "height_cm": 120
+    },
+    "46": {
+      "name": "paras",
+      "height_cm": 30
+    },
+    "47": {
+      "name": "parasect",
+      "height_cm": 100
+    },
+    "48": {
+      "name": "venonat",
+      "height_cm": 100
+    },
+    "49": {
+      "name": "venomoth",
+      "height_cm": 150
+    },
+    "50": {
+      "name": "diglett",
+      "height_cm": 20
+    },
+    "51": {
+      "name": "dugtrio",
+      "height_cm": 70
+    },
+    "52": {
+      "name": "meowth",
+      "height_cm": 40
+    },
+    "53": {
+      "name": "persian",
+      "height_cm": 100
+    },
+    "54": {
+      "name": "psyduck",
+      "height_cm": 80
+    },
+    "55": {
+      "name": "golduck",
+      "height_cm": 170
+    },
+    "56": {
+      "name": "mankey",
+      "height_cm": 50
+    },
+    "57": {
+      "name": "primeape",
+      "height_cm": 100
+    },
+    "58": {
+      "name": "growlithe",
+      "height_cm": 70
+    },
+    "59": {
+      "name": "arcanine",
+      "height_cm": 190
+    },
+    "60": {
+      "name": "poliwag",
+      "height_cm": 60
+    },
+    "61": {
+      "name": "poliwhirl",
+      "height_cm": 100
+    },
+    "62": {
+      "name": "poliwrath",
+      "height_cm": 130
+    },
+    "63": {
+      "name": "abra",
+      "height_cm": 90
+    },
+    "64": {
+      "name": "kadabra",
+      "height_cm": 130
+    },
+    "65": {
+      "name": "alakazam",
+      "height_cm": 150
+    },
+    "66": {
+      "name": "machop",
+      "height_cm": 80
+    },
+    "67": {
+      "name": "machoke",
+      "height_cm": 150
+    },
+    "68": {
+      "name": "machamp",
+      "height_cm": 160
+    },
+    "69": {
+      "name": "bellsprout",
+      "height_cm": 70
+    },
+    "70": {
+      "name": "weepinbell",
+      "height_cm": 100
+    },
+    "71": {
+      "name": "victreebel",
+      "height_cm": 170
+    },
+    "72": {
+      "name": "tentacool",
+      "height_cm": 90
+    },
+    "73": {
+      "name": "tentacruel",
+      "height_cm": 160
+    },
+    "74": {
+      "name": "geodude",
+      "height_cm": 40
+    },
+    "75": {
+      "name": "graveler",
+      "height_cm": 100
+    },
+    "76": {
+      "name": "golem",
+      "height_cm": 140
+    },
+    "77": {
+      "name": "ponyta",
+      "height_cm": 100
+    },
+    "78": {
+      "name": "rapidash",
+      "height_cm": 170
+    },
+    "79": {
+      "name": "slowpoke",
+      "height_cm": 120
+    },
+    "80": {
+      "name": "slowbro",
+      "height_cm": 160
+    },
+    "81": {
+      "name": "magnemite",
+      "height_cm": 30
+    },
+    "82": {
+      "name": "magneton",
+      "height_cm": 100
+    },
+    "83": {
+      "name": "farfetchd",
+      "height_cm": 80
+    },
+    "84": {
+      "name": "doduo",
+      "height_cm": 140
+    },
+    "85": {
+      "name": "dodrio",
+      "height_cm": 180
+    },
+    "86": {
+      "name": "seel",
+      "height_cm": 110
+    },
+    "87": {
+      "name": "dewgong",
+      "height_cm": 170
+    },
+    "88": {
+      "name": "grimer",
+      "height_cm": 90
+    },
+    "89": {
+      "name": "muk",
+      "height_cm": 120
+    },
+    "90": {
+      "name": "shellder",
+      "height_cm": 30
+    },
+    "91": {
+      "name": "cloyster",
+      "height_cm": 150
+    },
+    "92": {
+      "name": "gastly",
+      "height_cm": 130
+    },
+    "93": {
+      "name": "haunter",
+      "height_cm": 160
+    },
+    "94": {
+      "name": "gengar",
+      "height_cm": 150
+    },
+    "95": {
+      "name": "onix",
+      "height_cm": 880
+    },
+    "96": {
+      "name": "drowzee",
+      "height_cm": 100
+    },
+    "97": {
+      "name": "hypno",
+      "height_cm": 160
+    },
+    "98": {
+      "name": "krabby",
+      "height_cm": 40
+    },
+    "99": {
+      "name": "kingler",
+      "height_cm": 130
+    },
+    "100": {
+      "name": "voltorb",
+      "height_cm": 50
+    },
+    "101": {
+      "name": "electrode",
+      "height_cm": 120
+    },
+    "102": {
+      "name": "exeggcute",
+      "height_cm": 40
+    },
+    "103": {
+      "name": "exeggutor",
+      "height_cm": 200
+    },
+    "104": {
+      "name": "cubone",
+      "height_cm": 40
+    },
+    "105": {
+      "name": "marowak",
+      "height_cm": 100
+    },
+    "106": {
+      "name": "hitmonlee",
+      "height_cm": 150
+    },
+    "107": {
+      "name": "hitmonchan",
+      "height_cm": 140
+    },
+    "108": {
+      "name": "lickitung",
+      "height_cm": 120
+    },
+    "109": {
+      "name": "koffing",
+      "height_cm": 60
+    },
+    "110": {
+      "name": "weezing",
+      "height_cm": 120
+    },
+    "111": {
+      "name": "rhyhorn",
+      "height_cm": 100
+    },
+    "112": {
+      "name": "rhydon",
+      "height_cm": 190
+    },
+    "113": {
+      "name": "chansey",
+      "height_cm": 110
+    },
+    "114": {
+      "name": "tangela",
+      "height_cm": 100
+    },
+    "115": {
+      "name": "kangaskhan",
+      "height_cm": 220
+    },
+    "116": {
+      "name": "horsea",
+      "height_cm": 40
+    },
+    "117": {
+      "name": "seadra",
+      "height_cm": 120
+    },
+    "118": {
+      "name": "goldeen",
+      "height_cm": 60
+    },
+    "119": {
+      "name": "seaking",
+      "height_cm": 130
+    },
+    "120": {
+      "name": "staryu",
+      "height_cm": 80
+    },
+    "121": {
+      "name": "starmie",
+      "height_cm": 110
+    },
+    "122": {
+      "name": "mr-mime",
+      "height_cm": 130
+    },
+    "123": {
+      "name": "scyther",
+      "height_cm": 150
+    },
+    "124": {
+      "name": "jynx",
+      "height_cm": 140
+    },
+    "125": {
+      "name": "electabuzz",
+      "height_cm": 110
+    },
+    "126": {
+      "name": "magmar",
+      "height_cm": 130
+    },
+    "127": {
+      "name": "pinsir",
+      "height_cm": 150
+    },
+    "128": {
+      "name": "tauros",
+      "height_cm": 140
+    },
+    "129": {
+      "name": "magikarp",
+      "height_cm": 90
+    },
+    "130": {
+      "name": "gyarados",
+      "height_cm": 650
+    },
+    "131": {
+      "name": "lapras",
+      "height_cm": 250
+    },
+    "132": {
+      "name": "ditto",
+      "height_cm": 30
+    },
+    "133": {
+      "name": "eevee",
+      "height_cm": 30
+    },
+    "134": {
+      "name": "vaporeon",
+      "height_cm": 100
+    },
+    "135": {
+      "name": "jolteon",
+      "height_cm": 80
+    },
+    "136": {
+      "name": "flareon",
+      "height_cm": 90
+    },
+    "137": {
+      "name": "porygon",
+      "height_cm": 80
+    },
+    "138": {
+      "name": "omanyte",
+      "height_cm": 40
+    },
+    "139": {
+      "name": "omastar",
+      "height_cm": 100
+    },
+    "140": {
+      "name": "kabuto",
+      "height_cm": 50
+    },
+    "141": {
+      "name": "kabutops",
+      "height_cm": 130
+    },
+    "142": {
+      "name": "aerodactyl",
+      "height_cm": 180
+    },
+    "143": {
+      "name": "snorlax",
+      "height_cm": 210
+    },
+    "144": {
+      "name": "articuno",
+      "height_cm": 170
+    },
+    "145": {
+      "name": "zapdos",
+      "height_cm": 160
+    },
+    "146": {
+      "name": "moltres",
+      "height_cm": 200
+    },
+    "147": {
+      "name": "dratini",
+      "height_cm": 180
+    },
+    "148": {
+      "name": "dragonair",
+      "height_cm": 400
+    },
+    "149": {
+      "name": "dragonite",
+      "height_cm": 220
+    },
+    "150": {
+      "name": "mewtwo",
+      "height_cm": 200
+    },
+    "151": {
+      "name": "mew",
+      "height_cm": 40
+    }
+  }
+}

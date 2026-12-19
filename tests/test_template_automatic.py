@@ -11,12 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 
 from PIL import Image, ImageDraw
-from bulk_processor import discover_official_templates, process_mob_from_template, process_template_batch, _extract_act_sequences
+from bulk_processor import discover_official_templates, process_mob_from_template, process_template_at_real_size, process_template_batch, _extract_act_sequences
 from mob_profiles import load_profiles, select_mob_template, classify_mob
 from hikariro_toolkit import parse_act, read_spr, write_spr, indexed_image
 from template_builder import build_template_pair, _spr_encoding, _trim_pose
 from mob_builder import _build_act
-from size_scaler import scale_pair_to_real_height
+from size_scaler import scale_pair_to_real_height, load_real_size_calibration, calibrated_visual_height
 
 
 class AutomaticTemplateTests(unittest.TestCase):
@@ -53,8 +53,10 @@ class AutomaticTemplateTests(unittest.TestCase):
                 (Path("UnknownCreature.spr"),Path("UnknownCreature.act"))]
         with patch("bulk_processor.discover_official_templates",return_value=self.templates), \
              patch("bulk_processor.load_profiles",return_value=self.profiles), \
-             patch("bulk_processor.process_mob_from_template",return_value={"animation_complete":False}) as generate:
-            report=process_template_batch(inputs,ROOT)
+             patch("bulk_processor.process_template_at_real_size",return_value={"animation_complete":False}) as generate:
+            settings={"sizes":{"Poke_017_Roucoups":{"height_cm":110},"Poke_001_Bulbizarre":{"height_cm":70}},
+                      "calibration":load_real_size_calibration(ROOT)}
+            report=process_template_batch(inputs,ROOT,size_settings=settings)
         self.assertEqual(report["processed"],2)
         self.assertEqual(len(report["errors"]),1)
         self.assertEqual([call.kwargs["official_template_pair"][0].stem for call in generate.call_args_list],
@@ -120,6 +122,46 @@ class AutomaticTemplateTests(unittest.TestCase):
             self.assertEqual((result["act_actions"],result["act_frames"]),(40,600))
             self.assertEqual(before,(self.fixture.read_bytes(),self.fixture.with_suffix(".act").read_bytes()))
 
+
+    def test_template_generation_always_applies_real_size_in_combined_pipeline(self):
+        selection=select_mob_template(self.fixture.stem,self.templates,self.profiles)
+        calibration=load_real_size_calibration(ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            result=process_template_at_real_size(
+                self.fixture,self.fixture.with_suffix(".act"),tmp,{"height_cm":70,"source":"test"},
+                calibration,official_template_pair=selection["pair"],classification=selection)
+            self.assertTrue(result["output_integrity"]["valid"])
+            self.assertTrue(result["visual_review_pending"])
+            self.assertEqual(result["scaling"]["spr_raster_factor"],1)
+            self.assertEqual(result["scaling"]["target_visible_height_px"],calibrated_visual_height(70,calibration))
+            self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],result["scaling"]["target_visible_height_px"],delta=1)
+            self.assertEqual(result["act_frames"],600)
+            self.assertEqual(Path(result["output_spr"]).parent.resolve(),(Path(tmp)/"RESULTADOS").resolve())
+            self.assertEqual(Path(result["output_spr"]).stat().st_size,result["template_structure"]["spr_bytes"])
+            report=Path(result["reference_folder"]).parent/"PROCESAMIENTO_REFERENCIA.json"
+            saved=json.loads(report.read_text())
+            self.assertEqual(saved["scaling"]["target_height_cm"],70)
+            self.assertEqual(saved["output_spr"],result["output_spr"])
+
+    def test_missing_height_and_failed_scaling_do_not_publish_raw_sprite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            selection=select_mob_template(self.fixture.stem,self.templates,self.profiles)
+            calibration=load_real_size_calibration(ROOT)
+            def staged(*args,output_dir,**kwargs):
+                spr,act=output_dir/self.fixture.name,output_dir/self.fixture.with_suffix(".act").name
+                spr.write_bytes(b"stage");act.write_bytes(b"stage")
+                return {"output_spr":str(spr),"output_act":str(act)}
+            with patch("bulk_processor.process_mob_from_template",side_effect=staged) as generate, \
+                 patch("bulk_processor.scale_pair_to_real_height",side_effect=RuntimeError("test failure")):
+                with self.assertRaises(ValueError):
+                    process_template_at_real_size(self.fixture,self.fixture.with_suffix(".act"),root,
+                                                  {"height_cm":1000},calibration)
+                generate.assert_not_called()
+                with self.assertRaisesRegex(RuntimeError,"test failure"):
+                    process_template_at_real_size(self.fixture,self.fixture.with_suffix(".act"),root,
+                                                  {"height_cm":70},calibration,official_template_pair=selection["pair"])
+            self.assertFalse((root/"RESULTADOS"/self.fixture.name).exists())
 
     def _test_template(self, root, indexed_count=6, rgba_count=0, sequence=None):
         """Plantilla binaria sintética para probar geometría sin arte ajeno."""

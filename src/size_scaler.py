@@ -253,7 +253,7 @@ def scale_pair_to_real_height(
     out_spr, out_act = output / f"{name}.spr", output / f"{name}.act"
     if not overwrite and (out_spr.exists() or out_act.exists()):
         raise FileExistsError(f"Ya existe una salida llamada {name} en RESULTADOS.")
-    with tempfile.TemporaryDirectory(prefix="hikariro_real_size_") as temporary:
+    with tempfile.TemporaryDirectory(prefix="hikariro_real_size_", dir=output) as temporary:
         temp = Path(temporary)
         temp_spr, temp_act = temp / out_spr.name, temp / out_act.name
         write_spr(temp_spr, version, scaled_indexed, scaled_rgba, palette)

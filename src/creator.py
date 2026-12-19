@@ -188,28 +188,69 @@ def _lookup_character_height_online(name, progress=None):
     return None
 
 
+def _bundled_pokemon_height(name, root):
+    """Alturas de Pokédex verificadas, distribuidas localmente para el catálogo inicial."""
+    identity = pokemon_asset_identity(name)
+    if root is None or not identity:
+        return None
+    path = Path(root) / "ALTURAS_POKEMON.json"
+    if not path.is_file():
+        return None
+    try:
+        catalog = json.loads(path.read_text(encoding="utf-8-sig"))
+        row = catalog["pokemon"].get(str(identity[0]))
+        if row and catalog["unit"] == "cm" and 1 <= float(row["height_cm"]) <= 3000:
+            return {
+                "height_cm": row["height_cm"], "source": "PokeAPI_local_catalogue",
+                "source_url": catalog["source"], "source_blob_sha": catalog["source_blob_sha"],
+                "matched_name": row["name"], "confidence": "official_pokedex",
+            }
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    return None
+
+
+def cache_character_height(name, root, result):
+    if root is None:
+        return
+    folder = Path(root) / "PROYECTOS" / slug(str(name))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "ALTURA_FISICA.json").write_text(json.dumps({
+        "query": str(name), "height_cm": result.get("height_cm") if result else None,
+        "source": result.get("source") if result else None, "result": result,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def lookup_character_height(name, progress=None, root=None, force_refresh=False):
-    """Busca la altura física y conserva el resultado para ejecuciones posteriores."""
-    cache_file = None
-    if root is not None:
-        folder = Path(root) / "PROYECTOS" / slug(str(name))
-        folder.mkdir(parents=True, exist_ok=True)
-        cache_file = folder / "ALTURA_FISICA.json"
-        if cache_file.is_file() and not force_refresh:
+    """Reutiliza caché o catálogo local; consulta la red solo si es necesario."""
+    if root is not None and not force_refresh:
+        cache_file = Path(root) / "PROYECTOS" / slug(str(name)) / "ALTURA_FISICA.json"
+        if cache_file.is_file():
             try:
                 cached = json.loads(cache_file.read_text(encoding="utf-8"))
-                if _normal_size_name(cached.get("query", "")) == _normal_size_name(name):
+                result = cached.get("result")
+                if (_normal_size_name(cached.get("query", "")) == _normal_size_name(name)
+                        and result and 1 <= float(result["height_cm"]) <= 3000):
                     if progress:
-                        progress(f"PROYECTOS: altura de {name} reutilizada ({cached.get('height_cm')} cm; {cached.get('source')}).")
-                    return cached.get("result")
-            except (OSError, ValueError, TypeError):
+                        progress(f"PROYECTOS: altura de {name} reutilizada ({result['height_cm']} cm; {result.get('source')}).")
+                    return result
+            except (OSError, ValueError, TypeError, KeyError):
                 pass
-    result = _lookup_character_height_online(name, progress=progress)
-    if cache_file is not None:
-        cache_file.write_text(json.dumps({
-            "query": str(name), "height_cm": result.get("height_cm") if result else None,
-            "source": result.get("source") if result else None, "result": result,
-        }, ensure_ascii=False, indent=2), encoding="utf-8")
+    bundled = _bundled_pokemon_height(name, root)
+    if bundled and not force_refresh:
+        result = bundled
+        if progress:
+            progress(f"Catálogo local: {name}, {result['height_cm']} cm (Pokédex).")
+    else:
+        try:
+            result = _lookup_character_height_online(name, progress=progress)
+        except Exception:
+            if bundled is None:
+                raise
+            result = None
+        if bundled and (result is None or result.get("source") != "PokeAPI"):
+            result = bundled
+    cache_character_height(name, root, result)
     return result
 
 

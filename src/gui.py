@@ -12,9 +12,9 @@ from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from processing_report import (summarize_results, format_batch_summary, format_batch_report,
                                item_summary, result_status, LABELS as STATUS_LABELS, animation_details)
-from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
+from bulk_processor import process_all_mobs, process_new_mob, process_template_at_real_size, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
-from creator import lookup_character_height
+from creator import lookup_character_height, cache_character_height
 from mob_profiles import load_profiles, select_mob_template, LABELS
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
@@ -337,7 +337,7 @@ class App:
   choice=tk.StringVar(value='')
   refresh_refs=tk.BooleanVar(value=False)
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Elige una sola operación para el mob o para todo el lote.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Tamaño real conserva la animación existente. Nuevo desde plantilla regenera y ajusta automáticamente el tamaño real.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
   def finish(value):
    choice.set(value); win.destroy()
@@ -351,22 +351,6 @@ class App:
   win.wait_window()
   return choice.get(), refresh_refs.get()
 
- def choose_real_size_mode(self):
-  """Elige entre conservar el SPR/ACT y escalarlo o reconstruirlo antes."""
-  win=tk.Toplevel(self.root); win.title('Tamaño real · modo de generación')
-  win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
-  choice=tk.StringVar(value='')
-  self.lab(win,'¿Cómo quieres obtener el mob a tamaño real?',12,'white',True).pack(anchor='w',padx=18,pady=(16,8))
-  self.lab(win,'Puedes conservar la animación original o reconstruir el SPR/ACT usando referencias y una plantilla oficial.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
-  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
-  def finish(value):
-   choice.set(value); win.destroy()
-  self.btn(row,'ESCALAR SPR/ACT EXISTENTE A TAMAÑO REAL',lambda:finish('scale'),'#456078').pack(fill='x',padx=6,pady=4)
-  self.btn(row,'REGENERAR DESDE PLANTILLA A TAMAÑO REAL',lambda:finish('generate'),GREEN).pack(fill='x',padx=6,pady=4)
-  tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
-  win.wait_window()
-  return choice.get()
-
  def real_size_settings(self,names,force_refresh=False):
   """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
   try:
@@ -379,7 +363,7 @@ class App:
   for name in names:
    info=None
    try:
-    self._log(f'Consultando altura física online de {name}...')
+    self._log(f'Resolviendo altura física de {name}...')
     info=lookup_character_height(name,progress=self._log,root=ROOT,force_refresh=force_refresh)
    except Exception as exc:
     self._log(f'{name}: consulta online no disponible ({exc}).')
@@ -390,6 +374,7 @@ class App:
      minvalue=1,maxvalue=3000,parent=self.root)
     if height is None:return None
     info={'height_cm':height,'source':'manual','source_url':'','matched_name':name,'confidence':'user_supplied'}
+    cache_character_height(name,ROOT,info)
    sizes[name]=info
    self._log(f"{name}: {info['height_cm']} cm · fuente: {info['source']}.")
   outside=[name for name,info in sizes.items() if not calibration['reference_min_height_cm']<=info['height_cm']<=calibration['reference_max_height_cm']]
@@ -497,42 +482,24 @@ class App:
    output=OUT_DIR/f'{spr.stem}.spr'
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
-  elif mode=='real':
-   real_mode=self.choose_real_size_mode()
-   if not real_mode:return
-   official_template=None
-   if real_mode=='generate':
-    selection=self.choose_template_for_mob(spr.stem)
-    if not selection:return
-    official_template=selection["pair"]
+  elif mode in ('real','template'):
+   selection=self.choose_template_for_mob(spr.stem) if mode=='template' else None
+   if mode=='template' and not selection:return
    settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs)
    if not settings:return
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
    if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
-   if real_mode=='scale':
+   if mode=='real':
     self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
      spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
      size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
    else:
-    def generate_real_size():
-     generated=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),
-      output_name=name,overwrite=overwrite,official_template_pair=official_template,classification=selection)
-     scaled=scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
-      settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],calibration=settings['calibration'],
-      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=True,allow_raster_2x=False)
-     return {**generated,**scaled}
-    self.start(f'Regenerando {spr.stem} desde plantilla y ajustando su escala real...',generate_real_size)
-  else:
-   selection=self.choose_template_for_mob(spr.stem)
-   if not selection:return
-   official_template=selection["pair"]
-   name=spr.stem
-   overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
-   if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
-   self.start(f'Generando {spr.stem} con plantilla oficial {official_template[0].stem}...',
-    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite,official_template_pair=official_template,classification=selection))
+    self.start(f'Generando {spr.stem} desde plantilla a tamaño real...',lambda:process_template_at_real_size(
+     spr,act,ROOT,settings['sizes'][name],settings['calibration'],
+     progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
+     official_template_pair=selection['pair'],classification=selection))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -552,64 +519,56 @@ class App:
     result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
-  if mode=='real':
-   real_mode=self.choose_real_size_mode()
-   if not real_mode:return
-   if real_mode=='generate':
+  if mode not in ('real','template'):return
+  # Para el lote de plantilla no preguntar por alturas de criaturas que no
+  # puedan clasificarse. Se informan como error al procesar cada pareja.
+  if mode=='template':
+   try:
+    templates=discover_official_templates(ROOT)
+    profiles=load_profiles(ROOT)
+   except (OSError,ValueError,TypeError,KeyError) as exc:
+    messagebox.showerror('Perfiles de mobs',str(exc));return
+   names=[]
+   for spr,act in valid:
     try:
-     templates=discover_official_templates(ROOT)
-     profiles=load_profiles(ROOT)
-    except (OSError,ValueError,TypeError,KeyError) as exc:
-     messagebox.showerror('Perfiles de mobs',str(exc))
-     return
-   settings=self.real_size_settings([spr.stem for spr,act in valid],force_refresh=refresh_refs)
-   if not settings:return
-   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
-   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
-   def job():
-    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
-    for index,(spr,act) in enumerate(valid,1):
-     try:
-      progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}'))
-      if real_mode=='generate':
-       selected=select_mob_template(spr.stem,templates,profiles)
-       generated=process_mob_from_template(spr,act,ROOT,progress=progress,output_name=spr.stem,
-        overwrite=True,official_template_pair=selected["pair"],classification=selected)
-       source_spr,source_act=OUT_DIR/f'{spr.stem}.spr',OUT_DIR/f'{spr.stem}.act'
-      else:
-       generated={}
-       source_spr,source_act=spr,act
-      result=scale_pair_to_real_height(source_spr,source_act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-       size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],progress=progress,output_name=spr.stem,overwrite=True,allow_raster_2x=real_mode!='generate')
-      scaling=result.get('scaling',{})
-      output_spr=Path(result.get('output_spr',OUT_DIR/f'{spr.stem}.spr'))
-      output_act=Path(result.get('output_act',OUT_DIR/f'{spr.stem}.act'))
-      validation=analyze_pair(output_spr,output_act)
-      before_dims=scaling.get('spr_dimensions_before',[])
-      after_dims=scaling.get('spr_dimensions_after',[])
-      action_count=scaling.get('act_actions_after',validation.get('action_count',0))
-      frame_count=scaling.get('act_frames_after',sum(a.get('frames',0) for a in validation.get('actions',[])))
-      issues=[]
-      if validation.get('invalid_sprite_references'):issues.append('Hay referencias SPR inválidas.')
-      if validation.get('empty_actions'):issues.append(f"{len(validation['empty_actions'])} acciones vacías.")
-      if validation.get('static_actions'):issues.append(f"{len(validation['static_actions'])} acciones estáticas.")
-      valid_output=not validation.get('invalid_sprite_references')
-      complete=valid_output and not validation.get('empty_actions') and not validation.get('static_actions') and generated.get('animation_complete',True)
-      results.append({
-       **generated,**result,'mob':spr.stem,'factor':scaling.get('factor'),
-       'act_actions':action_count,'act_frames':frame_count,
-       'spr_dimensions_before':before_dims,'spr_dimensions_after':after_dims,
-       'animation_validation':validation,'output_integrity':{'valid':valid_output,'issues':issues},
-       'animation_complete':complete,
-      })
-     except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
-    return summarize_results(results,errors,len(mobs))
-   action='regenerando desde plantilla y ajustando a tamaño real' if real_mode=='generate' else 'escalando a tamaño real'
-   self.start(f'{action.capitalize()} {len(valid)} mobs...',job);return
+     select_mob_template(spr.stem,templates,profiles)
+     names.append(spr.stem)
+    except ValueError as exc:
+     self._log(str(exc))
+   if not messagebox.askyesno('Generación automática desde plantilla',
+    f'Se regenerarán {len(names)} mobs con su plantilla individual y se ajustarán a la escala común de tamaño real. Las poses se procesan localmente, sin IA. Los mobs sin perfil reconocido se informarán al final. ¿Continuar?'):return
+  else:
+   names=[spr.stem for spr,act in valid]
+  settings=self.real_size_settings(names,force_refresh=refresh_refs)
+  if not settings:return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
-  if not messagebox.askyesno('Generación automática desde plantilla',f'Se clasificará cada uno de los {len(valid)} mobs y se elegirá una plantilla compatible. Se usarán las poses de ENTRADA y procesamiento local sin IA ni descargas. Los mobs sin perfil reconocido se informarán al final, sin detener el lote. ¿Continuar?'):return
-  self.start(f'Generando {len(valid)} mobs con selección automática de plantilla...',lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True))
+  if mode=='template':
+   self.start(f'Generando {len(names)} mobs desde plantilla a tamaño real...',
+    lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,size_settings=settings))
+   return
+  def job():
+   results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
+   for index,(spr,act) in enumerate(valid,1):
+    try:
+     progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}'))
+     result=scale_pair_to_real_height(spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
+      size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],progress=progress,output_name=spr.stem,overwrite=True)
+     scaling=result['scaling']
+     validation=analyze_pair(result['output_spr'],result['output_act'])
+     issues=[]
+     if validation.get('invalid_sprite_references'):issues.append('Hay referencias SPR inválidas.')
+     if validation.get('empty_actions'):issues.append(f"{len(validation['empty_actions'])} acciones vacías.")
+     if validation.get('static_actions'):issues.append(f"{len(validation['static_actions'])} acciones estáticas.")
+     valid_output=not validation.get('invalid_sprite_references')
+     results.append({**result,'mob':spr.stem,'factor':scaling['factor'],
+      'act_actions':scaling['act_actions_after'],'act_frames':scaling['act_frames_after'],
+      'spr_dimensions_before':scaling['spr_dimensions_before'],'spr_dimensions_after':scaling['spr_dimensions_after'],
+      'animation_validation':validation,'output_integrity':{'valid':valid_output,'issues':issues},
+      'animation_complete':valid_output and not validation.get('empty_actions') and not validation.get('static_actions')})
+    except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
+   return summarize_results(results,errors,len(mobs))
+  self.start(f'Escalando {len(valid)} mobs a tamaño real...',job)
 
  def start(self,msg,fn):
   if self.busy:return

@@ -184,7 +184,7 @@ La calibración global de `ESCALA_TAMANO_REAL.json` establece dos referencias: 2
 
 Este modo separa la identidad del mob nuevo de la estructura de animación oficial. La plantilla no debe limitarse a aportar el número de acciones y frames: sus fotogramas compuestos son también la fuente del movimiento.
 
-Flujo vigente desde 6.21.1:
+Flujo vigente desde 6.21.3:
 1. Leer la pareja SPR/ACT oficial seleccionada y extraer todos sus fotogramas visibles, agrupados por índice de acción, respetando el orden de frames.
 2. Componer las capas ACT de cada frame en un lienzo común y conservar los índices de acción y sus intervalos.
 3. Clasificar automáticamente cada mob según PERFILES_MOBS.json y preparar sus poses base a partir de su propia pareja de ENTRADA, sin conexión.
@@ -192,6 +192,8 @@ Flujo vigente desde 6.21.1:
 5. Aplicar el campo de desplazamiento al sprite del personaje nuevo mediante remapeo de píxeles. No se copian píxeles, paleta ni partes del mob plantilla.
 6. Escribir una secuencia PNG independiente por cada índice ACT que tenga frames visibles. Se conservan el número de frames por acción, el orden, los índices de acción y los intervalos originales.
 7. Recortar la transparencia exterior, conservar la paridad del lienzo, compensar los centros ACT y reutilizar las celdas idénticas incluso cuando solo cambie su desplazamiento. Seleccionar poses representativas si hay más que el máximo de celdas por banco de la plantilla; eliminar duplicados codificados y no añadir relleno. Exportar SPR 2.1 si RLE reduce el peso y sus longitudes son representables, o 2.0 en otro caso. Escribir ACT 2.5 con una capa compuesta por frame visible; los frames vacíos se conservan. Se verifican ambos bancos, ausencia de celdas sin referencia, índices, conteos, intervalos, offsets y dimensiones antes de exportar. No se conservan anclajes, eventos, sonidos ni la topología multicapa del ACT de plantilla.
+
+8. Aplicar automáticamente el escalado de tamaño real de la sección 7.2 al resultado, sin duplicar la resolución del SPR compacto. Solo se publica la pareja final una vez ajustada. La calibración de tamaño es la misma para todos los mobs del lote, con alturas del catálogo local o fuentes verificadas.
 
 Esta transferencia incluye las acciones especiales de plantillas grandes, no solo los primeros 40 slots. No se asignan etiquetas como caminar, ataque o muerte a índices no verificados: se conserva cada acción en su índice original. Si la plantilla contiene una acción de muerte, sus fotogramas alimentan esa acción del nuevo personaje.
 
