@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 """HikariRO Automatic Mob Creator 6.15.1"""
 from __future__ import annotations
-import sys, threading, queue, subprocess, re
+import sys, threading, queue, subprocess, re, tempfile, shutil
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
-from PIL import Image
+from PIL import Image, ImageTk
 from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
-from bulk_processor import process_all_mobs, process_new_mob
+from bulk_processor import process_all_mobs, process_new_mob, _extract_act_sequences
 
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
@@ -18,7 +18,7 @@ BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa';
 class App:
  def __init__(self,root):
   self.root=root; root.title('HikariRO | Automatic Mob Creator 6.16.0'); root.geometry('1040x700'); root.minsize(900,600); root.configure(bg=BG)
-  self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
+  self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.last_report_text=''; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=7)
@@ -30,7 +30,8 @@ class App:
   self.existing_ui(); self.new_ui()
   # Panel fijo inferior, separado del contenido de las pestañas.
   foot=tk.Frame(self.root,bg=BG); foot.pack(side='bottom',fill='x',padx=22,pady=(0,12))
-  self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(anchor='w')
+  self.status=self.lab(foot,'Preparado. Selecciona un mob o crea uno nuevo.',9,'#b9dce4'); self.status.pack(side='left',anchor='w')
+  self.copy_report_btn=self.btn(foot,'COPIAR INFORME',self.copy_report,'#34566b'); self.copy_report_btn.pack(side='right'); self.copy_report_btn.configure(state='disabled')
   self.progress=ttk.Progressbar(foot,mode='indeterminate'); self.progress.pack(fill='x',pady=(6,8))
   self.log=tk.Text(foot,height=14,bg='#081019',fg='#b8cbd8',insertbackground='white',relief='flat',font=('Consolas',9),wrap='word'); self.log.pack(fill='x')
   self.log.insert('end','Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\\n'); self.log.configure(state='disabled')
@@ -45,6 +46,7 @@ class App:
   self.tree.pack(fill='both',expand=True,padx=8,pady=8)
   row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=(12,8))
   self.btn(row,'PROCESAR MOB SELECCIONADO',self.one).pack(side='left',padx=(0,10))
+  self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS MOBS',self.all,GREEN).pack(side='left')
   self.lab(p,'Extrae todas las acciones y fotogramas del ACT original, mantiene el punto de apoyo y conserva los originales.',9,MUTED).pack(anchor='w')
 
@@ -119,6 +121,69 @@ class App:
      return
   self.start(f'Generando {output_name} desde secuencias PNG, sin usar el SPR/ACT como plantilla...',
     lambda:create_from_pngs(folder,ROOT,output_name,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite))
+ def copy_report(self):
+  content=self.last_report_text or self.log.get('1.0','end-1c')
+  if not content.strip():
+   messagebox.showinfo('Sin informe','Todavía no hay ningún resultado para copiar.')
+   return
+  try:
+   self.root.clipboard_clear()
+   self.root.clipboard_append(content)
+   self.root.update()
+   self.status.configure(text='Informe copiado al portapapeles.')
+  except tk.TclError as exc:
+   messagebox.showerror('No se pudo copiar',str(exc))
+
+ def preview_selected(self):
+  sel=self.tree.selection()
+  if not sel:
+   messagebox.showinfo('Selecciona un mob','Selecciona un mob para ver su miniatura.')
+   return
+  item=next((x for x in self.items if x[0]==sel[0]),None)
+  if not item:
+   messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.')
+   return
+  if not item[2]:
+   messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.')
+   return
+  spr,act=item[1],item[2]
+  def job():
+   temp=Path(tempfile.mkdtemp(prefix='hikariro_preview_'))
+   try:
+    report=_extract_act_sequences(spr,act,temp)
+    first=next(iter(report.get('frame_map',[])),None)
+    if not first:
+     raise RuntimeError('El ACT no contiene ningún fotograma visible para mostrar.')
+    return {'mob_preview':True,'mob':spr.stem,'image':first['file'],'temp_dir':str(temp),
+            'action':first['action'],'frame':first['frame'],'actions':report['source_actions'],
+            'frames':report['extracted_frames'],'canvas':report['canvas']}
+   except Exception:
+    shutil.rmtree(temp,ignore_errors=True)
+    raise
+  self.start(f'Preparando miniatura de {spr.stem}...',job)
+
+ def _show_preview(self,res):
+  try:
+   with Image.open(res['image']) as source:
+    image=source.convert('RGBA')
+    original=image.size
+    image.thumbnail((260,260),Image.Resampling.LANCZOS)
+    board=Image.new('RGBA',(284,284),(30,45,59,255))
+    board.alpha_composite(image,((284-image.width)//2,(284-image.height)//2))
+   win=tk.Toplevel(self.root)
+   win.title('Vista previa · '+res['mob'])
+   win.configure(bg=BG)
+   win.resizable(False,False)
+   photo=ImageTk.PhotoImage(board)
+   view=tk.Label(win,image=photo,bg=BG,bd=0)
+   view.image=photo
+   view.pack(padx=14,pady=(14,8))
+   self.lab(win,res['mob'],13,'white',True).pack(pady=(0,4))
+   self.lab(win,f"Acción {res['action']} · frame {res['frame']} · {res['actions']} acciones · {res['frames']} frames",9,MUTED).pack(pady=(0,4))
+   self.lab(win,f"Lienzo original: {original[0]} × {original[1]} px",9,MUTED).pack(pady=(0,12))
+  finally:
+   shutil.rmtree(res.get('temp_dir',''),ignore_errors=True)
+
  def analyze_selected(self):
   sel=self.tree.selection()
   if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob para analizar sus animaciones.'); return
@@ -204,7 +269,10 @@ class App:
     self.busy=False; self.progress.stop(); self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res); messagebox.showerror('Error',res)
    elif typ=='ok':
     self.busy=False; self.progress.stop()
-    if isinstance(res,dict) and res.get('new_mob'):
+    if isinstance(res,dict) and res.get('mob_preview'):
+     self._show_preview(res)
+     self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
+    elif isinstance(res,dict) and res.get('new_mob'):
      missing=res.get('missing_action_groups',[])
      fallback_count=len(res.get('direction_fallbacks',[]))
      validation=res.get('animation_validation',{})
@@ -225,6 +293,7 @@ class App:
      msg=(f"Reconstrucción masiva terminada: {res['processed']}/{res['total']} mobs; "
           f"{res.get('animation_complete',0)} completos; {res.get('incomplete',0)} incompletos; "
           f"{len(res.get('errors',[]))} errores.")
+     report_lines=['INFORME DE RECONSTRUCCIÓN MASIVA',msg,'']
      self.status.configure(text=msg); self._log(msg)
      for item in res.get('results',[]):
       ex=item.get('extraction',{})
@@ -234,7 +303,17 @@ class App:
                 f"{item.get('animation_quality','?')} · "
                 f"{'COMPLETO' if item.get('animation_complete') else 'INCOMPLETO'} · {item.get('new_spr','')}")
       missing=', '.join(item.get('missing_action_groups',[]))
+      extraction=item.get('extraction',{})
+      empty=extraction.get('empty_actions',item.get('empty_actions',[]))
+      report_lines.append(f"{item['mob']}: {'COMPLETO' if item.get('animation_complete') else 'INCOMPLETO'} · {extraction.get('source_actions',item.get('source_actions_preserved','?'))} acciones · {extraction.get('extracted_frames',0)} frames")
+      report_lines.append(f"  SPR: {item.get('output_spr',item.get('new_spr','—'))}")
+      report_lines.append(f"  ACT: {item.get('output_act','—')}")
+      if empty: report_lines.append('  Acciones vacías: '+', '.join(map(str,empty)))
+      if missing: report_lines.append(f"  Acciones ausentes: {missing}")
+      if item.get('direction_fallbacks'): report_lines.append(f"  Direcciones con fallback: {len(item['direction_fallbacks'])}")
+      report_lines.append('')
       if missing: self._log(f"    Acciones ausentes: {missing}")
+      if empty: self._log('    Acciones vacías: '+', '.join(map(str,empty)))
       if item.get('direction_fallbacks'): self._log(f"    Direcciones con fallback: {len(item['direction_fallbacks'])}")
      for err in res.get('errors',[]): self._log(f"  ERROR {err.get('mob',err.get('file','?'))}: {err['error']}")
      messagebox.showinfo('Reconstrucción masiva',msg+'\\n\\nConsulta PROYECTOS/<mob>/RECONSTRUCCION_LOCAL/PROCESAMIENTO_MASIVO.json para el detalle.')
