@@ -177,6 +177,22 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(meta["missing_action_groups"], ["walk", "attack", "damage", "death"])
             self.assertEqual(len(meta["missing_action_slots"]), 32)
 
+    def test_identical_retargeted_frames_share_one_spr_image(self):
+        from mob_builder import _load_animation_sources
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            action = root / "action_000"
+            action.mkdir()
+            image = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
+            for x in range(60, 100):
+                for y in range(30, 145):
+                    image.putpixel((x, y), (220, 80, 40, 255))
+            image.save(action / "frame_0000.png")
+            image.save(action / "frame_0001.png")
+            images, sequences, _ = _load_animation_sources(root)
+            self.assertEqual(len(images), 1)
+            self.assertEqual(sequences[0], [0, 0])
+
     def test_create_from_pngs_skips_fully_transparent_frames(self):
         from mob_builder import _load_animation_sources
         with tempfile.TemporaryDirectory() as tmp:
