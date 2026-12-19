@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template, discover_official_templates
+from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template, _transfer_template_motion_to_character, discover_official_templates
 from PIL import Image
 
 
@@ -372,6 +372,50 @@ class BulkProcessorTests(unittest.TestCase):
             args, kwargs = pipeline.call_args
             self.assertEqual(args[:4], ("NuevoMob", root.resolve(), "_NEW", "PREPARACION"))
             self.assertEqual(kwargs["template_pair"], template)
+
+
+    def test_template_motion_transfer_uses_each_original_act_action(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            animations = root / "ANIMACIONES"
+            idle = animations / "idle" / "0"
+            idle.mkdir(parents=True)
+            character = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+            for x in range(50, 78):
+                for y in range(45, 105):
+                    character.putpixel((x, y), (220, 80, 40, 255))
+            character.save(idle / "base.png")
+
+            fake_template = root / "template.spr"
+            fake_act = root / "template.act"
+            fake_template.write_bytes(b"spr")
+            fake_act.write_bytes(b"act")
+
+            def fake_extract(_spr, _act, destination, progress=None):
+                destination = Path(destination)
+                for index, box in enumerate(((40, 30, 60, 70), (30, 20, 70, 90))):
+                    folder = destination / f"action_{index:03d}"
+                    folder.mkdir(parents=True, exist_ok=True)
+                    frame = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
+                    for x in range(box[0], box[2]):
+                        for y in range(box[1], box[3]):
+                            frame.putpixel((x, y), (80, 160, 220, 255))
+                    frame.save(folder / "frame_0000.png")
+                return {"extracted_frames": 2}
+
+            act_info = {"actions": 2, "frames": []}
+            with patch("bulk_processor._extract_act_sequences", side_effect=fake_extract):
+                with patch("bulk_processor.parse_act", return_value=(b"", act_info)):
+                    result = _transfer_template_motion_to_character(
+                        fake_template, fake_act, animations, animations
+                    )
+
+            self.assertEqual(result["assigned_slots"], {"0": 1, "1": 1})
+            self.assertEqual(result["motion_transfer"]["transferred_actions"], 2)
+            first = Image.open(animations / "action_000" / "frame_0000.png").getchannel("A").getbbox()
+            second = Image.open(animations / "action_001" / "frame_0000.png").getchannel("A").getbbox()
+            self.assertNotEqual(first, second)
 
 
 if __name__ == "__main__":
