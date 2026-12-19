@@ -65,6 +65,19 @@ def pokemon_asset_identity(name):
     return number, known_name
 
 
+def pokemon_height_cm(name, timeout=12):
+    """Altura oficial de Pokédex en centímetros; None si el nombre no identifica Pokémon."""
+    identity = pokemon_asset_identity(name)
+    if not identity:
+        return None
+    number, _ = identity
+    payload = get_json(f"https://pokeapi.co/api/v2/pokemon/{number}/")
+    height_dm = payload.get("height")
+    if not isinstance(height_dm, int) or height_dm <= 0:
+        return None
+    return height_dm * 10
+
+
 def fetch_static_pokemon_references(name, root, progress=None):
     """Descarga sprite animado/estático por ID conocido, sin búsquedas ambiguas ni API."""
     identity = pokemon_asset_identity(name)
