@@ -637,43 +637,26 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     template_report = None
     template_mapping = None
     template_intervals = None
+    selected_template = None
     if template_pair:
         template_spr, template_act = map(Path, template_pair)
         if not template_spr.is_file() or not template_act.is_file():
-            raise FileNotFoundError("Falta el SPR/ACT seleccionado como plantilla.")
-        template_data, template_info = parse_act(template_act)
-        source_intervals = [
-            struct.unpack_from("<f", template_data, template_info["intervals_off"] + index * 4)[0]
-            for index in range(template_info["actions"])
-        ]
-        action_frame_counts = [0] * template_info["actions"]
-        for frame in template_info["frames"]:
-            action_frame_counts[frame["action"]] += 1
-        template_intervals = source_intervals
-        template_report = {
+            raise FileNotFoundError("Falta el SPR/ACT seleccionado como referencia.")
+        _, template_info = parse_act(template_act)
+        selected_template = {
+            "spr": str(template_spr),
+            "act": str(template_act),
             "source_actions": template_info["actions"],
-            "output_actions": template_info["actions"],
-            "source_action_intervals": source_intervals,
-            "action_intervals": source_intervals,
-            "source_action_frame_counts": action_frame_counts,
-            "expanded_to_standard_layout": False,
-            "profile": {
-                "known_semantic_groups": {},
-                "unclassified_actions": list(range(template_info["actions"])),
-                "profile_basis": "template_action_indices_are_preserved_without_assigning_unverified_semantic_names",
-            },
+            "source_frames": len(template_info["frames"]),
         }
-        template_mapping = _transfer_template_motion_to_character(
-            template_spr, template_act, source, source, progress
-        )
-        template_report["mapping"] = template_mapping
-        template_report["motion_transfer"] = template_mapping["motion_transfer"]
+        # No se transfieren las poses geométricas de la plantilla al personaje:
+        # eso repetía una pose estática, generaba cientos de PNG y podía recortarla.
+        # Tampoco se asignan significados a índices ACT sin un perfil verificado.
         if progress:
             progress(
-                f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones y "
-                f"{sum(action_frame_counts)} frames originales. Se transfieren los frames visibles de cada "
-                "acción al personaje nuevo mediante sus cambios geométricos de pose; no se usan únicamente "
-                "las ocho poses originales de la entrada."
+                f"Plantilla {template_spr.stem} validada ({template_info['actions']} acciones, "
+                f"{len(template_info['frames'])} frames). Se conserva como referencia de arquetipo; "
+                "no se copian sus movimientos ni se deforman poses estáticas."
             )
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
@@ -684,7 +667,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     output_name = _safe_folder(output_name) if output_name else output_base
     if not overwrite and output_name == output_base:
         output_name = _unique_output_name(root, output_name)
-    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite, action_intervals=template_intervals, template_info=template_report)
+    built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
     report = {
         **built,
         "reference_count": refs["reference_count"],
@@ -696,7 +679,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "reference_preparation": prepared,
         "generation_method": "automatic_identity_resolved_reference_pipeline",
         "created_without_template": not bool(template_report),
-        "created_with_template": bool(template_report),
+        "created_with_template": False,
+        "selected_motion_reference": selected_template,
         "reference_source_type": refs.get("source_type", "wikimedia_commons_ranked"),
         "resolved_identity": refs.get("canonical_name") or refs.get("clean_name"),
         "pokemon_id": refs.get("pokemon_id"),
@@ -706,30 +690,25 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "synthetic_pose_generation": False,
         "template_motion_transfer": template_mapping.get("motion_transfer") if template_mapping else None,
         "source_original_animation_used": False,
-        "template_motion_source": "all visible template ACT frames drive normalized global pose transforms on the new character; template pixels are never copied",
+        "template_motion_source": "template selected for archetype reference only; no unverified ACT action-index mapping or static-pose deformation is performed",
         "template_structure": ({
-            "source_spr": str(template_pair[0]),
-            "source_act": str(template_pair[1]),
-            "act_actions": template_report["source_actions"],
-            "output_act_actions": template_report["output_actions"],
-            "expanded_to_standard_layout": False,
-            "source_action_frame_counts": template_report["source_action_frame_counts"],
-            "selected_frame_counts": template_mapping["selected_frame_counts"],
-            "duplicated_frames_by_slot": template_mapping.get("duplicated_frames_by_slot", {}),
-            "duplicated_frame_count": template_mapping.get("duplicated_frame_count", 0),
-            "action_intervals": template_report["action_intervals"],
-            "frames_assigned_to_slot": template_mapping["frames_assigned"],
-            "assigned_slots": template_mapping["assigned_slots"],
-            "unassigned_slots": template_mapping["missing_slots"],
-            "slot_layout": template_mapping["slot_layout"],
-            "structure_policy": "exact_source_action_count_intervals_and_per_action_frame_counts; visible template action frames transferred per original action index using measured global pose geometry",
-        } if template_report else None),
+            "source_spr": selected_template["spr"],
+            "source_act": selected_template["act"],
+            "act_actions": selected_template["source_actions"],
+            "source_frames": selected_template["source_frames"],
+            "output_act_actions": 40,
+            "applied": False,
+            "reason": "No existe un perfil semántico verificado para asignar cada índice ACT a reposo/caminar/ataque/daño/muerte.",
+            "assigned_slots": {},
+            "unassigned_slots": list(range(40)),
+            "structure_policy": "standard_5_actions_x_8_directions; only independently sourced action clips are populated",
+        } if selected_template else None),
         "limitations": [
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
             "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Se conservan todos los frames reales de los GIF y se buscan fuentes independientes para idle, walk, attack, damage y death. Las acciones/direcciones sin una fuente fiable permanecen vacías y se marcan incompletas.",
-            "El ACT oficial seleccionado aporta el número de acciones, fotogramas por acción e intervalos. La reconstrucción actual vuelve a componer cada fotograma como una capa centrada; no conserva las capas anatómicas originales de la plantilla. Cuando una secuencia válida tiene menos imágenes que fotogramas ACT, se repiten poses reales para respetar el conteo, sin crear movimiento nuevo. Los slots cuya semántica no está identificada permanecen pendientes."
+            "La plantilla seleccionada solo identifica el arquetipo: sus índices ACT no se reutilizan porque no existe un perfil semántico verificado. La salida usa 5 grupos x 8 direcciones y solo incorpora clips reales independientes; los slots ausentes quedan vacíos. No se repiten poses de reposo ni se deforma el personaje con los cambios geométricos de otro mob."
         ]
     }
     report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
