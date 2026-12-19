@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Dead Branch Forge - Generador de mobs y NPCs"""
 from __future__ import annotations
-import sys, threading, queue, subprocess, re, tempfile, shutil, urllib.request
+import sys, threading, queue, subprocess, re, tempfile, shutil, urllib.request, json
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
@@ -130,13 +130,9 @@ class App:
    bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left',padx=(0,18))
   tk.Radiobutton(options,text='Referencia gráfica web / importada',variable=self.new_mode,value='references',
    bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left')
-  variant_row=tk.Frame(panel,bg=PANEL);variant_row.pack(fill='x',padx=18,pady=(0,8))
-  self.lab(variant_row,'Variante de diseño:',9,MUTED).pack(side='left',padx=(0,8))
-  self.new_variant=tk.StringVar(value='0')
-  tk.Spinbox(variant_row,from_=0,to=999999,textvariable=self.new_variant,width=8).pack(side='left',padx=(0,14))
   self.new_refresh=tk.BooleanVar(value=False)
-  tk.Checkbutton(variant_row,text='Actualizar referencias online (solo modo referencia)',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(side='left')
-  self.lab(p,'Se conservan los tamaños y la estructura ACT. El diseño procedural es original y reproducible; cambiar la variante crea otra apariencia.',9,MUTED).pack(anchor='w',padx=28,pady=8)
+  tk.Checkbutton(panel,text='Actualizar referencias online (solo modo referencia)',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,8))
+  self.lab(p,'Se conservan los tamaños y la estructura ACT. Puedes generar otro diseño al volver a crear una salida existente.',9,MUTED).pack(anchor='w',padx=28,pady=8)
 
 
  def image_ui(self):
@@ -168,7 +164,8 @@ class App:
   actions=tk.Frame(p,bg=BG); actions.pack(anchor='w',padx=28,pady=(8,0))
   self.image_generate_btn=self.btn(actions,'GENERAR SPR/ACT A TAMAÑO REAL',self.create_image,GREEN)
   self.image_generate_btn.pack(side='left',padx=(0,10))
-  self.btn(actions,'IMPORTAR CARPETA DE REFERENCIAS',self.import_image_folder,'#456078').pack(side='left')
+  self.btn(actions,'IMPORTAR CARPETA DE REFERENCIAS',self.import_image_folder,'#456078').pack(side='left',padx=(0,10))
+  self.btn(actions,'GENERAR LOTE DESDE REFERENCIAS',self.generate_reference_batch,TEAL).pack(side='left')
   self.lab(p,'La imagen autorizada se guarda para reutilizarla en el modo referencia gráfica. Una sola vista no produce perspectivas nuevas reales.',9,MUTED).pack(anchor='w',padx=28,pady=(8,0))
   self._update_image_source()
 
@@ -232,9 +229,12 @@ class App:
      messagebox.showwarning('Nombre ocupado','Ese nombre también existe en RESULTADOS. Vuelve a intentarlo con otro nombre.')
      return
   generation_mode=self.new_mode.get()
-  try:variant=self.validate_variant(self.new_variant.get()) if generation_mode=='procedural' else 0
-  except ValueError as exc:
-   messagebox.showwarning('Variante de diseño',str(exc));return
+  variant=0
+  if generation_mode=='procedural' and collision:
+   previous=self.previous_design_variant(name,'PREPARACION',base)
+   if previous is not None:
+    variant=self.choose_design_variant(name,previous,replace_output=overwrite)
+    if variant is None:return
   force_refresh=self.new_refresh.get() if generation_mode=='references' else False
   settings=self.real_size_settings([name],force_refresh=force_refresh,offline=generation_mode=='procedural')
   if not settings:return
@@ -397,44 +397,59 @@ class App:
   if not messagebox.askyesno('Buscar todos los mobs',f'¿Buscar referencias online para los {len(names)} mobs detectados? El proceso puede tardar y guardará cada resultado en su propia carpeta.'):
    return
   self.start(f'Buscando referencias online para {len(names)} mobs...',lambda:search_all_mob_references(names,ROOT,progress=lambda m:self.q.put(('progress',m))))
- @staticmethod
- def validate_variant(value):
-  try:variant=int(value)
-  except (ValueError,TypeError):
-   raise ValueError('Introduce un número de variante entre 0 y 999999.')
-  if not 0<=variant<=999999:
-   raise ValueError('Introduce un número de variante entre 0 y 999999.')
-  return variant
+ def previous_design_variant(self,name,project_folder,output_name):
+  """Variante de la última generación procedural válida de esta salida."""
+  folder=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_') or 'mob'
+  try:
+   reports=sorted((ROOT/'PROYECTOS'/folder/project_folder/'EJECUCIONES').glob('*/PROCESAMIENTO_PROCEDURAL.json'),
+                  key=lambda p:p.stat().st_mtime_ns,reverse=True)
+  except OSError:
+   return None
+  for path in reports:
+   try:
+    report=json.loads(path.read_text(encoding='utf-8'))
+    if not report.get('output_integrity',{}).get('valid'):continue
+    if Path(report.get('output_spr','')).stem!=output_name:continue
+    variant=report.get('procedural_design',{}).get('variant')
+    if type(variant) is int and 0<=variant<=999999:return variant
+   except (OSError,ValueError,TypeError,AttributeError):
+    continue
+  return None
+
+ def choose_design_variant(self,name,previous,replace_output=True):
+  """Decisión explícita al regenerar: no expone la semilla al usuario."""
+  win=tk.Toplevel(self.root); win.title('Diseño existente'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
+  choice=tk.StringVar(value='')
+  self.lab(win,'¿Qué diseño quieres generar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,8))
+  self.lab(win,f'{name} ya tiene un diseño original.',10,MUTED).pack(anchor='w',padx=18,pady=(0,4))
+  self.lab(win,'Con la misma plantilla se conserva el diseño al repetirlo.',9,MUTED).pack(anchor='w',padx=18,pady=(0,4))
+  if replace_output:
+   self.lab(win,'Se reemplazará la salida en RESULTADOS, no los originales de ENTRADA.',9,MUTED).pack(anchor='w',padx=18,pady=(0,8))
+  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
+  def finish(value):
+   choice.set(value); win.destroy()
+  self.btn(row,'GENERAR DISEÑO ALTERNATIVO',lambda:finish('alternative'),TEAL).pack(fill='x',padx=6,pady=4)
+  self.btn(row,'REPETIR DISEÑO',lambda:finish('repeat'),'#456078').pack(fill='x',padx=6,pady=4)
+  tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
+  win.wait_window()
+  if choice.get()=='alternative':return (previous+1)%1000000
+  if choice.get()=='repeat':return previous
+  return None
 
  def choose_operation(self):
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
-  refresh_refs=tk.BooleanVar(value=False)
-  variant_var=tk.StringVar(value='0')
-  variant_selection=[0]
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
   self.lab(win,'Tamaño real conserva el original. Nuevo desde plantilla genera una criatura distinta, sin Internet.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
-   if value=='template':
-    try:variant_selection[0]=self.validate_variant(variant_var.get())
-    except ValueError as exc:
-     messagebox.showwarning('Variante de diseño',str(exc),parent=win);return
    choice.set(value); win.destroy()
   self.btn(row,'ESCALADO 2X',lambda:finish('2x'),'#456078').pack(fill='x',padx=6,pady=4)
   self.btn(row,'TAMAÑO REAL',lambda:finish('real'),GREEN).pack(fill='x',padx=6,pady=4)
-  self.btn(row,'NUEVO DESDE PLANTILLA (PROCEDURAL)',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
-  options=tk.Frame(row,bg=PANEL);options.pack(fill='x',padx=6,pady=4)
-  self.lab(options,'Variante:',9,MUTED).pack(side='left',padx=(0,8))
-  tk.Spinbox(options,from_=0,to=999999,textvariable=variant_var,width=9).pack(side='left')
-  self.btn(row,'NUEVO DESDE REFERENCIA GRÁFICA',lambda:finish('template_reference'),'#456078').pack(fill='x',padx=6,pady=4)
-  tk.Checkbutton(win,text='Actualizar referencias o altura online (no procedural)',variable=refresh_refs,
-   bg=PANEL,fg=TEXT,activebackground=PANEL,activeforeground=TEXT,selectcolor=PANEL2,
-   font=('Segoe UI',9)).pack(anchor='w',padx=18,pady=(0,10))
+  self.btn(row,'NUEVO DESDE PLANTILLA',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
   tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
   win.wait_window()
-  mode=choice.get()
-  return mode, refresh_refs.get() if mode in ('template_reference','real') else False, variant_selection[0]
+  return choice.get()
 
  def real_size_settings(self,names,force_refresh=False,offline=False):
   """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
@@ -561,23 +576,27 @@ class App:
    messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.'); return
   if not item[2]:
    messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.'); return
-  mode,refresh_refs,variant=self.choose_operation()
+  mode=self.choose_operation()
   if not mode:return
   spr,act=item[1],item[2]
   if mode=='2x':
    output=OUT_DIR/f'{spr.stem}.spr'
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
-  elif mode in ('real','template','template_reference'):
-   is_template=mode!='real'
-   generation_mode='procedural' if mode=='template' else 'references'
+  elif mode in ('real','template'):
+   is_template=mode=='template'
    selection=self.choose_template_for_mob(spr.stem) if is_template else None
    if is_template and not selection:return
-   settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs,offline=mode=='template')
+   settings=self.real_size_settings([spr.stem],force_refresh=False,offline=is_template)
    if not settings:return
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
-   if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
+   variant=0
+   previous=self.previous_design_variant(name,'PLANTILLA',name) if overwrite and is_template else None
+   if previous is not None:
+    variant=self.choose_design_variant(name,previous)
+    if variant is None:return
+   elif overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
    if mode=='real':
     self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
      spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
@@ -587,15 +606,23 @@ class App:
     self.start(f'Generando {spr.stem} desde plantilla a tamaño real...',lambda:process_template_at_real_size(
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
-     official_template_pair=selection['pair'],classification=selection,force_refresh=refresh_refs,
-     generation_mode=generation_mode,variant=variant))
+     official_template_pair=selection['pair'],classification=selection,force_refresh=False,
+     generation_mode='procedural',variant=variant))
 
  def all(self):
+  if not self.items:
+   messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.');return
+  mode=self.choose_operation()
+  if mode:self.process_batch(mode)
+
+ def generate_reference_batch(self):
+  # El modo de referencias se ofrece solo en las pestañas de creación.
+  self.process_batch('template_reference')
+
+ def process_batch(self,mode):
   mobs=[(spr,act) for _,spr,act in self.items]
   if not mobs:
    messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.');return
-  mode,refresh_refs,variant=self.choose_operation()
-  if not mode:return
   missing=[spr.name for spr,act in mobs if not act]
   valid=[(spr,act) for spr,act in mobs if act]
   if mode=='2x':
@@ -626,20 +653,20 @@ class App:
      names.append(spr.stem)
     except ValueError as exc:
      self._log(str(exc))
-   detail=(f'Se crearán criaturas originales y distintas de las de ENTRADA, sin conexión ni IA, con variante {variant}.' if mode=='template' else
+   detail=('Se crearán criaturas originales y distintas de las de ENTRADA, sin conexión ni IA.' if mode=='template' else
            'Se buscarán imágenes reutilizables o importadas; los mobs sin referencia quedarán pendientes.')
    if not messagebox.askyesno('Generación automática desde plantilla',
     f'Se generarán {len(names)} mobs con su plantilla individual y la escala común de tamaño real. {detail} ¿Continuar?'):return
   else:
    names=[spr.stem for spr,act in valid]
-  settings=self.real_size_settings(names,force_refresh=refresh_refs,offline=mode=='template')
+  settings=self.real_size_settings(names,force_refresh=False,offline=mode=='template')
   if not settings:return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
   if is_template:
    self.start(f'Generando {len(names)} mobs desde plantilla a tamaño real...',
     lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,
-     size_settings=settings,force_refresh=refresh_refs,generation_mode=generation_mode,variant=variant))
+     size_settings=settings,force_refresh=False,generation_mode=generation_mode,variant=0))
    return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
@@ -691,7 +718,7 @@ class App:
      self.status.configure(text=msg); self._log(msg)
      for item in res['pending']:
       self._log(f"  PENDIENTE {item['mob']}: {item['error']}")
-     messagebox.showinfo('Importación de referencias',msg+'\n\nEjecuta PROCESAR TODOS LOS SPR/ACT → NUEVO DESDE REFERENCIA GRÁFICA para generar con las imágenes importadas. Pulsa COPIAR INFORME para revisar los pendientes.')
+     messagebox.showinfo('Importación de referencias',msg+'\n\nEn CREAR DESDE IMAGEN pulsa GENERAR LOTE DESDE REFERENCIAS para generar con las imágenes importadas. Pulsa COPIAR INFORME para revisar los pendientes.')
     elif isinstance(res,dict) and res.get('new_mob'):
      scale=res.get('scaling',{})
      lookup=scale.get('size_lookup',{})

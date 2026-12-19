@@ -9,7 +9,7 @@ El modo predeterminado **NUEVO DESDE PLANTILLA** genera dibujos originales con u
 La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa píxeles de capturas de pantalla.
 
 1. El programa reutiliza una altura válida almacenada, o busca en fuentes públicas cuando no existe un dato local.
-2. Desde 6.21.3, el catálogo inicial de 151 Pokémon utiliza `ALTURAS_POKEMON.json` (alturas de PokéAPI convertidas de decímetros a centímetros, con fuente y SHA del archivo de datos). No necesita consultas a Internet salvo actualización solicitada o ausencia de una altura local.
+2. Desde 6.21.3, el catálogo inicial de 151 Pokémon utiliza `ALTURAS_POKEMON.json` (alturas de PokéAPI convertidas de decímetros a centímetros, con fuente y SHA del archivo de datos). No necesita consultas a Internet salvo ausencia de una altura local o actualización solicitada en CREAR DESDE CERO (modo referencia).
 3. Para otras criaturas, consulta Wikidata y solo acepta una altura física asociada a una entidad cuyo nombre coincide. Si no encuentra una medida fiable, permite introducir centímetros manualmente.
 4. También conserva las estimaciones de referencia aportadas al proyecto: Arch Mage 170 cm, Cardinal/Arch Bishop 168 cm y Deep Sea Sedora 128 cm. Estas estimaciones tienen incertidumbre aproximada de ±5–15% y se identifican como estimaciones, no como medidas oficiales.
 5. Se mide la altura visible del mob en los fotogramas de referencia ACT (mediana por dirección entre las acciones 0–7, o el primer bloque con contenido). Se excluye la transparencia y se tienen en cuenta posiciones, escalas, rotaciones y capas; no se usa el tamaño del lienzo SPR.
@@ -76,7 +76,7 @@ Al combinar generación con tamaño real se mantiene el SPR compacto sin segunda
 ## Correcciones tras pruebas de usuario
 
 - **Tamaño real:** no extrae cada frame del ACT para volver a reconstruir un SPR. Conserva cada celda original o la amplía una sola vez (2x seguro), conserva paleta y cantidad de imágenes, y aplica la geometría y los multiplicadores de capa ACT según la calibración visual. El número de acciones y frames ACT debe ser idéntico antes y después.
-- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles proceden de la nueva referencia visual, no de ENTRADA.
+- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles se generan proceduralmente. En los flujos de referencia gráfica proceden de la nueva referencia visual, no de ENTRADA.
 - **Nombres:** los archivos SPR/ACT de salida conservan el nombre base original, sin sufijos `_REAL` ni `_TEMPLATE`. Si ya existen, la interfaz pregunta antes de reemplazarlos; nunca modifica ENTRADA.
 - **RESULTADOS:** únicamente los dos archivos SPR y ACT; informes y caché permanecen en PROYECTOS.
 
@@ -86,7 +86,7 @@ Al combinar generación con tamaño real se mantiene el SPR compacto sin segunda
 - El nuevo motor conserva ilustraciones reutilizables y su procedencia en `REFERENCIAS_VISUALES_WEB/REFERENCIAS_VISUALES.json`, e imágenes propias/autorizadas en `REFERENCIAS_PROPIAS`. No reutiliza las cachés gráficas antiguas. Los nombres de personajes de juegos de terceros sirven para localizar metadatos y enlaces; no se descargan sus sprites.
 - Las alturas físicas consultadas se guardan en `PROYECTOS/<mob>/ALTURA_FISICA.json`.
 - En ejecuciones posteriores se reutilizan los manifiestos y los archivos locales. Si falta un archivo referenciado, la caché se considera incompleta y se vuelve a consultar.
-- La casilla **Actualizar referencias online** permite ignorar la caché expresamente y volver a buscar. Por defecto no se repiten búsquedas.
+- En CREAR DESDE CERO, la casilla **Actualizar referencias online** del modo referencia permite ignorar la caché expresamente y volver a buscar. Por defecto no se repiten búsquedas; desde 6.24.1 el menú de operaciones de SPR/ACT no muestra esa casilla.
 - Las carpetas de referencias descargadas no se eliminan al regenerar las animaciones; solo se reconstruye la subcarpeta temporal `ANIMACIONES`.
 
 Los índices ACT se conservan sin atribuirles un significado universal. Los bloques de ocho direcciones se usan para seleccionar las poses base, no para inventar estados o acciones que no existan en la plantilla.
@@ -96,4 +96,4 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No era necesario regenerar los pares producidos por 6.21.1 para corregir ese mensaje; las parejas creadas solo desde plantilla con versiones anteriores a 6.21.3 sí necesitan ajustar su tamaño real.
 
 
-La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla procedural, cada mob selecciona su patrón de movimiento mediante perfiles locales y genera su diseño original sin buscar imágenes. En el modo secundario de referencia gráfica, se prepara una imagen nueva y se informa de los pendientes si falta material apto. CREAR DESDE IMAGEN sigue usando referencias importadas. No utiliza servicios de IA.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla procedural, cada mob selecciona su patrón de movimiento mediante perfiles locales y genera su diseño original sin buscar imágenes. El lote procedural usa la variante 0 automáticamente. Para procesar con imágenes importadas o referencias web aptas, se ofrece **GENERAR LOTE DESDE REFERENCIAS** en CREAR DESDE IMAGEN y se informa de los pendientes si falta material apto. No utiliza servicios de IA.

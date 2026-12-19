@@ -1,14 +1,14 @@
-# Motor procedural original (6.24.0)
+# Motor procedural original (desde 6.24.0)
 
 ## Flujo de usuario
 
 1. **MOB / NPC EXISTENTE**: PROCESAR SPR/ACT SELECCIONADO o PROCESAR TODOS LOS SPR/ACT.
-2. Elegir **NUEVO DESDE PLANTILLA (PROCEDURAL)** y una variante de diseño (0 por defecto).
+2. Elegir **NUEVO DESDE PLANTILLA**. La variante 0 es automática en el lote y en la primera generación individual.
 3. El perfil local elige una plantilla de movimiento. En el modo individual puede elegirse otra.
 4. Se utiliza la altura física guardada localmente, o se solicita una altura de diseño si no existe. No hay consulta online en el modo procedural.
 5. Se genera una pareja SPR/ACT a la escala real global, conservando el nombre de salida. Los originales de ENTRADA no se leen para obtener arte ni se sobrescriben.
 
-**CREAR DESDE CERO** usa el mismo motor por defecto. Un identificador igual, una misma plantilla/arquetipo y una misma variante dan un diseño reproducible. Las variantes son enteros entre 0 y 999999; no cambian la altura asignada. El modo de referencias gráficas sigue disponible de forma explícita.
+**CREAR DESDE CERO** usa el mismo motor por defecto. Un identificador igual, una misma plantilla/arquetipo y una misma variante dan un diseño reproducible. Internamente las variantes son enteros entre 0 y 999999; no cambian la altura asignada. Desde 6.24.1, al regenerar una salida con un informe procedural válido anterior, el usuario puede repetir el diseño (con la misma plantilla) o generar otro de forma automática, sin seleccionar un número. El modo de referencias gráficas sigue disponible en CREAR DESDE CERO y como lote en CREAR DESDE IMAGEN.
 
 ## Diseños originales y movimiento
 
