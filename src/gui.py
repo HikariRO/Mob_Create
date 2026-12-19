@@ -26,13 +26,23 @@ class App:
   self.root=root; root.title("Dead Branch Forge - Generador de mobs y NPC's | " + VERSION); root.geometry('1180x820'); root.minsize(1000,700); root.configure(bg=BG)
   self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.last_report_text=''; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
-  s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
- def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=7)
+  s=ttk.Style(); s.theme_use('clam')
+  s.configure('TNotebook',background=BG,borderwidth=0,tabmargins=(0,0,0,0))
+  s.configure('TNotebook.Tab',background=PANEL2,foreground=MUTED,padding=(18,10),font=('Segoe UI',9,'bold'),borderwidth=0)
+  s.map('TNotebook.Tab',background=[('selected',TEAL),('active','#25445a')],foreground=[('selected','white'),('active',TEXT)])
+  s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=28,borderwidth=0,font=('Segoe UI',10),relief='flat')
+  s.configure('Treeview.Heading',background=PANEL2,foreground='#c8d9e5',font=('Segoe UI',9,'bold'),relief='flat',padding=(9,9))
+  s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')])
+  s.configure('Vertical.TScrollbar',background=PANEL2,troughcolor=BG,bordercolor=BG,arrowcolor=MUTED,relief='flat')
+  s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2,lightcolor=TEAL,darkcolor=TEAL)
+  s.configure('TPanedwindow',background=BG, sashwidth=5, sashrelief='flat')
+ def btn(self,p,t,fn,color=TEAL):
+  return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',9,'bold'),padx=16,pady=9,highlightthickness=0)
  def lab(self,p,t,size=10,color=TEXT,bold=False): return tk.Label(p,text=t,bg=p.cget('bg'),fg=color,font=('Segoe UI',size,'bold' if bold else 'normal'))
  def ui(self):
   # El nuevo logo apaisado ya incluye nombre y descripción: se centra y
   # ocupa la cabecera sin repetir textos ni consumir espacio lateral.
-  h=tk.Frame(self.root,bg='#123d52',height=168)
+  h=tk.Frame(self.root,bg='#123d52',height=146)
   h.pack(fill='x')
   h.pack_propagate(False)
   self.logo_label=tk.Label(h,bg='#123d52',bd=0)
@@ -40,8 +50,8 @@ class App:
   self._load_brand_logo_async()
   # Zona principal y actividad en un divisor ajustable: el registro ya no queda
   # aplastado por una franja fija cuando la ventana está maximizada.
-  split=ttk.Panedwindow(self.root,orient='vertical')
-  split.pack(fill='both',expand=True,padx=18,pady=(8,12))
+  split=ttk.Panedwindow(self.root,orient='vertical',style='TPanedwindow')
+  split.pack(fill='both',expand=True,padx=16,pady=(8,12))
   body=tk.Frame(split,bg=BG)
   activity=tk.Frame(split,bg=BG)
   split.add(body,weight=4); split.add(activity,weight=2)
@@ -80,7 +90,7 @@ class App:
    try:
     with Image.open(logo_path) as source:
      image = source.convert('RGBA')
-     image.thumbnail((500, 156), Image.Resampling.LANCZOS)
+     image.thumbnail((500, 136), Image.Resampling.LANCZOS)
     self.root.after(0, self._apply_brand_logo, image)
    except Exception:
     return
@@ -101,9 +111,14 @@ class App:
   self.lab(top,'Sprites SPR + ACT detectados en ENTRADA',16,'white',True).pack(side='left')
   box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True)
   self.tree=ttk.Treeview(box,columns=('name','spr','act','state'),show='headings')
+  self.tree.tag_configure('row_a',background='#152536')
+  self.tree.tag_configure('row_b',background='#192b3d')
   for col,title,width in [('name','MOB / NPC / ARCHIVO',410),('spr','SPR',190),('act','ACT',190),('state','ESTADO',120)]:
-   self.tree.heading(col,text=title); self.tree.column(col,width=width,anchor='w')
-  self.tree.pack(fill='both',expand=True,padx=8,pady=8)
+   self.tree.heading(col,text=title); self.tree.column(col,width=width,anchor='w',stretch=(col!='state'))
+  tree_scroll=ttk.Scrollbar(box,orient='vertical',command=self.tree.yview)
+  self.tree.configure(yscrollcommand=tree_scroll.set)
+  self.tree.pack(side='left',fill='both',expand=True,padx=(8,0),pady=8)
+  tree_scroll.pack(side='right',fill='y',padx=(0,8),pady=8)
   row=tk.Frame(p,bg=BG); row.pack(fill='x',pady=(12,8))
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
@@ -207,7 +222,7 @@ class App:
   self.tree.delete(*self.tree.get_children()); acts={x.stem.casefold():x for x in IN_DIR.glob('*') if x.suffix.lower()=='.act'}; self.items=[]
   for spr in sorted(IN_DIR.glob('*'),key=lambda x:x.name.lower()):
    if spr.suffix.lower()!='.spr': continue
-   act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT')); self.items.append((iid,spr,act))
+   act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT'),tags=('row_a' if len(self.items)%2==0 else 'row_b',)); self.items.append((iid,spr,act))
   self._log(f'Escaneo: {len(self.items)} SPR detectados.')
  def rebuild_existing_from_png(self):
   sel=self.tree.selection()
