@@ -71,7 +71,6 @@ _POKEMON_NUMBERS = {
     "magikarp": 129, "lapras": 131, "eevee": 133, "snorlax": 143,
     "mewtwo": 150, "mew": 151,
 }
-_STATIC_SPRITE_BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon"
 
 
 def pokemon_asset_identity(name):
@@ -263,60 +262,11 @@ def pokemon_height_cm(name, timeout=12):
 
 
 def fetch_static_pokemon_references(name, root, progress=None, force_refresh=False):
-    """Descarga sprite animado/estático por ID conocido, sin búsquedas ambiguas ni API."""
-    identity = pokemon_asset_identity(name)
-    if not identity:
+    """Compatibilidad: no reutiliza ni descarga sprites de juegos de terceros."""
+    if not pokemon_asset_identity(name):
         return None
-    number, canonical = identity
-    folder = Path(root) / "PROYECTOS" / slug(str(name)) / "REFERENCIAS_WEB"
-    folder.mkdir(parents=True, exist_ok=True)
-    cached = _read_cached_manifest(folder, "REFERENCIAS.json", query=name)
-    if cached is not None and not force_refresh:
-        _cache_progress(progress, name, len(cached.get("references", [])))
-        return {
-            "name": str(name), "clean_name": cached.get("canonical_name", canonical.title()),
-            "reference_folder": str(folder), "reference_count": len(cached.get("references", [])),
-            "references": cached.get("references", []), "manifest": str(folder / "REFERENCIAS.json"),
-            "source_type": "pokemon_static_repository", "pokemon_id": number,
-            "canonical_name": canonical,
-        }
-    records = []
-    candidates = [
-        (f"{_STATIC_SPRITE_BASE}/other/showdown/{number}.gif", "pokemon_showdown.gif", "image/gif"),
-        (f"{_STATIC_SPRITE_BASE}/{number}.png", "pokemon_front.png", "image/png"),
-        (f"{_STATIC_SPRITE_BASE}/back/{number}.png", "pokemon_back.png", "image/png"),
-    ]
-    for url, filename, mime in candidates:
-        target = folder / filename
-        try:
-            if progress:
-                progress(f"Descargando sprite de Pokémon #{number:03d} ({canonical}): {filename}")
-            download(url, target)
-            with Image.open(target) as image:
-                image.verify()
-            records.append({
-                "title": f"{canonical.title()} #{number:03d} - {filename}",
-                "file": filename, "mime": mime, "search_term": f"Pokemon {canonical}",
-                "source_url": url, "image_url": url, "license": "Repositorio público PokeAPI/sprites",
-                "artist": "", "credit": "PokeAPI/sprites",
-            })
-        except Exception:
-            target.unlink(missing_ok=True)
-    if not records:
-        raise RuntimeError(f"No se pudieron descargar sprites estáticos para Pokémon #{number:03d} ({canonical}).")
-    manifest = {
-        "query": str(name), "canonical_name": canonical, "pokemon_id": number,
-        "source": "PokeAPI sprites repository (raw static files; no API)",
-        "reference_count": len(records), "references": records,
-    }
-    manifest_path = folder / "REFERENCIAS.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {
-        "name": str(name), "clean_name": canonical.title(), "reference_folder": str(folder),
-        "reference_count": len(records), "references": records, "manifest": str(manifest_path),
-        "source_type": "pokemon_static_repository", "pokemon_id": number,
-        "canonical_name": canonical,
-    }
+    raise RuntimeError("Importa una imagen propia o autorizada desde CREAR DESDE IMAGEN; "
+                       "el repositorio de sprites del juego no es una fuente de arte reutilizable.")
 
 
 def _plain_text(value):

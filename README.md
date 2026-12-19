@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.22.0
+
+- Unificación de NUEVO DESDE PLANTILLA (individual y masivo), CREAR DESDE CERO y CREAR DESDE IMAGEN: nueva referencia visual, plantilla, generación local, compactación y tamaño real.
+- Búsqueda por nombre y alias en Wikimedia Commons; se admiten ilustraciones originales CC0/CC BY con procedencia registrada y referencias propias/autorizadas importadas desde PC o URL HTTPS.
+- El catálogo de personajes de juegos de terceros sirve para identificar nombres y alturas, no para copiar sus sprites. No se reutiliza el SPR de ENTRADA si faltan referencias; el informe identifica qué mob necesita material.
+- Se activa CREAR DESDE IMAGEN. El procesamiento se efectúa en el PC sin servicios de IA.
+
 ### 6.21.3
 
 - **NUEVO DESDE PLANTILLA** genera y adapta automáticamente a tamaño real, tanto para el mob seleccionado como para todos los SPR/ACT. Se elimina el submenú redundante de TAMAÑO REAL, que ahora escala directamente el original sin reconstruirlo.
@@ -217,7 +224,7 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
-#### Nuevo desde plantilla (6.21.3)
+#### Nuevo desde plantilla (6.22.0)
 
 El botón **NUEVO DESDE PLANTILLA** regenera y ajusta automáticamente la altura a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. No requiere un tercer paso. El catálogo inicial de 151 Pokémon dispone de sus alturas locales verificadas. Si falta la altura de otra criatura, se consulta la caché o fuentes públicas y se permite introducirla manualmente.
 
@@ -232,16 +239,14 @@ En el procesamiento masivo no se solicita un arquetipo común: cada mob seleccio
 | Volador | Creamy |
 | Flotante / acuático (aproximación) | Crystal 1 o 2 |
 
-La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. El proceso de animación de mobs existentes es completamente local. El flujo de tamaño real puede seguir consultando alturas públicas si no están almacenadas.
+La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. La generación y el procesamiento de gráficos se realizan localmente; las referencias visuales y las alturas pueden requerir Internet si no están almacenadas.
 
-Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas originales se sustituyen por poses compuestas del mob de entrada. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
+Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses de la nueva referencia visual; no se reutilizan píxeles de ENTRADA. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
 
-### CREAR DESDE IMAGEN (preparación)
-La tercera pestaña incorpora la selección de una imagen local desde el PC o la introducción de una URL. Esta parte es únicamente la base de interfaz: el botón de generación permanece desactivado hasta implementar y validar el flujo completo.
+### CREAR DESDE IMAGEN
+Introduce el nombre, selecciona una imagen propia o que puedas adaptar (archivo del PC o URL HTTPS pública) y confirma la autorización. La imagen debe tener un fondo transparente o simple. Se valida, recorta y adapta a la plantilla de movimiento y al tamaño real. Se guarda una copia y su procedencia en PROYECTOS para reutilizarla por nombre en las otras dos rutas.
 
-La futura implementación deberá descargar o importar la imagen de forma segura, validar el formato y sus dimensiones, mostrar una vista previa, permitir definir el área del personaje y preparar los fotogramas necesarios. Una imagen estática no contiene movimiento real; por tanto, el sistema deberá distinguir entre extraer poses disponibles y cualquier animación que requiera recursos adicionales, sin presentar fotogramas duplicados como movimiento auténtico.
-
-El alcance y las fases previstas están documentados en [Plan de CREAR DESDE IMAGEN](docs/PLAN_CREAR_DESDE_IMAGEN.md).
+Una única imagen aporta una única vista real: las demás direcciones y poses son aproximaciones mediante transferencia de movimiento 2D y necesitan revisión. No se generan perspectivas nuevas. Consulta [CREAR DESDE IMAGEN](docs/PLAN_CREAR_DESDE_IMAGEN.md).
 
 ### Catálogo de The Spriters Resource
 Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
@@ -249,7 +254,7 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Antes de generar, se propone una plantilla oficial local según el perfil; puedes cambiarla manualmente. Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT usando la estructura del ACT oficial seleccionado.
+Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Se propone una plantilla local según el perfil; puedes cambiarla manualmente. La aplicación normaliza el nombre y sus alias (por ejemplo, `Poke_004_Salameche` identifica Charmander), reutiliza primero material propio/autorizado importado o busca ilustraciones originales reutilizables (CC0/CC BY) en Wikimedia Commons. Las búsquedas de personajes de juegos de terceros solo sirven como identificación y enlaces; para su generación se necesita material propio/autorizado. No se reutiliza la antigua caché de sprites de juegos. Si no hay una imagen apropiada, se informa y no se genera una pareja falsa. El mismo motor se usa desde NUEVO DESDE PLANTILLA y CREAR DESDE IMAGEN.
 
 La plantilla aporta el límite máximo de imágenes SPR por banco y sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
 

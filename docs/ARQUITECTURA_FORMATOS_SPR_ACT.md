@@ -184,10 +184,10 @@ La calibración global de `ESCALA_TAMANO_REAL.json` establece dos referencias: 2
 
 Este modo separa la identidad del mob nuevo de la estructura de animación oficial. La plantilla no debe limitarse a aportar el número de acciones y frames: sus fotogramas compuestos son también la fuente del movimiento.
 
-Flujo vigente desde 6.21.3:
+Flujo vigente desde 6.22.0:
 1. Leer la pareja SPR/ACT oficial seleccionada y extraer todos sus fotogramas visibles, agrupados por índice de acción, respetando el orden de frames.
 2. Componer las capas ACT de cada frame en un lienzo común y conservar los índices de acción y sus intervalos.
-3. Clasificar automáticamente cada mob según PERFILES_MOBS.json y preparar sus poses base a partir de su propia pareja de ENTRADA, sin conexión.
+3. Clasificar automáticamente cada mob según PERFILES_MOBS.json y preparar una nueva referencia visual a partir del nombre y sus alias. Se priorizan referencias importadas propias/autorizadas; la búsqueda automática solo incorpora ilustraciones originales reutilizables. La ficha de un personaje de juego de terceros no autoriza copiar sus imágenes.
 4. Calcular el flujo óptico denso Farneback entre la pose neutra de cada dirección y cada frame de la acción.
 5. Aplicar el campo de desplazamiento al sprite del personaje nuevo mediante remapeo de píxeles. No se copian píxeles, paleta ni partes del mob plantilla.
 6. Escribir una secuencia PNG independiente por cada índice ACT que tenga frames visibles. Se conservan el número de frames por acción, el orden, los índices de acción y los intervalos originales.
@@ -207,7 +207,7 @@ Este modo ya no debe generar un ACT genérico fijo de 40 acciones. Antes de busc
 
 Después utiliza el mismo flujo de referencias, preparación de PNG, mapeo semántico y constructor SPR/ACT que NUEVO DESDE PLANTILLA. La diferencia es la identidad de entrada: CREAR DESDE CERO recibe un nombre, mientras NUEVO DESDE PLANTILLA parte de un mob custom de `ENTRADA`.
 
-Los dos modos comparten el constructor y la validación. Las acciones de la plantilla se transfieren por sus índices originales sin afirmar una semántica que no se ha verificado; no se debe asumir que todos los ACT siguen cinco grupos de ocho direcciones. La imagen del mob oficial nunca debe aparecer como fallback visual del personaje nuevo.
+Los tres modos (incluido CREAR DESDE IMAGEN) comparten el constructor, la compactación, la calibración real y la validación. Las acciones de la plantilla se transfieren por sus índices originales sin afirmar una semántica que no se ha verificado; no se debe asumir que todos los ACT siguen cinco grupos de ocho direcciones. La imagen del mob oficial nunca debe aparecer como fallback visual del personaje nuevo.
 
 ## 8. Validaciones obligatorias antes de exportar
 
@@ -253,7 +253,7 @@ La herramienta `animation_validator.py` detecta referencias inválidas, acciones
 - `PROYECTOS/<nombre>/`: fuentes descargadas, PNG intermedios, cachés, manifiestos e informes.
 - `RESULTADOS/`: exclusivamente los pares finales `.spr` y `.act` listos para copiar al servidor.
 
-Las búsquedas y recursos ya guardados en `PROYECTOS` se reutilizan por defecto. Solo se vuelve a buscar cuando faltan recursos necesarios, la caché está incompleta o el usuario solicita actualizar referencias online.
+Las búsquedas y recursos ya guardados en `PROYECTOS` se reutilizan por defecto. Solo se vuelve a buscar cuando faltan recursos necesarios, la caché está incompleta o el usuario solicita actualizar referencias online. El motor visual 6.22.0 conserva manifiestos específicos con fuente, licencia, autor y hash de cada referencia; no utiliza cachés antiguas de sprites de juegos.
 
 ## 11. Referencias técnicas externas
 

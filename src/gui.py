@@ -12,7 +12,7 @@ from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from processing_report import (summarize_results, format_batch_summary, format_batch_report,
                                item_summary, result_status, LABELS as STATUS_LABELS, animation_details)
-from bulk_processor import process_all_mobs, process_new_mob, process_template_at_real_size, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
+from bulk_processor import process_all_mobs, process_new_mob, process_image_mob, process_template_at_real_size, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height, cache_character_height
 from mob_profiles import load_profiles, select_mob_template, LABELS
@@ -111,28 +111,33 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'Extrae todas las acciones y fotogramas del ACT original, mantiene el punto de apoyo y conserva los originales.',9,MUTED).pack(anchor='w')
+  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla busca una referencia gráfica nueva y adapta su tamaño real.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Escribe el nombre del mob. El programa buscará referencias, preparará los PNG de animación y generará el SPR/ACT.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
+  self.lab(p,'Escribe el nombre. Busca ilustraciones reutilizables o utiliza una imagen autorizada importada anteriormente.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
   self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
   self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=36)
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Poring')
   self.btn(row,'CREAR MOB / NPC',self.create_new,GREEN).pack(side='left')
+  self.new_refresh=tk.BooleanVar(value=False)
+  tk.Checkbutton(panel,text='Actualizar referencias online',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,8))
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
-  self.lab(warn,'Las imágenes y poses proceden de referencias del personaje. La estructura de acciones, frames e intervalos ACT se toma de una plantilla oficial seleccionable; los movimientos sin referencias reales quedan incompletos.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+  self.lab(warn,'Se conserva la estructura temporal de la plantilla y se aplica tamaño real. Si no existe material reutilizable, importa tu propia imagen autorizada; no se copian sprites de juegos automáticamente.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
 
 
  def image_ui(self):
-  """Interfaz inicial del futuro flujo de creación desde una imagen."""
+  """Importación visual explícita y generación con el motor compartido."""
   p=self.tab_image
   self.lab(p,'Crear personaje desde una imagen',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'En el futuro podrás aportar una imagen de referencia y convertirla en un sprite SPR/ACT.',10,MUTED).pack(anchor='w',padx=28,pady=(0,12))
+  self.lab(p,'Importa una figura aislada (preferiblemente PNG transparente) y elige su plantilla de movimiento.',10,MUTED).pack(anchor='w',padx=28,pady=(0,12))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
+  self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(12,5))
+  self.image_name=tk.Entry(panel,bg=BG,fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',11))
+  self.image_name.pack(fill='x',padx=18,pady=(0,8),ipady=7)
   self.lab(panel,'ORIGEN DE LA IMAGEN',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(12,8))
   self.image_source=tk.StringVar(value='pc')
   options=tk.Frame(panel,bg=PANEL); options.pack(fill='x',padx=18,pady=(0,10))
@@ -147,15 +152,17 @@ class App:
   self.image_input.pack(fill='x',padx=18,pady=(0,10),ipady=9)
   self.image_browse=self.btn(panel,'SELECCIONAR IMAGEN',self.select_image_file,'#456078')
   self.image_browse.pack(anchor='w',padx=18,pady=(0,14))
-  pending=tk.Frame(p,bg='#302a1c'); pending.pack(fill='x',padx=28,pady=10)
-  self.lab(pending,'MODO PREPARADO PARA FUTURA IMPLEMENTACIÓN',10,'#f1d59a',True).pack(anchor='w',padx=14,pady=(12,4))
-  self.lab(pending,'La selección de archivo y el campo URL ya están disponibles. La conversión a fotogramas, la generación de movimientos y la exportación SPR/ACT todavía no están conectadas.',9,'#f1d59a').pack(anchor='w',padx=14,pady=(0,12))
-  self.image_generate_btn=self.btn(p,'GENERACIÓN DE SPR/ACT (PRÓXIMAMENTE)',lambda:None,'#34566b')
+  self.image_authorized=tk.BooleanVar(value=False)
+  tk.Checkbutton(panel,text='Confirmo que puedo utilizar y adaptar esta imagen',variable=self.image_authorized,
+   bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,10))
+  self.image_generate_btn=self.btn(p,'GENERAR SPR/ACT A TAMAÑO REAL',self.create_image,GREEN)
   self.image_generate_btn.pack(anchor='w',padx=28,pady=(8,0))
-  self.image_generate_btn.configure(state='disabled')
+  self.lab(p,'La imagen autorizada queda guardada para reutilizarla al crear desde nombre o plantilla. Una sola vista no produce perspectivas nuevas reales.',9,MUTED).pack(anchor='w',padx=28,pady=(8,0))
+  self._update_image_source()
 
  def _update_image_source(self):
   source=self.image_source.get()
+  self.image_input.configure(state='normal')
   self.image_input.delete(0,'end')
   if source=='pc':
    self.image_input.configure(state='disabled')
@@ -198,8 +205,35 @@ class App:
     if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
      messagebox.showwarning('Nombre ocupado','Ese nombre también existe en RESULTADOS. Vuelve a intentarlo con otro nombre.')
      return
-  self.start(f'Procesando {name} con la estructura ACT oficial {official_template[0].stem}: buscando referencias y generando SPR + ACT...',
-    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,output_name=output_name,official_template_pair=official_template))
+  force_refresh=self.new_refresh.get()
+  settings=self.real_size_settings([name],force_refresh=force_refresh)
+  if not settings:return
+  self.start(f'Buscando referencias reutilizables para {name}; generando a tamaño real...',
+    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
+     output_name=output_name,official_template_pair=official_template,force_refresh=force_refresh,
+     size_info=settings['sizes'][name],calibration=settings['calibration'],classification=selection))
+
+ def create_image(self):
+  name=self.image_name.get().strip()
+  source=self.image_input.get().strip()
+  source_type=self.image_source.get()
+  authorized=self.image_authorized.get()
+  if not name or not source or source=='https://':
+   messagebox.showwarning('Referencia necesaria','Introduce el nombre y selecciona una imagen.');return
+  if not authorized:
+   messagebox.showwarning('Permiso necesario','Confirma que puedes utilizar y adaptar la imagen.');return
+  selection=self.choose_template_for_mob(name)
+  if not selection:return
+  settings=self.real_size_settings([name])
+  if not settings:return
+  base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
+  overwrite=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act'))
+  if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {base} en RESULTADOS. ¿Reemplazarla?'):return
+  self.start(f'Importando imagen de {name} y generando a tamaño real...',
+    lambda:process_image_mob(name,ROOT,source,source_type,authorized,
+     settings['sizes'][name],settings['calibration'],selection['pair'],classification=selection,
+     overwrite=overwrite,progress=lambda m:self.q.put(('progress',m))))
+
 
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
@@ -337,7 +371,7 @@ class App:
   choice=tk.StringVar(value='')
   refresh_refs=tk.BooleanVar(value=False)
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Tamaño real conserva la animación existente. Nuevo desde plantilla regenera y ajusta automáticamente el tamaño real.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Tamaño real conserva la animación existente. Nuevo desde plantilla utiliza referencias gráficas nuevas y ajusta el tamaño real.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
   def finish(value):
    choice.set(value); win.destroy()
@@ -499,7 +533,7 @@ class App:
     self.start(f'Generando {spr.stem} desde plantilla a tamaño real...',lambda:process_template_at_real_size(
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
-     official_template_pair=selection['pair'],classification=selection))
+     official_template_pair=selection['pair'],classification=selection,force_refresh=refresh_refs))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -536,7 +570,7 @@ class App:
     except ValueError as exc:
      self._log(str(exc))
    if not messagebox.askyesno('Generación automática desde plantilla',
-    f'Se regenerarán {len(names)} mobs con su plantilla individual y se ajustarán a la escala común de tamaño real. Las poses se procesan localmente, sin IA. Los mobs sin perfil reconocido se informarán al final. ¿Continuar?'):return
+    f'Se regenerarán {len(names)} mobs con su plantilla individual y se ajustarán a la escala común de tamaño real. Se buscarán imágenes reutilizables o importadas y se animarán localmente, sin IA. Los mobs sin referencias adecuadas se informarán al final (sin reutilizar su SPR original). ¿Continuar?'):return
   else:
    names=[spr.stem for spr,act in valid]
   settings=self.real_size_settings(names,force_refresh=refresh_refs)
@@ -545,7 +579,7 @@ class App:
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas con el nombre original que se reemplazarán. ¿Continuar?'):return
   if mode=='template':
    self.start(f'Generando {len(names)} mobs desde plantilla a tamaño real...',
-    lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,size_settings=settings))
+    lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,size_settings=settings,force_refresh=refresh_refs))
    return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]

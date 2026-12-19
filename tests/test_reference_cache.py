@@ -36,7 +36,7 @@ class ReferenceCacheTests(unittest.TestCase):
             self.assertEqual(result["reference_count"], 1)
             self.assertEqual(result["references"][0]["file"], "cached.png")
 
-    def test_pokemon_static_assets_are_reused_without_download(self):
+    def test_legacy_pokemon_static_assets_are_not_reused_or_downloaded(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             folder = root / "PROYECTOS" / "poke_003_florizarre" / "REFERENCIAS_WEB"
@@ -48,9 +48,8 @@ class ReferenceCacheTests(unittest.TestCase):
             }
             (folder / "REFERENCIAS.json").write_text(json.dumps(manifest), encoding="utf-8")
             with patch("creator.download", side_effect=AssertionError("download should not be called")):
-                result = fetch_static_pokemon_references("Poke_003_Florizarre", root)
-            self.assertEqual(result["reference_count"], 1)
-            self.assertEqual(result["references"][0]["file"], "pokemon_showdown.gif")
+                with self.assertRaisesRegex(RuntimeError, "propia o autorizada"):
+                    fetch_static_pokemon_references("Poke_003_Florizarre", root)
 
     def test_cached_height_is_reused_without_api_request(self):
         with tempfile.TemporaryDirectory() as tmp:

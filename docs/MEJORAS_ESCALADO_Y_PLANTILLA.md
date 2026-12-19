@@ -39,8 +39,8 @@ Desde 6.21.0 se clasifica cada mob de forma independiente, con perfiles locales 
 Las cifras corresponden a las parejas del catálogo actual y se calculan leyendo cada archivo, no se fijan en el constructor.
 
 1. El perfil se resuelve por excepción explícita, identidad del catálogo (151 Pokémon originales) o una regla de nombre no ambigua. Si no hay perfil o plantilla compatible, se informa el error de ese mob y se continúa el lote. En modo individual se permite la selección manual.
-2. Se extraen las poses de reposo direccionales del material de ENTRADA. Si no están todas, se registra la dirección usada como fallback. No se consultan imágenes en Internet.
-3. Se componen las poses de la plantilla en un lienzo común. OpenCV calcula flujo óptico Farneback por dirección y fotograma y lo aplica exclusivamente a los píxeles de ENTRADA. Se reutilizan resultados de poses repetidas para reducir cálculo.
+2. Se normaliza el nombre de ENTRADA y se busca una referencia visual nueva, con prioridad para imágenes propias/autorizadas importadas. Se prepara una vista aislada; si faltan otras direcciones, se registran como aproximadas. Si no hay referencia apta, el mob no se genera.
+3. Se componen las poses de la plantilla en un lienzo común. OpenCV calcula flujo óptico Farneback por dirección y fotograma y lo aplica exclusivamente a los píxeles de la referencia visual nueva. Se reutilizan resultados de poses repetidas para reducir cálculo.
 4. Desde 6.21.1 se recorta la transparencia exterior sin reescalar ni cambiar el punto de apoyo. Se conserva la paridad de cada dimensión (hasta un píxel transparente de seguridad) y se compensa el centro con los offsets ACT. Poses idénticas que solo se desplazan comparten una celda. Se seleccionan poses representativas si se excede el presupuesto de la plantilla y se eliminan duplicados tras cuantizar. Se permite usar menos celdas y no hay celdas de relleno ni sin referencia.
 5. Se escribe SPR 2.1 con compresión RLE si todas las longitudes codificadas caben en uint16 y el archivo completo es menor; si no, SPR 2.0. El ACT 2.5 conserva exactamente los índices de acción, número y orden de fotogramas por acción (incluidos vacíos) e intervalos; cada banco SPR tiene como máximo las celdas de la plantilla. Cada frame visible usa una capa compuesta con dimensiones explícitas y offset propio. No se copian capas, arte, paleta, anclajes, sonidos ni eventos de la plantilla.
 6. Se reabren los archivos y se verifican píxeles codificados, límites de ambos bancos, ausencia de celdas sin uso, conteos, posiciones, dimensiones, intervalos y referencias SPR. La estructura exacta no garantiza calidad visual: las poses son aproximadas y requieren comprobarse en el cliente.
@@ -72,14 +72,14 @@ Al combinar generación con tamaño real se mantiene el SPR compacto sin segunda
 ## Correcciones tras pruebas de usuario
 
 - **Tamaño real:** no extrae cada frame del ACT para volver a reconstruir un SPR. Conserva cada celda original o la amplía una sola vez (2x seguro), conserva paleta y cantidad de imágenes, y aplica la geometría y los multiplicadores de capa ACT según la calibración visual. El número de acciones y frames ACT debe ser idéntico antes y después.
-- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles de las poses proceden de ENTRADA.
+- **Nuevo desde plantilla:** respeta los máximos SPR y conserva la estructura temporal del ACT de la plantilla seleccionada individualmente, no los del ACT de ENTRADA. Los píxeles proceden de la nueva referencia visual, no de ENTRADA.
 - **Nombres:** los archivos SPR/ACT de salida conservan el nombre base original, sin sufijos `_REAL` ni `_TEMPLATE`. Si ya existen, la interfaz pregunta antes de reemplazarlos; nunca modifica ENTRADA.
 - **RESULTADOS:** únicamente los dos archivos SPR y ACT; informes y caché permanecen en PROYECTOS.
 
 ## Caché persistente de PROYECTOS
 
 - Las búsquedas de Wikimedia Commons y el catálogo de The Spriters Resource se guardan en manifiestos dentro de `PROYECTOS/<mob>/REFERENCIAS_WEB`.
-- Los sprites de Pokémon descargados se conservan en `REFERENCIAS.json`; los resultados de imágenes de Wikimedia se conservan por separado en `REFERENCIAS_WEB.json`.
+- El nuevo motor conserva ilustraciones reutilizables y su procedencia en `REFERENCIAS_VISUALES_WEB/REFERENCIAS_VISUALES.json`, e imágenes propias/autorizadas en `REFERENCIAS_PROPIAS`. No reutiliza las cachés gráficas antiguas. Los nombres de personajes de juegos de terceros sirven para localizar metadatos y enlaces; no se descargan sus sprites.
 - Las alturas físicas consultadas se guardan en `PROYECTOS/<mob>/ALTURA_FISICA.json`.
 - En ejecuciones posteriores se reutilizan los manifiestos y los archivos locales. Si falta un archivo referenciado, la caché se considera incompleta y se vuelve a consultar.
 - La casilla **Actualizar referencias online** permite ignorar la caché expresamente y volver a buscar. Por defecto no se repiten búsquedas.
@@ -92,4 +92,4 @@ Los índices ACT se conservan sin atribuirles un significado universal. Los bloq
 Desde 6.21.2 el estado de estructura validada y revisión visual pendiente es independiente de las incidencias de generación. Un par que respeta los máximos SPR, los conteos ACT, los intervalos y las referencias se contabiliza como válido; la calidad de las poses todavía requiere verificarlo en el cliente. El informe indica las alertas de diagnóstico y los perfiles aproximados. No era necesario regenerar los pares producidos por 6.21.1 para corregir ese mensaje; las parejas creadas solo desde plantilla con versiones anteriores a 6.21.3 sí necesitan ajustar su tamaño real.
 
 
-La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante los perfiles locales y utiliza su propio SPR/ACT de ENTRADA como fuente visual. Solo CREAR DESDE CERO depende de la búsqueda de referencias visuales públicas; no utiliza servicios de IA.
+La operación se elige una sola vez antes de iniciar el lote. En tamaño real se consultan las alturas de cada mob y solo se pregunta manualmente por las que no se encuentran. En modo plantilla, cada mob selecciona su patrón de movimiento mediante los perfiles locales y prepara una referencia visual nueva con el mismo motor que CREAR DESDE CERO y CREAR DESDE IMAGEN. Si no encuentra una referencia adecuada, informa del mob pendiente y continúa el lote. No utiliza servicios de IA.

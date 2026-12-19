@@ -1,0 +1,280 @@
+"""Fuentes de arte para regeneración visual: recursos propios y arte reutilizable.
+
+No extrae sprites oficiales ni convierte una licencia de alojamiento público en
+permiso para recrear personajes de terceros. Los recursos importados requieren
+confirmación explícita de que el usuario puede adaptarlos.
+"""
+from __future__ import annotations
+
+import hashlib
+import ipaddress
+import json
+import re
+import shutil
+import socket
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlencode, urlparse
+from uuid import uuid4
+
+from PIL import Image
+
+from creator import COMMONS_API, _clean_mob_name, _plain_text, get_json, pokemon_asset_identity, slug
+
+MAX_BYTES = 20 * 1024 * 1024
+MAX_PIXELS = 16_000_000
+IMAGE_FORMATS = {"PNG", "GIF", "JPEG", "WEBP", "BMP", "TIFF"}
+MANIFEST = "REFERENCIAS_VISUALES.json"
+
+
+def _catalogue_identity(name,root):
+    identity=pokemon_asset_identity(name)
+    try:
+        catalog=json.loads((Path(root)/"ALTURAS_POKEMON.json").read_text(encoding="utf-8-sig"))["pokemon"]
+        if identity:
+            return identity[0],catalog.get(str(identity[0]),{}).get("name",identity[1])
+        clean=_plain(_clean_mob_name(name) or name)
+        for key,row in catalog.items():
+            if clean==_plain(row["name"]):
+                return int(key),row["name"]
+    except (OSError,ValueError,TypeError,KeyError):
+        pass
+    return identity
+
+
+def name_variants(name, root):
+    clean = _clean_mob_name(name) or str(name)
+    variants = [clean, _plain_text(clean)]
+    identity = _catalogue_identity(name,root)
+    if identity:variants.append(identity[1])
+    return list({v.strip().casefold():v.strip() for v in variants if v.strip()}.values())
+
+
+def _plain(value):
+    return re.sub(r"[^a-z0-9]+"," ",_plain_text(re.sub(r"<[^>]*>"," ",str(value))).casefold()).strip()
+
+
+def _licensed(record):
+    """Metadatos mínimos para uso automático; no certifican derechos de terceros."""
+    license_url = urlparse(record.get("license_url",""))
+    if license_url.scheme not in ("https","http") or license_url.hostname not in (
+            "creativecommons.org","www.creativecommons.org"):
+        return False
+    path = license_url.path.strip("/").lower()
+    public = path.startswith("publicdomain/zero/")
+    by = bool(re.fullmatch(r"licenses/by/[0-9.]+(?:/[a-z-]+)?",path))
+    if not (public or by) or not record.get("source_url") or not record.get("license"):
+        return False
+    return public or bool(_plain(record.get("artist","")))
+
+
+def _appropriate(record, variants):
+    title = _plain(record.get("title",""))
+    desc = _plain(record.get("description",""))
+    # Se requiere coincidencia explícita del nombre, no una coincidencia
+    # de la consulta de búsqueda en un archivo sin relación con el mob.
+    if not any(f" {_plain(v)} " in f" {title} " for v in variants if _plain(v)):
+        return False
+    text = title+" "+desc
+    blocked = ("screenshot","video game sprite","sprite sheet","spritesheet","game screenshot",
+               "official artwork","game asset","ragnarok online","pokemon","pokémon","fan art",
+               "fanart","cosplay","photograph","photography","logo","trademark")
+    if any(_plain(word) in text for word in blocked):
+        return False
+    return any(token in text for token in ("illustration","drawing","pixel art","clip art",
+                                          "clipart","cartoon","creature","monster","character","original art"))
+
+
+def _public_https(url):
+    info=urlparse(str(url))
+    if info.scheme!="https" or not info.hostname or info.username or info.password or info.port not in (None,443):
+        raise ValueError("Solo se admiten URL HTTPS públicas de imágenes.")
+    addresses=socket.getaddrinfo(info.hostname,443,type=socket.SOCK_STREAM)
+    if not addresses or any(not ipaddress.ip_address(row[4][0]).is_global for row in addresses):
+        raise ValueError("La URL no apunta a una dirección pública.")
+    return info
+
+
+class _PublicRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _public_https(newurl)
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+
+def _download_image(url,dest):
+    _public_https(url)
+    opener=urllib.request.build_opener(_PublicRedirect())
+    req=urllib.request.Request(url,headers={"User-Agent":"HikariRO-Mob-Create/6.22 (reference images)"})
+    with opener.open(req,timeout=25) as response:
+        _public_https(response.geturl())
+        size=response.headers.get("Content-Length")
+        if size and int(size)>MAX_BYTES:
+            raise ValueError("Imagen demasiado grande (máximo 20 MiB).")
+        data=response.read(MAX_BYTES+1)
+    if len(data)>MAX_BYTES:
+        raise ValueError("Imagen demasiado grande (máximo 20 MiB).")
+    dest.write_bytes(data)
+
+
+def _image_info(path):
+    if path.stat().st_size>MAX_BYTES:
+        raise ValueError("Imagen demasiado grande (máximo 20 MiB).")
+    with Image.open(path) as image:
+        if image.format not in IMAGE_FORMATS or image.width*image.height>MAX_PIXELS:
+            raise ValueError("Formato o resolución de imagen no admitidos.")
+        width,height=image.size
+        image.verify()
+    return width,height,hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _save(folder,name,records,source_type,variants=None,errors=None,candidates=None):
+    manifest={
+        "query":str(name),"source_type":source_type,
+        "reference_count":len(records),"references":records,
+        "search_variants":variants or [],"search_errors":errors or [],
+        "candidates":candidates or [],
+    }
+    path=folder/MANIFEST
+    path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")
+    return {**manifest,"name":str(name),"reference_folder":str(folder),"manifest":str(path)}
+
+
+def _cached(folder,name,kind,variants=None,third_party=False):
+    path=folder/MANIFEST
+    if not path.is_file():
+        return None
+    try:
+        data=json.loads(path.read_text(encoding="utf-8"))
+        if data.get("query","").casefold()!=str(name).casefold() or data.get("source_type")!=kind:
+            return None
+        for record in data["references"]:
+            file=folder/record["file"]
+            if file.parent.resolve()!=folder.resolve() or not file.is_file():
+                return None
+            if _image_info(file)[2]!=record.get("sha256"):
+                return None
+            if kind=="user_authorized_image" and record.get("authorized") is not True:
+                return None
+            if kind=="licensed_web_illustration" and (
+                    third_party or not _licensed(record) or not _appropriate(record,variants or [name])):
+                return None
+        return {**data,"name":str(name),"reference_folder":str(folder),"manifest":str(path)}
+    except (OSError,ValueError,TypeError,KeyError):
+        return None
+
+
+def import_visual_reference(name,root,source,source_type,authorized):
+    """Guarda el recurso proporcionado explícitamente con su autorización."""
+    if authorized is not True:
+        raise ValueError("Confirma que tienes permiso para usar y adaptar la imagen.")
+    # Nueva ejecución para no destruir la referencia autorizada anterior si
+    # se produce un fallo de descarga o validación.
+    base=Path(root)/"PROYECTOS"/slug(name)/"REFERENCIAS_PROPIAS"
+    folder=base/"EJECUCIONES"/uuid4().hex[:12]
+    folder.mkdir(parents=True,exist_ok=False)
+    file=folder/"imagen"
+    try:
+        if source_type=="url":
+            _download_image(source,file)
+        elif source_type=="pc":
+            src=Path(source)
+            if not src.is_file() or src.stat().st_size>MAX_BYTES:
+                raise ValueError("No se encontró la imagen o supera 20 MiB.")
+            shutil.copyfile(src,file)
+        else:
+            raise ValueError("Origen de imagen no válido.")
+        w,h,digest=_image_info(file)
+        with Image.open(file) as im:
+            extension={"JPEG":"jpg","TIFF":"tif"}.get(im.format,im.format.lower())
+        final=file.with_suffix("."+extension)
+        file.rename(final)
+        record={"file":final.name,"title":str(name),"source_url":str(source) if source_type=="url" else "",
+                "source_type":source_type,"authorized":True,"license":"autorización declarada por el usuario",
+                "width":w,"height":h,"sha256":digest,"direction":0}
+        result=_save(folder,name,[record],"user_authorized_image")
+        (base/"ACTIVA.json").write_text(json.dumps({"folder":folder.name}),encoding="utf-8")
+        return result
+    except Exception:
+        shutil.rmtree(folder,ignore_errors=True)
+        raise
+
+
+def _own_reference(name,root):
+    base=Path(root)/"PROYECTOS"/slug(name)/"REFERENCIAS_PROPIAS"
+    try:
+        active=json.loads((base/"ACTIVA.json").read_text(encoding="utf-8"))["folder"]
+        if not re.fullmatch(r"[a-f0-9]{12}",active):
+            return None
+        return _cached(base/"EJECUCIONES"/active,name,"user_authorized_image")
+    except (OSError,KeyError,ValueError,TypeError):
+        return None
+
+
+def search_visual_references(name,root,progress=None,force_refresh=False):
+    """Selecciona arte original reutilizable; no usa bancos de sprites de juegos."""
+    prior=_own_reference(name,root)
+    if prior and prior["reference_count"]:
+        if progress:progress(f"{name}: usando la imagen propia/autorizada importada anteriormente.")
+        return prior
+    variants=name_variants(name,root)
+    folder=Path(root)/"PROYECTOS"/slug(name)/"REFERENCIAS_VISUALES_WEB"
+    folder.mkdir(parents=True,exist_ok=True)
+    third_party=bool(_catalogue_identity(name,root))
+    if not force_refresh:
+        cached=_cached(folder,name,"licensed_web_illustration",variants,third_party)
+        if cached is not None:
+            if progress:progress(f"{name}: {cached['reference_count']} referencias visuales en caché.")
+            return cached
+    # Para identidades conocidas de juegos, la búsqueda sirve de catálogo de
+    # referencias; no se descarga/reconstruye automáticamente arte del personaje.
+    queries=list(dict.fromkeys(f"{v} {suffix}" for v in variants for suffix in
+                               (("illustration",) if third_party else ("pixel art","creature illustration"))))[:6]
+    records,errors,candidates,seen=[],[],[],set()
+    for query in queries:
+        if progress:progress(f"Buscando referencias: {query}")
+        params={"action":"query","generator":"search","gsrsearch":query,"gsrnamespace":6,
+                "gsrlimit":15,"prop":"imageinfo","iiprop":"url|mime|extmetadata|size",
+                "iiurlwidth":1200,"format":"json","formatversion":2}
+        try:
+            data=get_json(COMMONS_API+"?"+urlencode(params))
+            if data.get("error"):
+                raise RuntimeError(str(data["error"]))
+        except Exception as exc:
+            errors.append(f"{query}: {exc}")
+            # Evita repetir numerosas consultas fallidas sin conexión.
+            break
+        pages=data.get("query",{}).get("pages",[])
+        if isinstance(pages,dict):pages=list(pages.values())
+        for page in pages:
+            infos=page.get("imageinfo") or []
+            if not infos:continue
+            info=infos[0]; ext=info.get("extmetadata",{})
+            source=info.get("descriptionurl","")
+            if not source or source in seen:continue
+            seen.add(source)
+            record={"title":page.get("title",""),"source_url":source,
+                    "image_url":info.get("url",""),"license":(ext.get("LicenseShortName") or {}).get("value",""),
+                    "license_url":(ext.get("LicenseUrl") or {}).get("value",""),
+                    "artist":(ext.get("Artist") or {}).get("value",""),
+                    "description":(ext.get("ImageDescription") or {}).get("value",""),
+                    "search_term":query,"direction":0}
+            candidates.append(record)
+            if third_party or len(records)>=6 or not _licensed(record) or not _appropriate(record,variants):
+                continue
+            mime=info.get("mime","")
+            if mime not in ("image/png","image/webp","image/jpeg","image/gif"):continue
+            url=info.get("url") if mime=="image/gif" else (info.get("thumburl") or info.get("url"))
+            if not url or urlparse(url).hostname!="upload.wikimedia.org":continue
+            dest=folder/f"{uuid4().hex[:12]}.img"
+            try:
+                _download_image(url,dest)
+                w,h,digest=_image_info(dest)
+                record={**record,"file":dest.name,"width":w,"height":h,"sha256":digest}
+                records.append(record)
+            except Exception as exc:
+                dest.unlink(missing_ok=True)
+                errors.append(f"{record['title']}: {exc}")
+        if len(records)>=6:break
+    if third_party:
+        errors.append("Identidad de juego: las fichas encontradas no autorizan por sí solas a reproducir el personaje. Importa una imagen propia o con permiso de adaptación desde CREAR DESDE IMAGEN.")
+    return _save(folder,name,records,"licensed_web_illustration",queries,errors,candidates)

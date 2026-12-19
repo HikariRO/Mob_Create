@@ -21,6 +21,7 @@ from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
 from template_builder import build_template_pair
 from processing_report import summarize_results
+from visual_references import search_visual_references, import_visual_reference
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 
 
@@ -744,152 +745,103 @@ def _reference_relevance(name, record):
     return score
 
 
-def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False, output_name=None, template_pair=None, force_refresh=False):
-    """Construye el mob a partir de referencias web, sin reutilizar las poses del SPR/ACT de entrada."""
-    clean_name = str(name).strip()
+def _prepare_visual_pose(refs, destination, progress=None):
+    """Una referencia gráfica principal por personaje, sin mezclar estilos."""
+    candidates=[]
+    for record in refs.get("references",[]):
+        path=Path(refs["reference_folder"])/record["file"]
+        try:
+            with Image.open(path) as source:
+                image=None
+                # Elegir una pose visible de una fuente animada, no atribuir
+                # automáticamente movimiento o perspectivas a una imagen fija.
+                for i in range(min(int(getattr(source,"n_frames",1)),8)):
+                    source.seek(i)
+                    pose=source.convert("RGBA")
+                    has_alpha=pose.getchannel("A").getextrema()[0]<255
+                    if max(pose.size)>512:
+                        pose.thumbnail((512,512),Image.Resampling.LANCZOS)
+                    if not has_alpha:
+                        # El algoritmo de fondo plano no es una segmentación
+                        # de escenas. Rechazar fondos de esquinas heterogéneas.
+                        corners=[pose.getpixel(xy)[:3] for xy in [(0,0),(pose.width-1,0),(0,pose.height-1),(pose.width-1,pose.height-1)]]
+                        if any(max(c[i] for c in corners)-min(c[i] for c in corners)>34 for i in range(3)):
+                            continue
+                        pose=_remove_flat_background(pose)
+                    bbox=pose.getchannel("A").getbbox()
+                    if bbox and pose.getchannel("A").getextrema()[0]<255:
+                        image=pose.crop(bbox);break
+                if image is None or min(image.size)<4:
+                    continue
+                score=(int(has_alpha),min(image.width,image.height,128),min(image.width*image.height,128*128))
+                candidates.append((score,image,record))
+        except (OSError,ValueError,TypeError):
+            continue
+    if not candidates:
+        raise RuntimeError("No hay una figura aislada utilizable. Importa una imagen del personaje con fondo transparente o plano y permiso de adaptación.")
+    _,image,record=max(candidates,key=lambda item:item[0])
+    original_dimensions=list(image.size)
+    if max(image.size)<=64:
+        image=image.resize((image.width*2,image.height*2),Image.Resampling.NEAREST)
+    image.thumbnail((112,112),Image.Resampling.LANCZOS)
+    folder=Path(destination)/"idle"/str(record.get("direction",0))
+    folder.mkdir(parents=True,exist_ok=True)
+    image.save(folder/"base.png")
+    if progress:
+        progress(f"Referencia gráfica elegida: {record['title']} ({original_dimensions[0]}x{original_dimensions[1]} px; {record.get('license','')}).")
+    return {"selected_reference":record,"source_image_dimensions":original_dimensions,
+            "prepared_dimensions":list(image.size),"native_direction_slots":[record.get("direction",0)],
+            "direction_policy":"Una vista real; las direcciones sin material propio se registran como aproximadas."}
+
+
+def _process_from_references(name, root, output_suffix, project_folder, progress=None, overwrite=False,
+                             output_name=None, template_pair=None, force_refresh=False,
+                             reference_result=None, output_dir=None, classification=None):
+    """Motor común para referencias web autorizadas e imágenes importadas."""
+    clean_name=str(name).strip()
     if not clean_name:
         raise ValueError("Escribe el nombre del mob antes de procesarlo.")
-    if progress:
-        progress(f"Buscando referencias visuales online de {clean_name}...")
-    # El catálogo RO se usa para identificar el mob y ofrecer enlaces a fichas.
-    # Sus imágenes no se descargan ni entran en el generador sin permiso expreso.
-    catalogue = search_spriters_resource(clean_name, root, progress=progress, force_refresh=force_refresh)
-    if catalogue.get("reference_count") and progress:
-        progress(f"Coincidencias en The Spriters Resource ({catalogue['reference_count']}):")
-        for item in catalogue["references"][:5]:
-            progress(f"  {item['name']} · {item['url']}")
-    # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
-    # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
-    refs = fetch_static_pokemon_references(clean_name, root, progress=progress, force_refresh=force_refresh)
-    web_refs = search_web_references(clean_name, root, limit=30, progress=progress, manifest_name='REFERENCIAS_WEB.json', force_refresh=force_refresh)
-    ranked = sorted(
-        ((_reference_relevance(clean_name, record), record) for record in web_refs.get("references", [])),
-        key=lambda item: item[0], reverse=True,
-    )
-    relevant = [record for score, record in ranked if score > 0]
-    if refs is None:
-        refs = web_refs
-        refs["references"] = relevant
-        refs["reference_count"] = len(relevant)
-        refs["relevance_scores"] = [score for score, record in ranked if score > 0]
-    else:
-        existing_files = {record.get("file") for record in refs.get("references", [])}
-        refs["references"].extend(record for record in relevant if record.get("file") not in existing_files)
-        refs["reference_count"] = len(refs["references"])
-        refs["web_action_reference_count"] = len(relevant)
-        refs["web_search_errors"] = web_refs.get("search_errors", [])
-    if progress:
-        progress(
-            f"Referencias adicionales relacionadas con el nombre: {len(relevant)} de {len(ranked)}; "
-            "se descartan coincidencias sin relación textual."
-        )
+    if not template_pair:
+        raise ValueError("Selecciona una plantilla SPR/ACT de movimiento.")
+    refs=reference_result if reference_result is not None else search_visual_references(
+        clean_name,root,progress=progress,force_refresh=force_refresh)
     if not refs.get("reference_count"):
-        attempts = ", ".join(refs.get("search_variants", []))
-        errors = refs.get("search_errors", [])
-        detail = f" Consultas realizadas: {attempts}." if attempts else ""
-        if errors:
-            detail += f" Errores de búsqueda: {'; '.join(errors[:3])}."
-        raise RuntimeError(
-            f"No se encontraron imágenes utilizables para «{clean_name}». "
-            "No se ha generado un sprite genérico ni se han reutilizado las poses del mob original."
-            + detail
-        )
-
-    # Cada generación trabaja en un directorio exclusivo. La carpeta común del
-    # personaje conserva las referencias/caché, pero nunca se borra el trabajo
-    # de una ejecución anterior ni se bloquea por existir PREPARACION/PLANTILLA.
-    project_root = Path(root) / "PROYECTOS" / _safe_folder(clean_name) / project_folder
-    project = project_root / "EJECUCIONES" / uuid.uuid4().hex[:12]
-    source = project / "ANIMACIONES"
-    source.mkdir(parents=True, exist_ok=False)
-    prepared = _prepare_new_mob_frames(refs, source, progress)
-    template_report = None
-    template_mapping = None
-    template_intervals = None
-    selected_template = None
-    if template_pair:
-        template_spr, template_act = map(Path, template_pair)
-        if not template_spr.is_file() or not template_act.is_file():
-            raise FileNotFoundError("Falta el SPR/ACT seleccionado como referencia.")
-        _, template_info = parse_act(template_act)
-        selected_template = {
-            "spr": str(template_spr),
-            "act": str(template_act),
-            "source_actions": template_info["actions"],
-            "source_frames": len(template_info["frames"]),
-        }
-        template_mapping = _retarget_template_motion(
-            template_spr, template_act, source, source, progress=progress
-        )
-        template_intervals = template_mapping["action_intervals"]
-        if progress:
-            progress(
-                f"Plantilla {template_spr.stem}: retargeting de {template_mapping['frames_assigned']} "
-                "frames en los índices ACT originales."
-            )
-    if progress:
-        progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
-    # En MOB EXISTENTE la salida debe conservar exactamente el nombre del SPR original.
-    # El directorio RESULTADOS está separado de ENTRADA, por lo que solo se reemplaza
-    # una generación previa del mismo nombre, nunca el archivo original.
-    output_base = _safe_folder(clean_name) + output_suffix
-    output_name = _safe_folder(output_name) if output_name else output_base
-    if not overwrite and output_name == output_base:
-        output_name = _unique_output_name(root, output_name)
-    if template_mapping:
-        built = build_template_pair(source, template_pair, root, output_name,
-                                    overwrite=overwrite, progress=progress)
-    else:
-        built = create_from_pngs(source, root, output_name, progress=progress, overwrite=overwrite)
-    report = {
-        **built,
-        "reference_count": refs["reference_count"],
-        "spriters_resource_catalogue": catalogue,
-        "spriters_resource_matches": catalogue.get("references", []),
-        "reference_folder": refs["reference_folder"],
-        "reference_manifest": refs["manifest"],
-        "prepared_png_folder": str(source),
-        "reference_preparation": prepared,
-        "generation_method": "automatic_identity_resolved_reference_pipeline",
-        "created_without_template": not bool(template_mapping),
-        "created_with_template": bool(template_mapping),
-        "selected_motion_reference": selected_template,
-        "reference_source_type": refs.get("source_type", "wikimedia_commons_ranked"),
-        "resolved_identity": refs.get("canonical_name") or refs.get("clean_name"),
-        "pokemon_id": refs.get("pokemon_id"),
-        "new_spr": built["output_spr"],
-        "extraction": {"extracted_frames": prepared["generated_sprite_frame_estimate"], "action_frame_counts": prepared["action_frame_counts"]},
-        "procedural_action_count": 0,
-        "synthetic_pose_generation": bool(template_mapping),
-        "template_motion_transfer": template_mapping.get("motion_transfer") if template_mapping else None,
-        "direction_fallbacks": template_mapping.get("direction_fallbacks", []) if template_mapping else built.get("direction_fallbacks", []),
-        "source_original_animation_used": False,
-        "template_motion_source": "template ACT action indices and intervals with dense optical-flow retargeting; template pixels are not copied",
-        "template_structure": ({
-            **(built.get("template_structure") or {}),
-            "source_spr": selected_template["spr"],
-            "source_act": selected_template["act"],
-            "act_actions": selected_template["source_actions"],
-            "source_frames": selected_template["source_frames"],
-            "output_act_actions": selected_template["source_actions"],
-            "applied": bool(template_mapping),
-            "reason": "Se conservan los índices y tiempos ACT originales; no se asignan nombres semánticos sin un perfil verificado.",
-            "assigned_slots": template_mapping["assigned_slots"] if template_mapping else {},
-            "unassigned_slots": template_mapping["missing_slots"] if template_mapping else list(range(selected_template["source_actions"])),
-            "structure_policy": "bounded_compact_sprite_banks_and_exact_act_timing_with_composed_layers",
-        } if selected_template else None),
-        "limitations": [
-            "No se utiliza IA generativa ni un servicio de generación externo.",
-            "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
-            "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
-            "La transferencia 2D produce aproximaciones, no poses anatómicas nuevas verificadas. El resultado debe inspeccionarse; respetar los cupos no garantiza calidad de animación.",
-            "La plantilla aporta sus índices ACT, sus intervalos y un campo de flujo óptico local para transferir movimiento. No se copian sus píxeles. La transferencia 2D requiere una silueta compatible y no garantiza anatomía natural en mobs de morfología distinta."
-        ]
-    }
-    report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    return report
-
+        detail="; ".join(refs.get("search_errors",[])[-2:])
+        raise RuntimeError(f"No hay referencias gráficas reutilizables para «{clean_name}». "
+                           "No se genera ni se reutiliza el SPR original. "
+                           "Importa una imagen propia o autorizada desde CREAR DESDE IMAGEN. "+detail)
+    project=Path(root)/"PROYECTOS"/_safe_folder(clean_name)/project_folder/"EJECUCIONES"/uuid.uuid4().hex[:12]
+    source=project/"ANIMACIONES"
+    source.mkdir(parents=True,exist_ok=False)
+    prepared=_prepare_visual_pose(refs,source,progress)
+    selected_pair=tuple(map(Path,template_pair))
+    mapping=_retarget_template_motion(*selected_pair,source,source,progress=progress)
+    output_base=_safe_folder(clean_name)+output_suffix
+    out=_safe_folder(output_name) if output_name else output_base
+    if not overwrite and output_name is None and output_dir is None:
+        out=_unique_output_name(root,out)
+    result=build_template_pair(source,selected_pair,root,out,overwrite=overwrite,
+                               progress=progress,output_dir=output_dir)
+    result["template_structure"].update({"assigned_slots":mapping["assigned_slots"],
+                                         "unassigned_slots":mapping["missing_slots"]})
+    report_path=project/("PROCESAMIENTO_NUEVO.json" if output_suffix=="_NEW" else "PROCESAMIENTO_REFERENCIA.json")
+    result.update({
+        "reference_source_type":refs["source_type"],"reference_count":refs["reference_count"],
+        "reference_folder":refs["reference_folder"],"reference_manifest":refs["manifest"],
+        "reference_preparation":prepared,"prepared_png_folder":str(source),
+        "selected_reference":prepared["selected_reference"],
+        "generation_report_path":str(report_path),
+        "generation_method":"shared_visual_reference_and_local_template_motion",
+        "source_original_animation_used":False,"source_original_pixels_used":False,
+        "template_motion_transfer":mapping["motion_transfer"],
+        "direction_fallbacks":mapping.get("direction_fallbacks",[]),
+        "classification":{k:v for k,v in (classification or {"source":"manual"}).items() if k!="pair"},
+        "limitations":["La imagen procede de una referencia seleccionada; no se usa el SPR de ENTRADA.",
+                       "La transferencia 2D no reconstruye anatomía ni crea perspectivas reales.",
+                       "El informe conserva fuente, autor y licencia declarada; debe comprobarse el resultado visualmente."],
+    })
+    report_path.write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+    return result
 
 
 def discover_official_templates(root):
@@ -958,7 +910,7 @@ def default_official_template(templates, archetype="melee"):
     return None
 
 
-def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False,
+def process_mob_from_local_poses(spr_path, act_path, root, progress=None, overwrite=False,
                               output_name=None, force_refresh=False, official_template_pair=None,
                               classification=None, output_dir=None):
     """Genera desde la pareja local y una plantilla de movimiento, sin red ni IA."""
@@ -1004,46 +956,62 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
     return result
 
 
-def process_template_at_real_size(spr, act, root, size_info, calibration, progress=None,
-                                  overwrite=False, official_template_pair=None, classification=None):
-    """Genera, escala y publica solo la pareja a tamaño real; conserva el SPR compacto."""
-    root, spr, act = Path(root), Path(spr), Path(act)
-    # No empezar a generar si falta la altura o queda fuera de la escala común.
-    height = float(size_info["height_cm"])
-    calibrated_visual_height(height, calibration)
-    output = root / "RESULTADOS"
-    spr_out, act_out = output / f"{spr.stem}.spr", output / f"{spr.stem}.act"
-    if not overwrite and (spr_out.exists() or act_out.exists()):
-        raise FileExistsError(f"Ya existe {spr.stem} en RESULTADOS.")
-    projects = root / "PROYECTOS"
-    projects.mkdir(parents=True, exist_ok=True)
-    # La pareja sin escalar no llega jamás a RESULTADOS, incluso si falla el escalado.
-    with tempfile.TemporaryDirectory(prefix="plantilla_real_", dir=projects) as tmp:
-        generated = process_mob_from_template(spr, act, root, progress=progress, overwrite=False,
-                                               official_template_pair=official_template_pair,
-                                               classification=classification, output_dir=Path(tmp))
-        scaled = scale_pair_to_real_height(
-            generated["output_spr"], generated["output_act"], root, height, size_info=size_info,
-            calibration=calibration, progress=progress, output_name=spr.stem,
-            overwrite=overwrite, allow_raster_2x=False)
-    scaling = scaled["scaling"]
-    validation = analyze_pair(scaled["output_spr"], scaled["output_act"])
-    valid = (not validation.get("invalid_sprite_references")
-             and validation["action_count"] == generated["act_actions"]
-             and sum(a["frames"] for a in validation["actions"]) == generated["act_frames"])
-    result = {**generated, **scaled, "mob":spr.stem, "factor":scaling["factor"],
-              "spr_dimensions_before":scaling["spr_dimensions_before"],
-              "spr_dimensions_after":scaling["spr_dimensions_after"],
-              "animation_validation":validation,
-              "output_integrity":{"valid":valid,"issues":[] if valid else ["La salida escalada no conserva la estructura de plantilla."]},
-              "animation_complete":False}
-    # Mantener el manifiesto con rutas finales y escala efectiva, no temporales.
-    project = Path(generated["reference_folder"]).parent
-    (project / "PROCESAMIENTO_REFERENCIA.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
+def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False,
+                              output_name=None, force_refresh=False, official_template_pair=None,
+                              classification=None, output_dir=None):
+    """Identifica por el nombre de ENTRADA, nunca por sus píxeles."""
+    spr_path=Path(spr_path)
+    if official_template_pair is None:
+        classification=select_mob_template(spr_path.stem,discover_official_templates(root),load_profiles(root))
+        official_template_pair=classification["pair"]
+    return _process_from_references(spr_path.stem,Path(root),"","PLANTILLA",progress,
+                    overwrite=overwrite,output_name=output_name or spr_path.stem,
+                    template_pair=official_template_pair,force_refresh=force_refresh,
+                    output_dir=output_dir,classification=classification)
+
+
+def _visual_at_real_size(generate, name, root, size_info, calibration, progress=None, overwrite=False):
+    """Solo publica el resultado con calibración real; evita ampliar el SPR."""
+    root=Path(root)
+    height=float(size_info["height_cm"])
+    calibrated_visual_height(height,calibration)
+    output=root/"RESULTADOS"
+    name=_safe_folder(name)
+    if not overwrite and any((output/f"{name}.{ext}").exists() for ext in ("spr","act")):
+        raise FileExistsError(f"Ya existe {name} en RESULTADOS.")
+    projects=root/"PROYECTOS"; projects.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="plantilla_real_",dir=projects) as tmp:
+        generated=generate(Path(tmp))
+        scaled=scale_pair_to_real_height(generated["output_spr"],generated["output_act"],root,
+                height,size_info=size_info,calibration=calibration,progress=progress,output_name=name,
+                overwrite=overwrite,allow_raster_2x=False)
+    scaling=scaled["scaling"]
+    validation=analyze_pair(scaled["output_spr"],scaled["output_act"])
+    valid=(not validation.get("invalid_sprite_references")
+           and validation["action_count"]==generated["act_actions"]
+           and sum(a["frames"] for a in validation["actions"])==generated["act_frames"])
+    result={**generated,**scaled,"mob":name,"factor":scaling["factor"],
+            "spr_dimensions_before":scaling["spr_dimensions_before"],
+            "spr_dimensions_after":scaling["spr_dimensions_after"],"animation_validation":validation,
+            "output_integrity":{"valid":valid,"issues":[] if valid else ["La salida escalada no conserva la estructura de plantilla."]},
+            "animation_complete":False}
+    report_path=generated.get("generation_report_path")
+    if report_path:
+        Path(report_path).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
     return result
 
 
-def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings):
+def process_template_at_real_size(spr,act,root,size_info,calibration,progress=None,
+                                  overwrite=False,official_template_pair=None,classification=None,force_refresh=False):
+    spr,act=Path(spr),Path(act)
+    return _visual_at_real_size(
+        lambda stage:process_mob_from_template(spr,act,root,progress=progress,overwrite=False,
+                            official_template_pair=official_template_pair,classification=classification,
+                            force_refresh=force_refresh,output_dir=stage),
+        spr.stem,root,size_info,calibration,progress,overwrite)
+
+
+def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings, force_refresh=False):
     """Una clasificación y una altura por pareja; todas con calibración común."""
     templates = discover_official_templates(root)
     profiles = load_profiles(root)
@@ -1062,26 +1030,43 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
             log(f"{spr.stem}: {selected['archetype']} → {selected['template']} ({selected['confidence']}).")
             result = process_template_at_real_size(
                 spr, act, root, size_info, size_settings["calibration"], progress=log,
-                overwrite=overwrite, official_template_pair=selected["pair"], classification=selected)
+                overwrite=overwrite, official_template_pair=selected["pair"], classification=selected, force_refresh=force_refresh)
             results.append({"mob":spr.stem,**result})
         except Exception as exc:
             errors.append({"mob":spr.stem,"error":str(exc)})
     return summarize_results(results, errors, len(mobs))
 
 
-def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):
-    """Creación desde cero usando una plantilla oficial como referencia estructural ACT.
-
-    La identidad y las imágenes del nuevo mob proceden de sus propias referencias;
-    el SPR/ACT oficial aporta únicamente el número de acciones, sus frames e intervalos.
-    """
+def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False,
+                    official_template_pair=None, size_info=None, calibration=None, classification=None):
+    """Creación por nombre; utiliza el mismo motor que NUEVO DESDE PLANTILLA."""
     if not official_template_pair:
-        raise ValueError("Selecciona una plantilla SPR/ACT oficial para definir la estructura del nuevo mob.")
-    return _process_from_references(
-        name, Path(root).resolve(), "_NEW", "PREPARACION", progress,
-        overwrite=overwrite, output_name=output_name,
-        template_pair=official_template_pair, force_refresh=force_refresh,
-    )
+        raise ValueError("Selecciona una plantilla SPR/ACT para definir la animación.")
+    root=Path(root).resolve()
+    if size_info is None or calibration is None:
+        # API histórica sin escalado; la interfaz siempre aporta tamaño real.
+        return _process_from_references(name,root,"_NEW","PREPARACION",progress,
+                    overwrite=overwrite,output_name=output_name,template_pair=official_template_pair,
+                    force_refresh=force_refresh)
+    out=_safe_folder(output_name) if output_name else _safe_folder(name)+"_NEW"
+    return _visual_at_real_size(lambda stage:_process_from_references(
+            name,root,"_NEW","PREPARACION",progress,output_name=out,
+            template_pair=official_template_pair,force_refresh=force_refresh,
+            output_dir=stage,classification=classification),
+        out,root,size_info,calibration,progress,overwrite)
+
+
+def process_image_mob(name,root,source,source_type,authorized,size_info,calibration,
+                     official_template_pair,classification=None,output_name=None,overwrite=False,progress=None):
+    """Importa material de uso autorizado y genera por el mismo motor visual."""
+    refs=import_visual_reference(name,root,source,source_type,authorized)
+    out=_safe_folder(output_name) if output_name else _safe_folder(name)+"_NEW"
+    return _visual_at_real_size(lambda stage:_process_from_references(
+            name,root,"_NEW","PREPARACION",progress,output_name=out,
+            template_pair=official_template_pair,reference_result=refs,
+            output_dir=stage,classification=classification),
+        out,root,size_info,calibration,progress,overwrite)
+
 
 def process_all_mobs(mobs, root, progress=None):
     """Procesa mobs existentes con el escalado SPR/ACT automático 2x original.

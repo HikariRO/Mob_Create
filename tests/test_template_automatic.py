@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 
 from PIL import Image, ImageDraw
-from bulk_processor import discover_official_templates, process_mob_from_template, process_template_at_real_size, process_template_batch, _extract_act_sequences
+from bulk_processor import discover_official_templates, process_mob_from_template, process_mob_from_local_poses, process_template_at_real_size, process_template_batch, _extract_act_sequences
 from mob_profiles import load_profiles, select_mob_template, classify_mob
 from hikariro_toolkit import parse_act, read_spr, write_spr, indexed_image
 from template_builder import build_template_pair, _spr_encoding, _trim_pose
@@ -106,7 +106,7 @@ class AutomaticTemplateTests(unittest.TestCase):
                 patch("bulk_processor.search_spriters_resource",side_effect=AssertionError("network")), \
                 patch("bulk_processor.fetch_static_pokemon_references",side_effect=AssertionError("network")):
             before=(self.fixture.read_bytes(),self.fixture.with_suffix(".act").read_bytes())
-            result=process_mob_from_template(self.fixture,self.fixture.with_suffix(".act"),tmp,
+            result=process_mob_from_local_poses(self.fixture,self.fixture.with_suffix(".act"),tmp,
                                              official_template_pair=selection["pair"], classification=selection)
             self.assertEqual(result["reference_source_type"],"local_existing_spr_act")
             self.assertEqual(result["classification"]["template"],"cramp")
@@ -127,6 +127,12 @@ class AutomaticTemplateTests(unittest.TestCase):
         selection=select_mob_template(self.fixture.stem,self.templates,self.profiles)
         calibration=load_real_size_calibration(ROOT)
         with tempfile.TemporaryDirectory() as tmp:
+            from visual_references import import_visual_reference
+            art=Path(tmp)/"original_art.png"
+            canvas=Image.new("RGBA",(64,64),(0,0,0,0))
+            ImageDraw.Draw(canvas).ellipse((12,8,50,52), fill=(240,60,120,255))
+            canvas.save(art)
+            import_visual_reference(self.fixture.stem,tmp,str(art),"pc",True)
             result=process_template_at_real_size(
                 self.fixture,self.fixture.with_suffix(".act"),tmp,{"height_cm":70,"source":"test"},
                 calibration,official_template_pair=selection["pair"],classification=selection)
@@ -138,9 +144,11 @@ class AutomaticTemplateTests(unittest.TestCase):
             self.assertEqual(result["act_frames"],600)
             self.assertEqual(Path(result["output_spr"]).parent.resolve(),(Path(tmp)/"RESULTADOS").resolve())
             self.assertEqual(Path(result["output_spr"]).stat().st_size,result["template_structure"]["spr_bytes"])
-            report=Path(result["reference_folder"]).parent/"PROCESAMIENTO_REFERENCIA.json"
+            report=Path(result["generation_report_path"])
             saved=json.loads(report.read_text())
             self.assertEqual(saved["scaling"]["target_height_cm"],70)
+            self.assertFalse(saved["source_original_pixels_used"])
+            self.assertEqual(saved["reference_source_type"],"user_authorized_image")
             self.assertEqual(saved["output_spr"],result["output_spr"])
 
     def test_missing_height_and_failed_scaling_do_not_publish_raw_sprite(self):

@@ -4,6 +4,8 @@ La validación de SPR/ACT nunca equivale a una prueba visual dentro del cliente.
 Las secuencias transferidas localmente requieren esa revisión aunque sean válidas.
 """
 from pathlib import Path
+from html import unescape
+import re
 
 
 def result_status(report):
@@ -137,6 +139,20 @@ def item_report(item):
             if template.get("spr_version"):
                 parts.append(template["spr_version"])
             lines.append("  " + " · ".join(parts))
+    reference = item.get("selected_reference") or {}
+    if reference:
+        def plain(value):
+            return " ".join(unescape(re.sub(r"<[^>]*>", "", str(value))).split())
+        lines.append(f"  Referencia gráfica: {plain(reference.get('title',''))} · "
+                     f"licencia: {plain(reference.get('license','sin especificar'))}")
+        if reference.get("artist"):
+            lines.append("  Autor: " + plain(reference["artist"]))
+        if reference.get("source_url"):
+            lines.append("  Fuente: " + plain(reference["source_url"]))
+        if reference.get("license_url"):
+            lines.append("  URL de licencia: " + plain(reference["license_url"]))
+        if item.get("source_original_pixels_used") is False:
+            lines.append("  No se han reutilizado los píxeles de ENTRADA.")
     before = item.get("spr_dimensions_before")
     after = item.get("spr_dimensions_after")
     if before and after:
