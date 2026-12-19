@@ -12,7 +12,7 @@ from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences
 from size_scaler import scale_pair_to_real_height
-from creator import pokemon_height_cm
+from creator import lookup_character_height
 ROOT=Path(__file__).resolve().parent.parent
 IN_DIR=ROOT/'ENTRADA'; OUT_DIR=ROOT/'RESULTADOS'; PROJECT_DIR=ROOT/'PROYECTOS'
 BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa'; MUTED='#9bb0bf'; GREEN='#27835f'; GOLD='#c49a46'
@@ -234,26 +234,25 @@ class App:
   return choice.get()
 
  def real_size_settings(self,names):
-  messagebox.showinfo('Calibración nativa','Selecciona un personaje humano nativo del cliente HikariRO. No uses capturas de pantalla. Se medirá su SPR/ACT directamente.')
-  reference_spr=filedialog.askopenfilename(title='SPR humano nativo de referencia',initialdir=str(ROOT),filetypes=[('SPR','*.spr')])
-  if not reference_spr:return None
-  reference_act=filedialog.askopenfilename(title='ACT correspondiente al humano',initialdir=str(Path(reference_spr).parent),filetypes=[('ACT','*.act')])
-  if not reference_act:return None
-  if Path(reference_spr).stem.casefold()!=Path(reference_act).stem.casefold():
-   if not messagebox.askyesno('Pares distintos','Los nombres SPR y ACT no coinciden. ¿Seguro que pertenecen al mismo personaje?'):return None
-  ref_cm=simpledialog.askfloat('Altura de referencia','Altura real del personaje humano de referencia (cm):',initialvalue=170,minvalue=50,maxvalue=250,parent=self.root)
-  if ref_cm is None:return None
-  heights={}
+  """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
+  sizes={}
   for name in names:
-   try: height=pokemon_height_cm(name)
+   info=None
+   try:
+    self._log(f'Consultando altura física online de {name}...')
+    info=lookup_character_height(name,progress=self._log)
    except Exception as exc:
-    self._log(f'{name}: no se pudo consultar la altura online ({exc}).')
-    height=None
-   if height is None:
-    height=simpledialog.askfloat('Altura del mob',f'No hay una altura online fiable para «{name}». Introduce su altura corporal en cm:',minvalue=1,maxvalue=3000,parent=self.root)
+    self._log(f'{name}: consulta online no disponible ({exc}).')
+   if info is None:
+    height=simpledialog.askfloat(
+     'Altura del mob',
+     f'No se encontró una altura física verificable para «{name}».\\nIntroduce su altura corporal en cm:',
+     minvalue=1,maxvalue=3000,parent=self.root)
     if height is None:return None
-   heights[name]=height
-  return {'reference_spr':reference_spr,'reference_act':reference_act,'reference_height_cm':ref_cm,'heights':heights}
+    info={'height_cm':height,'source':'manual','source_url':'','matched_name':name,'confidence':'user_supplied'}
+   sizes[name]=info
+   self._log(f"{name}: {info['height_cm']} cm · fuente: {info['source']}.")
+  return {'sizes':sizes}
 
  def one(self):
   sel=self.tree.selection()
@@ -277,8 +276,9 @@ class App:
    name=f'{spr.stem}_REAL'
    if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
     messagebox.showwarning('Salida existente',f'Ya existe {name} en RESULTADOS. Renombra o mueve esa salida antes de continuar.');return
-   self.start(f'Escalando {spr.stem} a tamaño real calibrado...',lambda:scale_pair_to_real_height(
-    spr,act,ROOT,settings['heights'][spr.stem],settings['reference_spr'],settings['reference_act'],settings['reference_height_cm'],
+   self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
+    spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
+    size_info=settings['sizes'][spr.stem],
     progress=lambda m:self.q.put(('progress',m)),output_name=name))
   else:
    name=f'{spr.stem}_TEMPLATE'
@@ -314,7 +314,8 @@ class App:
     results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
     for index,(spr,act) in enumerate(valid,1):
      try:
-      result=scale_pair_to_real_height(spr,act,ROOT,settings['heights'][spr.stem],settings['reference_spr'],settings['reference_act'],settings['reference_height_cm'],
+      result=scale_pair_to_real_height(spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
+       size_info=settings['sizes'][spr.stem],
        progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_REAL',overwrite=True)
       results.append({'mob':spr.stem,**result})
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
