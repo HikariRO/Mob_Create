@@ -22,7 +22,7 @@ class RealSizeScalingTests(unittest.TestCase):
                 size_info={"source":"test","height_cm":170},
             )
             self.assertAlmostEqual(result["scaling"]["factor"], 2.0, places=3)
-            self.assertEqual(result["scaling"]["method"], "existing_generated_scale_relative_height")
+            self.assertEqual(result["scaling"]["method"], "direct_spr_frame_scaling_preserve_act")
             self.assertEqual(result["scaling"]["size_lookup"]["source"], "test")
             output_spr = root / "RESULTADOS" / "Poke_001_Bulbizarre.spr"
             output_act = root / "RESULTADOS" / "Poke_001_Bulbizarre.act"
