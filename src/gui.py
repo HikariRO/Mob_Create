@@ -315,8 +315,13 @@ class App:
       if missing: self._log(f"    Acciones ausentes: {missing}")
       if empty: self._log('    Acciones vacías: '+', '.join(map(str,empty)))
       if item.get('direction_fallbacks'): self._log(f"    Direcciones con fallback: {len(item['direction_fallbacks'])}")
-     for err in res.get('errors',[]): self._log(f"  ERROR {err.get('mob',err.get('file','?'))}: {err['error']}")
-     messagebox.showinfo('Reconstrucción masiva',msg+'\\n\\nConsulta PROYECTOS/<mob>/RECONSTRUCCION_LOCAL/PROCESAMIENTO_MASIVO.json para el detalle.')
+     for err in res.get('errors',[]):
+      label=err.get('mob',err.get('file','?'))
+      self._log(f"  ERROR {label}: {err['error']}")
+      report_lines.append(f"ERROR {label}: {err['error']}")
+     self.last_report_text='\\n'.join(report_lines)
+     self.copy_report_btn.configure(state='normal')
+     messagebox.showinfo('Reconstrucción masiva',msg+'\\n\\nPulsa COPIAR INFORME para copiar el resumen y el detalle de cada mob.')
      self.refresh()
     elif isinstance(res,dict) and res.get('searched') is not None:
      msg=(f"Lote terminado: {res['searched']} mobs revisados; {res['successful']} con referencias; "
