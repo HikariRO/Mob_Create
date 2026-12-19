@@ -8,7 +8,7 @@ La operación **TAMAÑO REAL** no solicita SPR/ACT de personaje humano ni usa p�
 2. Para Pokémon identificados por número/nombre, consulta PokéAPI (altura en decímetros).
 3. Para otras criaturas, consulta Wikidata y solo acepta una altura física asociada a una entidad cuyo nombre coincide. Si no encuentra una medida fiable, permite introducir centímetros manualmente.
 4. También conserva las estimaciones de referencia aportadas al proyecto: Arch Mage 170 cm, Cardinal/Arch Bishop 168 cm y Deep Sea Sedora 128 cm. Estas estimaciones tienen incertidumbre aproximada de ±5–15% y se identifican como estimaciones, no como medidas oficiales.
-5. La escala base que ya genera Mob_Create representa 170 cm. Se aplica el factor `altura_encontrada_cm / 170` sobre todos los frames extraídos del SPR/ACT de entrada. Se mantienen el número de acciones y sus intervalos ACT.
+5. La escala base de Mob_Create aplica el escalado 2x; dentro de esa escala, 170 cm es la referencia neutral. Se aplica el factor `2 × altura_encontrada_cm / 170` sobre todos los frames extraídos del SPR/ACT de entrada. Se mantienen el número de acciones y sus intervalos ACT.
 6. La salida se guarda como `*_REAL.spr` + `*_REAL.act`; la fuente, altura y factor quedan en `PROYECTOS/CREAR_<nombre>/ESCALADO_TAMANO_REAL.json`.
 
 **Importante:** rAthena y bases de datos como Divine Pride publican la categoría de tamaño Small/Medium/Large para reglas de juego; esa categoría no es una altura en centímetros y no se convierte automáticamente a una medida física. La altura base de 170 cm es el patrón de escala del generador, no una equivalencia universal de píxeles SPR. Validar en el cliente Ragnarok Online.
