@@ -545,6 +545,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "prepared_png_folder": str(source),
         "reference_preparation": prepared,
         "generation_method": "automatic_identity_resolved_reference_pipeline",
+        "created_without_template": not bool(template_report),
+        "created_with_template": bool(template_report),
         "reference_source_type": refs.get("source_type", "wikimedia_commons_ranked"),
         "resolved_identity": refs.get("canonical_name") or refs.get("clean_name"),
         "pokemon_id": refs.get("pokemon_id"),
