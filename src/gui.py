@@ -270,7 +270,10 @@ class App:
    if typ=='progress':
     self.status.configure(text=res); self._log(res)
    elif typ=='error':
-    self.busy=False; self.progress.stop(); self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res); messagebox.showerror('Error',res)
+    self.busy=False; self.progress.stop(); self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res)
+    self.last_report_text=self.log.get('1.0','end-1c')
+    self.copy_report_btn.configure(state='normal')
+    messagebox.showerror('Error',res)
    elif typ=='ok':
     self.busy=False; self.progress.stop()
     if isinstance(res,dict) and res.get('mob_preview'):
@@ -348,6 +351,10 @@ class App:
       if av:
        self._log(f"Animación de salida: {av.get('animation_status')} · {len(av.get('static_actions',[]))} acciones estáticas · {len(av.get('empty_actions',[]))} vacías.")
      self.refresh()
+    # Dejar copiable el registro de cualquier operación individual o auxiliar.
+    if not (isinstance(res,dict) and res.get('total') is not None and res.get('results') is not None):
+     self.last_report_text=self.log.get('1.0','end-1c')
+    self.copy_report_btn.configure(state='normal')
   except queue.Empty: pass
   self.root.after(120,self.poll)
  def _log(self,msg):
