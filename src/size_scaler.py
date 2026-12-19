@@ -13,17 +13,17 @@ from mob_builder import create_from_pngs
 
 
 def _body_height(folder: Path) -> int:
-    """Altura opaca máxima de las poses del primer slot ACT, sin armas inferidas."""
-    paths = sorted((folder / "action_000").glob("*.png"))
+    """Mediana de alturas opacas entre todos los frames para reducir efectos puntuales."""
+    import statistics
     heights = []
-    for path in paths:
+    for path in sorted(folder.glob("action_*/*.png")):
         with Image.open(path) as opened:
             bbox = opened.getchannel("A").getbbox()
             if bbox:
                 heights.append(bbox[3] - bbox[1])
     if not heights:
-        raise ValueError("El primer slot ACT no contiene una pose visible para medir la altura.")
-    return max(heights)
+        raise ValueError("El ACT no contiene ninguna pose visible que permita medir la altura.")
+    return max(1, round(statistics.median(heights)))
 
 
 def _scale_frames(source: Path, factor: float, progress=None):
@@ -101,7 +101,7 @@ def scale_pair_to_real_height(spr_path, act_path, root, target_height_cm,
                 "reference_actions": reference_report["source_actions"],
                 "source_actions": mob_report["source_actions"],
                 "source_canvas": mob_report["canvas"],
-                "warning": "Escala relativa validada estructuralmente; verificar visualmente en cliente RO y a zoom neutro.",
+                "warning": "La mediana reduce efectos puntuales, pero no separa automáticamente armas ni accesorios; verificar el contorno corporal y el resultado en cliente RO a zoom neutro.",
             },
         }
         project = root / "PROYECTOS" / f"CREAR_{name}"
