@@ -335,9 +335,13 @@ class BulkProcessorTests(unittest.TestCase):
         names = {item["name"] for item in templates if not item.get("error")}
         self.assertIn("poporing", names)
         poporing = next(item for item in templates if item["name"] == "poporing")
+        self.assertEqual(poporing["type"], "MOB")
         self.assertEqual(poporing["actions"], 72)
         self.assertEqual(len(poporing["frame_counts"]), 72)
         self.assertGreater(poporing["total_frames"], 0)
+        npc = next(item for item in templates if item["name"] == "1_f_01")
+        self.assertEqual(npc["type"], "NPC")
+        self.assertGreater(npc["actions"], 0)
 
     def test_template_mapping_pads_real_sequences_to_exact_act_frame_count(self):
         with tempfile.TemporaryDirectory() as tmp:
