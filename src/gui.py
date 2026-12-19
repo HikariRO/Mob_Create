@@ -10,7 +10,7 @@ from hikariro_toolkit import process_pair
 from creator import search_web_references, search_all_mob_references
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
-from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences, discover_official_templates
+from bulk_processor import process_all_mobs, process_new_mob, process_mob_from_template, _extract_act_sequences, discover_official_templates, default_official_template
 from size_scaler import scale_pair_to_real_height
 from creator import lookup_character_height
 ROOT=Path(__file__).resolve().parent.parent
@@ -309,36 +309,66 @@ class App:
    self._log(f"{name}: {info['height_cm']} cm · fuente: {info['source']}.")
   return {'sizes':sizes}
 
- def choose_official_template(self):
-  """Permite elegir qué mob oficial aporta la estructura ACT."""
+ def choose_official_template(self, default_archetype="melee"):
+  """Permite elegir plantilla y preselecciona la adecuada al arquetipo."""
   templates=[item for item in discover_official_templates(ROOT) if not item.get('error')]
   if not templates:
    messagebox.showerror('Sin plantillas oficiales','No se han encontrado parejas SPR/ACT válidas en PLANTILLAS_MOB o PLANTILLAS_NPC.')
    return None
-  # La opción automática prioriza el ACT con más acciones y, después, más frames.
-  automatic=max(templates,key=lambda item:(item.get('type') == 'MOB', item['actions'], item['total_frames'], item['visible_frames']))
   win=tk.Toplevel(self.root); win.title('Plantilla oficial de animación'); win.configure(bg=PANEL)
-  win.geometry('560x430'); win.resizable(False,False); win.transient(self.root); win.grab_set()
+  win.geometry('590x490'); win.resizable(False,False); win.transient(self.root); win.grab_set()
   selected={'pair':None}
-  self.lab(win,'Selecciona el mob oficial que aportará la estructura SPR/ACT',12,'white',True).pack(anchor='w',padx=16,pady=(14,6))
-  self.lab(win,'El personaje conserva su identidad; la plantilla aporta la estructura de acciones, fotogramas e intervalos ACT, no sus imágenes.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
-  rows=[]
-  auto_label=f"Automática — [{automatic.get('type', 'MOB')}] {automatic['name']} ({automatic['actions']} acciones · {automatic['total_frames']} frames)"
-  rows.append((auto_label,automatic))
-  for item in sorted(templates,key=lambda value:value['name'].casefold()):
-   label=f"[{item.get('type', 'MOB')}] {item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} acciones con contenido"
-   rows.append((label,item))
+  self.lab(win,'Selecciona el patrón de movimiento del mob',12,'white',True).pack(anchor='w',padx=16,pady=(14,6))
+  self.lab(win,'La selección predeterminada cambia según el tipo de locomoción/ataque. Puedes sustituirla manualmente.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
+  archetypes={
+   'Cuerpo a cuerpo — Raydric':'melee',
+   'Ataque a distancia — Raydric Archer':'ranged',
+   'Saltos / slime — Poporing':'jumping',
+   'Elegir plantilla manualmente':'manual',
+  }
+  reverse={value:key for key,value in archetypes.items()}
+  archetype_var=tk.StringVar(value=reverse.get(default_archetype,reverse['melee']))
+  selector=tk.Frame(win,bg=PANEL); selector.pack(fill='x',padx=16,pady=(0,8))
+  self.lab(selector,'Arquetipo:',9,MUTED,True).pack(side='left',padx=(0,8))
+  combo=ttk.Combobox(selector,textvariable=archetype_var,values=list(archetypes),state='readonly',width=39)
+  combo.pack(side='left',fill='x',expand=True)
+  default_label=tk.Label(win,text='',bg=PANEL,fg='#a9d8d8',font=('Segoe UI',9,'bold'),anchor='w')
+  default_label.pack(fill='x',padx=16,pady=(0,6))
+  rows=sorted(templates,key=lambda value:(value.get('type')!='MOB',value['name'].casefold()))
   listing=tk.Listbox(win,bg='#0c1520',fg=TEXT,selectbackground=TEAL,selectforeground='white',
-   relief='flat',bd=0,font=('Segoe UI',10),height=13,exportselection=False)
-  for label,_ in rows: listing.insert('end',label)
-  listing.pack(fill='both',expand=True,padx=16,pady=8); listing.selection_set(0); listing.activate(0)
-  note=tk.Label(win,text='Se respetan los recuentos por acción. Si una fuente tiene menos poses reales, se reutilizan poses para completar el número de frames, pero no se inventa movimiento.',wraplength=520,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
+   relief='flat',bd=0,font=('Segoe UI',10),height=12,exportselection=False)
+  for item in rows:
+   label=f"[{item.get('type','MOB')}] {item['name']} — {item['actions']} acciones · {item['total_frames']} frames · {item['nonempty_actions']} con contenido"
+   listing.insert('end',label)
+  listing.pack(fill='both',expand=True,padx=16,pady=8)
+  note=tk.Label(win,text='La plantilla aporta estructura de acciones, direcciones, fotogramas e intervalos ACT; no se copian sus imágenes. La transferencia actual todavía no reconstruye articulaciones anatómicas.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
   note.pack(fill='x',padx=16,pady=6)
+  def apply_default(*_):
+   archetype=archetypes[archetype_var.get()]
+   if archetype=='manual':
+    listing.selection_clear(0,'end')
+    default_label.configure(text='Selección manual: elige una plantilla de la lista.')
+    return
+   item=default_official_template(templates,archetype)
+   listing.selection_clear(0,'end')
+   if item is None:
+    default_label.configure(text='No se encontró la plantilla predeterminada requerida. Elige otra manualmente.',fg='#e0b46a')
+    return
+   index=next((i for i,row in enumerate(rows) if row['spr']==item['spr'] and row['act']==item['act']),None)
+   if index is None:
+    default_label.configure(text='No se pudo localizar la plantilla predeterminada. Elige otra manualmente.',fg='#e0b46a')
+    return
+   listing.selection_set(index); listing.activate(index); listing.see(index)
+   default_label.configure(text=f"Predeterminada: {item['name']} ({item['actions']} acciones · {item['total_frames']} frames). Puedes cambiarla en la lista.")
+  combo.bind('<<ComboboxSelected>>',apply_default)
+  apply_default()
   buttons=tk.Frame(win,bg=PANEL); buttons.pack(fill='x',padx=16,pady=(4,14))
   def accept():
    selection=listing.curselection()
-   if not selection:return
-   item=rows[selection[0]][1]
+   if not selection:
+    messagebox.showwarning('Plantilla necesaria','Selecciona una plantilla válida antes de continuar.',parent=win)
+    return
+   item=rows[selection[0]]
    selected['pair']=(item['spr'],item['act'])
    win.destroy()
   self.btn(buttons,'Usar esta plantilla',accept,TEAL).pack(side='left')
