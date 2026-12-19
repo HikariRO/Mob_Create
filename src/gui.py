@@ -91,7 +91,7 @@ class App:
   except Exception:
    pass
 
-  def existing_ui(self):
+ def existing_ui(self):
   p=self.tab_existing
   top=tk.Frame(p,bg=BG); top.pack(fill='x',pady=(6,5))
   self.lab(top,'Sprites SPR + ACT detectados en ENTRADA',16,'white',True).pack(side='left')
