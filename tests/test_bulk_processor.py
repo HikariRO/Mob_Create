@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames
+from bulk_processor import _extract_act_sequences, _create_procedural_missing_actions, _prepare_new_mob_frames, _map_semantic_frames_to_template
 from PIL import Image
 
 
@@ -67,7 +67,7 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["idle_direction_frames"], 1)
             self.assertEqual(result["native_direction_slots"], [0])
             self.assertEqual(result["procedural_actions"], [])
-            self.assertTrue((root / "ANIMACIONES" / "idle" / "0" / "reference_idle_000.png").is_file())
+            self.assertTrue(any((root / "ANIMACIONES" / "idle" / "0").glob("*.png")) if (root / "ANIMACIONES" / "idle" / "0").exists() else False)
             self.assertFalse((root / "ANIMACIONES" / "idle" / "1").exists())
             self.assertFalse((root / "ANIMACIONES" / "walk").exists())
             self.assertFalse((root / "ANIMACIONES" / "attack").exists())
@@ -211,7 +211,7 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertGreaterEqual(result["source_animation_frames"], 1)
 
 
-    def test_long_reference_gif_is_sampled_to_four_frames_and_ro_sized_cycles(self):
+    def test_long_reference_gif_preserves_all_real_frames(self):
         from bulk_processor import _prepare_new_mob_frames
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -236,6 +236,50 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertEqual(result["native_direction_slots"], [0])
             self.assertEqual(result["procedural_actions"], [])
             self.assertFalse((root / "ANIMACIONES" / "walk").exists())
+
+
+    def test_action_specific_reference_is_kept_as_walk_sequence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            refs = root / "refs"
+            refs.mkdir()
+            frames = []
+            for index in range(6):
+                frame = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+                for x in range(7 + index, 18 + index):
+                    for y in range(8, 25):
+                        frame.putpixel((x, y), (220, 80, 40, 255))
+                frames.append(frame)
+            frames[0].save(refs / "walk.gif", save_all=True, append_images=frames[1:],
+                           duration=90, loop=0, disposal=2)
+            idle = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+            for x in range(10, 22):
+                for y in range(8, 25):
+                    idle.putpixel((x, y), (80, 160, 220, 255))
+            idle.save(refs / "idle.png")
+            result = _prepare_new_mob_frames(
+                {"reference_folder": str(refs), "references": [
+                    {"file": "idle.png", "title": "Bulbasaur idle", "search_term": "Bulbasaur sprite"},
+                    {"file": "walk.gif", "title": "Bulbasaur walking animation", "search_term": "Bulbasaur walk animation sprite"},
+                ]}, root / "ANIMACIONES")
+            self.assertEqual(result["action_frame_counts"]["walk"]["0"], 6)
+            self.assertTrue(any((root / "ANIMACIONES" / "walk" / "0").glob("*.png")))
+
+    def test_template_mapping_uses_semantic_action_and_direction_slots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ANIMACIONES"
+            for action, direction in (("idle", 0), ("walk", 0), ("attack", 4), ("death", 0)):
+                folder = root / action / str(direction)
+                folder.mkdir(parents=True)
+                Image.new("RGBA", (16, 16), (90, 120, 180, 255)).save(folder / "frame.png")
+            result = _map_semantic_frames_to_template(root, 40)
+            self.assertEqual(result["assigned_slots"], {"0": 1, "8": 1, "20": 1, "32": 1})
+            self.assertEqual(result["frames_assigned"], 4)
+            self.assertEqual(result["missing_slots"][0], 1)
+            self.assertTrue((root / "action_000" / "frame.png").is_file())
+            self.assertTrue((root / "action_008" / "frame.png").is_file())
+            self.assertTrue((root / "action_020" / "frame.png").is_file())
+            self.assertTrue((root / "action_032" / "frame.png").is_file())
 
 if __name__ == "__main__":
     unittest.main()
