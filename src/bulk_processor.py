@@ -415,7 +415,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
     # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
     refs = fetch_static_pokemon_references(clean_name, root, progress=progress)
-    web_refs = search_web_references(clean_name, root, limit=30, progress=progress)
+    web_refs = search_web_references(clean_name, root, limit=30, progress=progress, manifest_name='REFERENCIAS_WEB.json')
     ranked = sorted(
         ((_reference_relevance(clean_name, record), record) for record in web_refs.get("references", [])),
         key=lambda item: item[0], reverse=True,
