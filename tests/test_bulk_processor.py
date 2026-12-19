@@ -72,49 +72,62 @@ class BulkProcessorTests(unittest.TestCase):
             self.assertFalse((root / "ANIMACIONES" / "walk").exists())
             self.assertFalse((root / "ANIMACIONES" / "attack").exists())
 
-    def test_existing_mob_pipeline_extracts_original_act_and_preserves_action_count(self):
+    def test_existing_mob_pipeline_uses_original_2x_spr_act_processor(self):
         from unittest.mock import patch
         from bulk_processor import process_all_mobs
         with tempfile.TemporaryDirectory() as tmp:
-            spr = Path(tmp) / "Poporing.spr"
-            act = Path(tmp) / "Poporing.act"
+            root = Path(tmp)
+            spr = root / "Poporing.spr"
+            act = root / "Poporing.act"
             spr.write_bytes(b"spr")
             act.write_bytes(b"act")
-            extraction = {"source_actions": 72, "extracted_frames": 180, "empty_actions": [], "action_intervals": [4.0] * 72}
-            generated = {"output_spr": "new.spr", "output_act": "new.act",
-                         "animation_complete": True, "act_actions": 72, "act_frames": 180,
-                         "animation_validation": {"action_count": 72, "invalid_sprite_references": []}}
-            with patch("bulk_processor._extract_act_sequences", return_value=extraction) as extract:
-                with patch("bulk_processor.create_from_pngs", return_value=generated) as build:
-                    result = process_all_mobs([(spr, act)], Path(tmp))
+            report = {
+                "factor": 2,
+                "act_actions": 72,
+                "act_frames": 180,
+                "spr_dimensions_before": [[32, 40]],
+                "spr_dimensions_after": [[64, 80]],
+            }
+            validation = {
+                "action_count": 72,
+                "total_frames": 180,
+                "invalid_sprite_references": [],
+                "static_actions": [],
+                "empty_actions": [],
+            }
+            with patch("hikariro_toolkit.process_pair", return_value=report) as process:
+                with patch("bulk_processor.analyze_pair", return_value=validation):
+                    result = process_all_mobs([(spr, act)], root)
+            process.assert_called_once()
+            self.assertEqual(process.call_args.args[:3], (spr, act, root.resolve()))
+            item = result["results"][0]
+            self.assertEqual(item["factor"], 2)
+            self.assertEqual(item["spr_dimensions_after"], [[64, 80]])
+            self.assertTrue(item["output_integrity"]["valid"])
             self.assertEqual(result["processed"], 1)
-            self.assertEqual(extract.call_args.args[0], spr)
-            self.assertEqual(extract.call_args.args[1], act)
-            self.assertEqual(build.call_args.args[2], "Poporing")
-            self.assertTrue(build.call_args.kwargs["overwrite"])
-            self.assertEqual(result["results"][0]["source_actions_preserved"], 72)
-            self.assertTrue(result["results"][0]["source_original_animation_used"])
-            self.assertTrue(result["results"][0]["output_integrity"]["valid"])
 
-    def test_existing_mob_is_incomplete_when_rebuilt_act_loses_actions_or_frames(self):
+    def test_existing_mob_is_incomplete_when_scaled_output_integrity_fails(self):
         from unittest.mock import patch
         from bulk_processor import process_all_mobs
         with tempfile.TemporaryDirectory() as tmp:
-            spr = Path(tmp) / "Poporing.spr"
-            act = Path(tmp) / "Poporing.act"
+            root = Path(tmp)
+            spr = root / "Poporing.spr"
+            act = root / "Poporing.act"
             spr.write_bytes(b"spr")
             act.write_bytes(b"act")
-            extraction = {"source_actions": 72, "extracted_frames": 180,
-                          "empty_actions": [], "action_intervals": [4.0] * 72}
-            generated = {"output_spr": "new.spr", "output_act": "new.act",
-                         "animation_complete": True, "act_actions": 71, "act_frames": 179,
-                         "animation_validation": {"action_count": 71, "invalid_sprite_references": []}}
-            with patch("bulk_processor._extract_act_sequences", return_value=extraction):
-                with patch("bulk_processor.create_from_pngs", return_value=generated):
-                    result = process_all_mobs([(spr, act)], Path(tmp))
+            report = {"factor": 2, "act_actions": 71, "act_frames": 179}
+            validation = {
+                "action_count": 72,
+                "total_frames": 180,
+                "invalid_sprite_references": [3],
+                "static_actions": [],
+                "empty_actions": [],
+            }
+            with patch("hikariro_toolkit.process_pair", return_value=report):
+                with patch("bulk_processor.analyze_pair", return_value=validation):
+                    result = process_all_mobs([(spr, act)], root)
             item = result["results"][0]
             self.assertFalse(item["output_integrity"]["valid"])
-            self.assertEqual(len(item["output_integrity"]["issues"]), 3)
             self.assertFalse(item["animation_complete"])
             self.assertEqual(result["incomplete"], 1)
             self.assertEqual(result["errors"], [])
