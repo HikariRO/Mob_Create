@@ -342,6 +342,22 @@ class App:
   win.wait_window()
   return choice.get(), refresh_refs.get()
 
+ def choose_real_size_mode(self):
+  """Elige entre conservar el SPR/ACT y escalarlo o reconstruirlo antes."""
+  win=tk.Toplevel(self.root); win.title('Tamaño real · modo de generación')
+  win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
+  choice=tk.StringVar(value='')
+  self.lab(win,'¿Cómo quieres obtener el mob a tamaño real?',12,'white',True).pack(anchor='w',padx=18,pady=(16,8))
+  self.lab(win,'Puedes conservar la animación original o reconstruir el SPR/ACT usando referencias y una plantilla oficial.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
+  def finish(value):
+   choice.set(value); win.destroy()
+  self.btn(row,'ESCALAR SPR/ACT EXISTENTE A TAMAÑO REAL',lambda:finish('scale'),'#456078').pack(fill='x',padx=6,pady=4)
+  self.btn(row,'GENERAR SPR/ACT DESDE CERO A TAMAÑO REAL',lambda:finish('generate'),GREEN).pack(fill='x',padx=6,pady=4)
+  tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
+  win.wait_window()
+  return choice.get()
+
  def real_size_settings(self,names,force_refresh=False):
   """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
   sizes={}
@@ -446,15 +462,30 @@ class App:
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
   elif mode=='real':
+   real_mode=self.choose_real_size_mode()
+   if not real_mode:return
+   official_template=None
+   if real_mode=='generate':
+    official_template=self.choose_official_template()
+    if not official_template:return
    settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs)
    if not settings:return
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
    if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla conservando el nombre original? El archivo de ENTRADA no se modifica.'):return
-   self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
-    spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-    size_info=settings['sizes'][spr.stem],
-    progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
+   if real_mode=='scale':
+    self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
+     spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
+     size_info=settings['sizes'][spr.stem],
+     progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
+   else:
+    def generate_real_size():
+     process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),
+      output_name=name,overwrite=overwrite,force_refresh=refresh_refs,official_template_pair=official_template)
+     return scale_pair_to_real_height(OUT_DIR/f'{name}.spr',OUT_DIR/f'{name}.act',ROOT,
+      settings['sizes'][name]['height_cm'],size_info=settings['sizes'][name],
+      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=True)
+    self.start(f'Generando {spr.stem} desde cero y ajustando su escala real...',generate_real_size)
   else:
    official_template=self.choose_official_template()
    if not official_template:return
@@ -483,6 +514,12 @@ class App:
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
   if mode=='real':
+   real_mode=self.choose_real_size_mode()
+   if not real_mode:return
+   official_template=None
+   if real_mode=='generate':
+    official_template=self.choose_official_template()
+    if not official_template:return
    settings=self.real_size_settings([spr.stem for spr,act in valid],force_refresh=refresh_refs)
    if not settings:return
    collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
@@ -491,13 +528,20 @@ class App:
     results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
     for index,(spr,act) in enumerate(valid,1):
      try:
-      result=scale_pair_to_real_height(spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-       size_info=settings['sizes'][spr.stem],
-       progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=spr.stem,overwrite=True)
+      progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}'))
+      if real_mode=='generate':
+       process_mob_from_template(spr,act,ROOT,progress=progress,output_name=spr.stem,
+        overwrite=True,force_refresh=refresh_refs,official_template_pair=official_template)
+       source_spr,source_act=OUT_DIR/f'{spr.stem}.spr',OUT_DIR/f'{spr.stem}.act'
+      else:
+       source_spr,source_act=spr,act
+      result=scale_pair_to_real_height(source_spr,source_act,ROOT,settings['sizes'][spr.stem]['height_cm'],
+       size_info=settings['sizes'][spr.stem],progress=progress,output_name=spr.stem,overwrite=True)
       results.append({'mob':spr.stem,**result})
      except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
     return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
-   self.start(f'Escalando {len(valid)} mobs a tamaño real...',job);return
+   action='generando desde cero y ajustando a tamaño real' if real_mode=='generate' else 'escalando a tamaño real'
+   self.start(f'{action.capitalize()} {len(valid)} mobs...',job);return
   official_template=self.choose_official_template()
   if not official_template:return
   collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
