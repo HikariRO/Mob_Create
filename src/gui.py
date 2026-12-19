@@ -221,6 +221,7 @@ class App:
  def choose_operation(self):
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
+  refresh_refs=tk.BooleanVar(value=False)
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
   self.lab(win,'Elige una sola operación para el mob o para todo el lote.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,14))
@@ -229,18 +230,21 @@ class App:
   self.btn(row,'ESCALADO 2X',lambda:finish('2x'),'#456078').pack(fill='x',padx=6,pady=4)
   self.btn(row,'TAMAÑO REAL',lambda:finish('real'),GREEN).pack(fill='x',padx=6,pady=4)
   self.btn(row,'NUEVO DESDE PLANTILLA',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
+  tk.Checkbutton(win,text='Actualizar referencias online (ignorar caché de PROYECTOS)',variable=refresh_refs,
+   bg=PANEL,fg=TEXT,activebackground=PANEL,activeforeground=TEXT,selectcolor=PANEL2,
+   font=('Segoe UI',9)).pack(anchor='w',padx=18,pady=(0,10))
   tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
   win.wait_window()
-  return choice.get()
+  return choice.get(), refresh_refs.get()
 
- def real_size_settings(self,names):
+ def real_size_settings(self,names,force_refresh=False):
   """Obtiene altura online; si no existe un dato físico, permite introducir cm."""
   sizes={}
   for name in names:
    info=None
    try:
     self._log(f'Consultando altura física online de {name}...')
-    info=lookup_character_height(name,progress=self._log)
+    info=lookup_character_height(name,progress=self._log,root=ROOT,force_refresh=force_refresh)
    except Exception as exc:
     self._log(f'{name}: consulta online no disponible ({exc}).')
    if info is None:
@@ -263,7 +267,7 @@ class App:
    messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.'); return
   if not item[2]:
    messagebox.showerror('Falta ACT','No se encontró el ACT correspondiente en ENTRADA.'); return
-  mode=self.choose_operation()
+  mode,refresh_refs=self.choose_operation()
   if not mode:return
   spr,act=item[1],item[2]
   if mode=='2x':
@@ -271,7 +275,7 @@ class App:
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
   elif mode=='real':
-   settings=self.real_size_settings([spr.stem])
+   settings=self.real_size_settings([spr.stem],force_refresh=refresh_refs)
    if not settings:return
    name=f'{spr.stem}_REAL'
    if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
@@ -285,7 +289,7 @@ class App:
    if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act')):
     messagebox.showwarning('Salida existente',f'Ya existe {name} en RESULTADOS. Renombra o mueve esa salida antes de continuar.');return
    self.start(f'Generando {spr.stem} desde referencias y estructura ACT de su plantilla...',
-    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name))
+    lambda:process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)),output_name=name,force_refresh=refresh_refs))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -306,7 +310,7 @@ class App:
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
   if mode=='real':
-   settings=self.real_size_settings([spr.stem for spr,act in valid])
+   settings=self.real_size_settings([spr.stem for spr,act in valid],force_refresh=refresh_refs)
    if not settings:return
    collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}_REAL.{ext}').exists() for ext in ('spr','act'))]
    if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas _REAL que se reemplazarán. ¿Continuar?'):return
@@ -328,7 +332,7 @@ class App:
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
    for index,(spr,act) in enumerate(valid,1):
     try:
-     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_TEMPLATE',overwrite=True)
+     result=process_mob_from_template(spr,act,ROOT,progress=lambda m:self.q.put(('progress',f'[{index}/{len(valid)}] {m}')),output_name=f'{spr.stem}_TEMPLATE',overwrite=True,force_refresh=refresh_refs)
      results.append({'mob':spr.stem,**result})
     except Exception as exc:errors.append({'mob':spr.stem,'error':str(exc)})
    return {'processed':len(results),'total':len(mobs),'results':results,'errors':errors,'animation_complete':0,'incomplete':len(results)}
