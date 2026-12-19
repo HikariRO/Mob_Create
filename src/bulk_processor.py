@@ -373,7 +373,8 @@ def _map_semantic_frames_to_template(source, action_count, progress=None):
                     path.replace(target_folder / path.name)
                 if files:
                     assigned[str(action_index)] = len(files)
-        import shutil
+    import shutil
+    for action in action_order:
         shutil.rmtree(source / action, ignore_errors=True)
     if progress:
         progress(
