@@ -18,9 +18,9 @@
 
 ### 6.16.4
 - NUEVO DESDE PLANTILLA y CREAR DESDE CERO transfieren ahora los fotogramas visibles de cada acción del ACT seleccionado al personaje nuevo; ya no se limitan a reutilizar las poses de entrada en los primeros slots.
-- La transferencia mide los cambios de escala y centro de cada fotograma compuesto de la plantilla y los aplica a la silueta del nuevo personaje, conservando el índice de acción, la secuencia temporal y el intervalo ACT.
+- La transferencia utiliza flujo óptico denso Farneback para aplicar el movimiento local de cada fotograma de plantilla a los píxeles del personaje nuevo, conservando índices, secuencias e intervalos ACT.
 - Se incluyen todas las acciones con fotogramas visibles, también las acciones especiales de plantillas grandes como Poporing; no se asignan nombres semánticos sin verificar el perfil.
-- El informe identifica el método como transferencia geométrica global 2D. No copia los píxeles de la plantilla ni reconstruye articulaciones anatómicas; la naturalidad debe validarse visualmente en el cliente RO.
+- El informe identifica el método como retargeting 2D por flujo óptico. No copia píxeles de la plantilla ni comprende anatomía; requiere una morfología compatible y validación visual en el cliente RO.
 - Se añade una prueba que verifica que dos acciones de plantilla con geometrías diferentes producen secuencias distintas en el personaje nuevo.
 
 ### 6.16.3
@@ -190,11 +190,11 @@ Durante el procesamiento, Mob_Create consulta el catálogo de Ragnarok Online pa
 ### CREAR DESDE CERO
 Escribe el nombre del mob/personaje y pulsa **PROCESAR MOB**. Antes de generar, selecciona una plantilla oficial de `PLANTILLAS` (o utiliza la opción automática). Si la salida ya existe, pregunta si se debe sobrescribir o guardar con un nombre alternativo. La aplicación primero intenta resolver identificadores conocidos (por ejemplo, `Poke_004_Salameche` como Charmander) y descarga sprites animados/estáticos desde archivos públicos; para otros mobs consulta Wikimedia Commons, puntúa los títulos por coincidencia con el nombre y descarta resultados sin relación. Después prepara PNG con los fotogramas reales disponibles y construye el SPR/ACT usando la estructura del ACT oficial seleccionado.
 
-La plantilla aporta únicamente la estructura: número de acciones, cantidad de frames por acción e intervalos. No se copian sus imágenes, capas anatómicas ni identidad visual al nuevo personaje. Los frames nuevos proceden de las referencias encontradas. Los slots para los que no exista una secuencia real permanecen vacíos y se indican como incompletos; si hay menos poses que frames requeridos, pueden repetirse poses para conservar el conteo, pero esos duplicados no representan movimiento nuevo.
+La plantilla aporta sus índices, secuencias temporales e intervalos ACT. Sus píxeles no se copian: el flujo óptico transfiere los desplazamientos locales a la imagen del personaje nuevo. El resultado depende de la compatibilidad de silueta y no garantiza anatomía natural.
 
 No hay que elegir carpetas ni proporcionar un SPR/ACT de entrada del personaje nuevo; la plantilla oficial se selecciona desde el catálogo local. No se usa IA generativa ni un servicio externo de generación. La descarga de referencias requiere conexión a Internet; el procesamiento de imágenes y la construcción SPR/ACT se realizan localmente.
 
-**Límite visual:** una ilustración estática no contiene vistas reales de ocho direcciones ni poses auténticas de caminar, atacar, recibir daño o morir. El programa ya no simula esos movimientos mediante rotaciones, espejos, escalados o deformaciones 2D: conserva la vista y los fotogramas reales disponibles. Las acciones y direcciones ausentes se rellenan únicamente mediante fallbacks de visualización del ACT y quedan marcadas como incompletas. La selección automática sigue descartando imágenes sin coincidencia textual con el nombre del mob.
+**Límite visual:** una imagen estática no contiene ocho vistas ni poses de combate reales. El retargeting aplica campos de movimiento 2D de una plantilla compatible; no sustituye un modelo anatómico ni genera perspectivas nuevas. Hay que revisar el resultado en el cliente RO.
 
 En `RESULTADOS` se guardan exclusivamente los archivos finales `.spr` y `.act`, listos para copiar al servidor. Los PNG preparados, informes y datos auxiliares quedan en `PROYECTOS`.
 
