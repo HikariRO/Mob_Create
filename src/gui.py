@@ -194,7 +194,9 @@ class App:
   self.start(f'Analizando animaciones de {item[1].stem}...',lambda:{'animation_analysis':True,'report':analyze_pair(item[1],item[2])})
  def process_with_diagnostics(self,spr,act):
   result=process_pair(spr,act,ROOT,progress=lambda m:self.q.put(('progress',m)))
-  result['animation_validation']=analyze_pair(spr,act)
+  output_spr=OUT_DIR/Path(spr).name
+  output_act=OUT_DIR/Path(act).name
+  result['animation_validation']=analyze_pair(output_spr,output_act)
   return result
  def search_selected_refs(self):
   sel=self.tree.selection()
@@ -230,8 +232,8 @@ class App:
   output=OUT_DIR/f'{item[1].stem}.spr'
   if (output.exists() or (OUT_DIR/f'{item[1].stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {item[1].stem}. ¿Quieres reemplazarla? El original de ENTRADA no se modifica.'):
    return
-  self.start(f'Procesando {item[1].stem}: extrayendo todas las acciones del ACT y reconstruyendo SPR + ACT...',
-    lambda:process_all_mobs([(item[1],item[2])],ROOT,progress=lambda m:self.q.put(('progress',m))))
+  self.start(f'Procesando {item[1].stem}: ampliando SPR a 2x y escalando coordenadas ACT...',
+    lambda:self.process_with_diagnostics(item[1],item[2]))
 
  def all(self):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -254,7 +256,7 @@ class App:
    result['errors']=missing_errors+result.get('errors',[])
    result['total']=len(mobs)
    return result
-  self.start(f'Procesando {len(mobs)} mobs: acciones ACT originales, PNG, SPR y ACT...',job)
+  self.start(f'Procesando {len(mobs)} mobs: escalado automático 2x de SPR y coordenadas ACT...',job)
  def start(self,msg,fn):
   if self.busy:return
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
@@ -292,36 +294,26 @@ class App:
       self._log(f"  Acción {action['action']:02d}: {action['frames']} frames, {action['unique_visual_frames']} visuales distintos" + (" · ESTÁTICA" if action['visually_static'] else "") + (" · VACÍA" if action['empty'] else ""))
      messagebox.showinfo('Diagnóstico de animación',msg+'\\n\\nNo se han modificado los archivos.')
     elif isinstance(res,dict) and res.get('total') is not None and res.get('results') is not None:
-     msg=(f"Reconstrucción masiva terminada: {res['processed']}/{res['total']} mobs; "
+     msg=(f"Procesamiento masivo terminado: {res['processed']}/{res['total']} mobs; "
           f"{res.get('animation_complete',0)} completos; {res.get('incomplete',0)} incompletos; "
           f"{len(res.get('errors',[]))} errores.")
-     report_lines=['INFORME DE RECONSTRUCCIÓN MASIVA',msg,'']
+     report_lines=['INFORME DE PROCESAMIENTO MASIVO (ESCALADO 2X)',msg,'']
      self.status.configure(text=msg); self._log(msg)
      for item in res.get('results',[]):
-      ex=item.get('extraction',{})
-      self._log(f"  {item['mob']}: {ex.get('extracted_frames',0)} frames reales · "
-                f"{item.get('reference_count',0)} referencias · "
-                f"{item.get('procedural_action_count',0)} acciones procedurales · "
-                f"{item.get('animation_quality','?')} · "
-                f"{'COMPLETO' if item.get('animation_complete') else 'INCOMPLETO'} · {item.get('new_spr','')}")
-      missing=', '.join(item.get('missing_action_groups',[]))
-      extraction=item.get('extraction',{})
-      empty=extraction.get('empty_actions',item.get('empty_actions',[]))
-      report_lines.append(f"{item['mob']}: {'COMPLETO' if item.get('animation_complete') else 'INCOMPLETO'} · {extraction.get('source_actions',item.get('source_actions_preserved','?'))} acciones · {extraction.get('extracted_frames',0)} frames")
-      report_lines.append(f"  SPR: {item.get('output_spr',item.get('new_spr','—'))}")
+      self._log(f"  {item['mob']}: factor {item.get('factor','?')}x · "
+                f"{item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames · "
+                f"{'VALIDADO' if item.get('output_integrity',{}).get('valid') else 'REVISAR'}")
+      report_lines.append(f"{item['mob']}: factor {item.get('factor','?')}x · {item.get('act_actions','?')} acciones · {item.get('act_frames','?')} frames")
+      report_lines.append(f"  SPR: {item.get('output_spr','—')}")
       report_lines.append(f"  ACT: {item.get('output_act','—')}")
-      if empty: report_lines.append('  Acciones vacías: '+', '.join(map(str,empty)))
-      if missing: report_lines.append(f"  Acciones ausentes: {missing}")
-      if item.get('direction_fallbacks'): report_lines.append(f"  Direcciones con fallback: {len(item['direction_fallbacks'])}")
+      report_lines.append(f"  Dimensiones SPR: {item.get('spr_dimensions_before',[])} → {item.get('spr_dimensions_after',[])}")
       integrity=item.get('output_integrity',{})
       if integrity.get('issues'):
        for issue in integrity['issues']:
         report_lines.append('  Verificación: '+issue)
         self._log('    VERIFICACIÓN: '+issue)
       report_lines.append('')
-      if missing: self._log(f"    Acciones ausentes: {missing}")
-      if empty: self._log('    Acciones vacías: '+', '.join(map(str,empty)))
-      if item.get('direction_fallbacks'): self._log(f"    Direcciones con fallback: {len(item['direction_fallbacks'])}")
+      
      for err in res.get('errors',[]):
       label=err.get('mob',err.get('file','?'))
       self._log(f"  ERROR {label}: {err['error']}")
