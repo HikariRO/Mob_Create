@@ -98,6 +98,14 @@
 
 Aplicación de escritorio para crear y revisar sprites SPR/ACT de mobs y personajes de Ragnarok Online (rAthena).
 
+## Documentación técnica de SPR/ACT
+
+La referencia principal sobre cómo se relacionan los dos formatos, sus estructuras, versiones admitidas, reglas de transformación y validaciones obligatorias está en:
+
+- **[Arquitectura técnica SPR + ACT](docs/ARQUITECTURA_FORMATOS_SPR_ACT.md)** — explica cómo las capas ACT apuntan a imágenes SPR, cómo se componen las animaciones y qué debe conservar cada operación.
+- [Tamaño físico y generación desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md) — reglas específicas de esas operaciones.
+
+
 ## Versión 6.16.0
 
 - Procesamiento de mobs existentes SPR/ACT conservando todos los índices de acción y fotogramas originales, sin alterar los originales.
