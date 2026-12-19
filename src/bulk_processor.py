@@ -364,21 +364,21 @@ def _map_semantic_frames_to_template(source, action_count, progress=None, action
                         path.unlink()
                 files = [path for path in files if path in keep]
             source_frame_count = len(files)
+            for path in files:
+                path.replace(target_folder / path.name)
+            files = sorted(target_folder.glob("*.png"))
             if expected > 0 and files and len(files) < expected:
                 # Mantener el número de fotogramas definido por el ACT oficial.
                 # Se reparten duplicados de poses reales; no se presentan como movimiento nuevo.
                 import shutil
                 originals = list(files)
-                for index in range(expected - len(files)):
-                    source_path = originals[round(index * (len(originals) - 1) / max(1, expected - len(files) - 1))]
+                missing = expected - len(originals)
+                for index in range(missing):
+                    source_path = originals[round(index * (len(originals) - 1) / max(1, missing - 1))]
                     duplicate = target_folder / f"repeat_{index:04d}_{source_path.name}"
                     shutil.copy2(source_path, duplicate)
-                files = sorted(list(target_folder.glob("*.png")) + [source / action / str(direction) / f"repeat_{index:04d}_{originals[round(index * (len(originals) - 1) / max(1, expected - len(originals) - 1))].name}" for index in range(expected - len(originals))])
-                duplicated_frames[str(action_index)] = expected - source_frame_count
-            for path in list(source_folder.glob("*.png")):
-                if path.exists():
-                    path.replace(target_folder / path.name)
-            files = sorted(target_folder.glob("*.png"))
+                files = sorted(target_folder.glob("*.png"))
+                duplicated_frames[str(action_index)] = missing
             if files:
                 assigned[str(action_index)] = len(files)
                 selected_counts[str(action_index)] = {"source_frames": len(list(target_folder.glob("*.png"))), "template_frames": expected or None}
