@@ -67,5 +67,34 @@ class ReferenceCacheTests(unittest.TestCase):
             self.assertEqual(result["height_cm"], 200)
 
 
-if __name__ == "__main__":
+    def test_wikimedia_animated_gif_uses_original_url_not_thumbnail(self):
+        import io
+        from unittest.mock import patch
+        from creator import search_web_references
+        frame_a = Image.new("RGBA", (12, 12), (255, 0, 0, 255))
+        frame_b = Image.new("RGBA", (12, 12), (0, 255, 0, 255))
+        buffer = io.BytesIO()
+        frame_a.save(buffer, format="GIF", save_all=True, append_images=[frame_b], duration=100, loop=0)
+        gif_bytes = buffer.getvalue()
+        payload = {"query": {"pages": [{
+            "title": "File:Creature walk.gif",
+            "imageinfo": [{
+                "mime": "image/gif",
+                "thumburl": "https://thumb.example/flattened.gif",
+                "url": "https://original.example/creature-walk.gif",
+                "descriptionurl": "https://commons.wikimedia.org/wiki/File:Creature_walk.gif",
+                "extmetadata": {},
+            }],
+        }]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch("creator.get_json", return_value=payload):
+                def fake_download(url, path):
+                    self.assertEqual(url, "https://original.example/creature-walk.gif")
+                    Path(path).write_bytes(gif_bytes)
+                with patch("creator.download", side_effect=fake_download):
+                    result = search_web_references("Creature", Path(tmp), limit=1, manifest_name="REFERENCIAS_WEB.json")
+            self.assertEqual(result["reference_count"], 1)
+            with Image.open(Path(result["reference_folder"]) / result["references"][0]["file"]) as image:
+                self.assertEqual(image.n_frames, 2)
+
     unittest.main()
