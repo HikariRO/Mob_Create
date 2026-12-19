@@ -51,11 +51,14 @@ def summarize_results(results, errors, total, pending_references=None):
         and (item.get("output_integrity") or {}).get("valid") is True)
         for state,item in zip(states,results))
     pending=list(pending_references or [])
+    web=[(item.get('web_guidance') or {}).get('status') for item in results]
     return {
         "processed": len(results), "total": total, "results": results, "errors": errors,
         "pending_references": pending,
         "reference_search_unavailable": sum(item.get("status")=="service_unavailable" for item in pending),
         "reference_authorization_required": sum(item.get("status")=="requires_authorized_image" for item in pending),
+        "web_guidance_used": web.count("used"),
+        "web_guidance_fallback": sum(status not in (None,"disabled","used") for status in web),
         "structure_validated": validated,
         "real_size_applied": sum(bool(item.get("scaling",{}).get("target_height_cm")) for item in results),
         "visual_review_pending": states.count("visual_review_pending"),
@@ -72,6 +75,8 @@ def format_batch_summary(report):
              f"{info['structure_validated']} con estructura validada"]
     if info["real_size_applied"]:
         parts.append(f"{info['real_size_applied']} ajustados a tamaño real")
+    if info["web_guidance_used"] or info["web_guidance_fallback"]:
+        parts.append(f"{info['web_guidance_used']} con inspiración web y {info['web_guidance_fallback']} con alternativa local")
     if info["visual_review_pending"]:
         parts.append(f"{info['visual_review_pending']} pendientes de revisión visual")
     if info["animation_complete"]:
@@ -156,7 +161,19 @@ def item_report(item):
         lines.append(f"  Semilla: {design.get('seed')} · motor: {design.get('engine')}")
         if item.get("preview_path"):
             lines.append("  Vistas: "+str(item["preview_path"]))
-        lines.append("  Sin imágenes externas ni píxeles de ENTRADA; movimiento articulado propio.")
+        local=item.get("source_visual_analysis") or {}
+        profile=local.get("profile") or {}
+        if profile:
+            lines.append(f"  Perfil visual local: {profile.get('tone')} · {profile.get('shape')} · masa {profile.get('mass')} · {local.get('views',0)} vistas.")
+        elif local.get("status")=="unavailable":
+            lines.append("  Perfil local no disponible: "+str(local.get("reason","")))
+        web=item.get("web_guidance") or {}
+        if web.get("status")=="used":
+            ref=web.get("reference") or {}
+            lines.append(f"  Inspiración web genérica: {web.get('query')} · {ref.get('search_provider')} · {ref.get('license')} · {ref.get('source_url')}")
+        elif web.get("status") and web.get("status")!="disabled":
+            lines.append(f"  Inspiración web no aplicada ({web.get('status')}); generación local.")
+        lines.append("  No se reutilizan píxeles de referencia ni ENTRADA; movimiento articulado propio.")
     reference = item.get("selected_reference") or {}
     if reference:
         def plain(value):

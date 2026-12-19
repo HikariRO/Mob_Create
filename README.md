@@ -1,6 +1,14 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.25.0
+
+- **NUEVO DESDE PLANTILLA** analiza automáticamente hasta ocho vistas del SPR/ACT de ENTRADA: familia cromática, proporción general y densidad visual. No reutiliza sus píxeles, contornos, paletas exactas ni rasgos identificativos.
+- Nuevo motor de anatomías orgánicas originales (tres morfologías por cada familia de locomoción), con paletas propias orientadas por esas categorías. El identificador sigue siendo una semilla y no una instrucción para reproducir personajes.
+- Búsqueda gráfica auxiliar automática de conceptos genéricos con Wikimedia Commons y Openverse, sin IA ni suscripciones. El lote limita la búsqueda a una por familia y reutiliza la caché; usa consultas rápidas, sin esperas de reintento en este modo. Solo se extraen categorías generales de material elegible. Un fallo de conexión, cuota o falta de referencias no bloquea la generación.
+- Si falta un input visual válido, se usa una categoría de la referencia genérica disponible o una alternativa procedural propia. El informe indica explícitamente el origen del perfil y el resultado de la búsqueda.
+- Se conserva el mismo menú, la calibración real, las plantillas y los máximos SPR/ACT. La interfaz activa la búsqueda auxiliar automáticamente; la API permite ejecutar de forma exclusivamente local con `online_guidance=False`.
+
 ### 6.24.1
 
 - El menú MOB / NPC EXISTENTE se reduce a **ESCALADO 2X**, **TAMAÑO REAL** y **NUEVO DESDE PLANTILLA**, tanto en modo individual como masivo.
@@ -255,7 +263,7 @@ La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se mo
 
 Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
 
-#### Nuevo desde plantilla (6.24.1)
+#### Nuevo desde plantilla (6.25.0)
 
 El botón **NUEVO DESDE PLANTILLA** crea una criatura original y ajusta automáticamente la altura de diseño a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. El catálogo inicial de 151 identificadores dispone de alturas locales; se conservan como dimensiones de diseño, sin recrear su apariencia. Si falta la altura de otra criatura, se reutiliza la caché o se solicita una altura manual, sin conexión.
 
@@ -270,7 +278,7 @@ En el procesamiento masivo no se solicita un arquetipo común: cada mob seleccio
 | Volador | Creamy |
 | Flotante / acuático (aproximación) | Crystal 1 o 2 |
 
-La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. La generación procedural se realiza localmente. El identificador y número de catálogo no determinan ninguna característica visual concreta: son semillas reproducibles, y los perfiles solo aportan locomoción y tamaño.
+La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. La generación procedural se realiza localmente. El identificador y número de catálogo no determinan ninguna característica visual concreta: son semillas reproducibles. El análisis del SPR/ACT aporta únicamente categorías amplias de color, proporción y masa al motor de diseño orgánico. La búsqueda auxiliar consulta conceptos genéricos por familia para orientar la apariencia, no busca reproducciones de personajes de terceros. Si no encuentra una referencia adecuada, la generación continúa con el perfil local.
 
 Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses de primitivas articuladas originales en ocho direcciones. El flujo de referencia gráfica, disponible en las pestañas de creación, sí usa referencias visuales; nunca se reutilizan píxeles de ENTRADA. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
 
@@ -280,12 +288,12 @@ Introduce el nombre, selecciona una imagen propia o que puedas adaptar (archivo 
 Una única imagen aporta una única vista real: las demás direcciones y poses son aproximaciones mediante transferencia de movimiento 2D y necesitan revisión. No se generan perspectivas nuevas. Consulta [CREAR DESDE IMAGEN](docs/PLAN_CREAR_DESDE_IMAGEN.md).
 
 ### Catálogo de The Spriters Resource
-En los flujos que consultan referencias web (no en el motor procedural), Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
+En los flujos de consulta de catálogo (no en el motor procedural), Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
 
 **Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
 
 ### CREAR DESDE CERO
-Escribe un nombre o identificador de diseño, elige el perfil/plantilla y proporciona una altura si no existe localmente. Por defecto el programa genera un diseño original procedural. La variante 0 es determinista y automática; al regenerar una salida procedural anterior válida, puedes repetirla o generar otro diseño sin elegir un número. La hoja de vistas y el manifiesto están en PROYECTOS.
+Escribe un nombre o identificador de diseño, elige el perfil/plantilla y proporciona una altura si no existe localmente. Por defecto el programa genera un diseño original procedural y busca inspiración gráfica genérica por tipo de movimiento cuando está disponible. Con las mismas categorías de orientación, la variante 0 es determinista y automática; al regenerar una salida procedural anterior válida, puedes repetirla o generar otro diseño sin elegir un número. La hoja de vistas y el manifiesto están en PROYECTOS.
 
 Opcionalmente selecciona **Referencia gráfica web / importada** para buscar ilustraciones originales reutilizables (CC0/CC BY) en Wikimedia Commons y Openverse o usar material propio/autorizado. Este modo anterior usa transferencia de movimiento 2D y puede requerir Internet. Las búsquedas de personajes de juegos de terceros no se usan para recrear sus imágenes.
 

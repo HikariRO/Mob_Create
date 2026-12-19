@@ -3,7 +3,7 @@
 > Documento de referencia para desarrollar, revisar y validar Mob_Create. Describe la relación entre los dos archivos, qué datos pertenecen a cada uno y qué invariantes deben respetar las operaciones. Está escrito según los formatos que implementa actualmente este repositorio; no sustituye la validación en el cliente HikariRO.
 
 
-> Desde 6.24.0 el modo predeterminado crea diseños articulados originales sin red ni referencias; comparte el empaquetador SPR/ACT y la escala real. El flujo de transferencia de referencias descrito aquí sigue disponible como modo explícito. Consulta [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
+> Desde 6.25.0 el modo predeterminado crea diseños orgánicos originales con categorías del SPR y búsqueda web genérica auxiliar; funciona aun sin red. Comparte el empaquetador SPR/ACT y la escala real. El flujo de transferencia de referencias descrito aquí sigue disponible como modo explícito. Consulta [MOTOR_PROCEDURAL.md](MOTOR_PROCEDURAL.md).
 
 ## 1. La idea fundamental
 

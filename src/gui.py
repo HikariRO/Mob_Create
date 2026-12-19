@@ -112,12 +112,12 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla crea un diseño original local y lo adapta a tamaño real.',9,MUTED).pack(anchor='w')
+  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla analiza el SPR y genera un diseño original a tamaño real.',9,MUTED).pack(anchor='w')
 
  def new_ui(self):
   p=self.tab_new
   self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Genera criaturas originales locales por identificador y plantilla; las referencias visuales son opcionales.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
+  self.lab(p,'Genera criaturas originales en el PC; la búsqueda gráfica es auxiliar y no requiere IA.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
   panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
   self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
   row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
@@ -242,7 +242,7 @@ class App:
     lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
      output_name=output_name,official_template_pair=official_template,force_refresh=force_refresh,
      size_info=settings['sizes'][name],calibration=settings['calibration'],classification=selection,
-     generation_mode=generation_mode,variant=variant))
+     generation_mode=generation_mode,variant=variant,online_guidance=generation_mode=='procedural'))
 
  def create_image(self):
   name=self.image_name.get().strip()
@@ -440,7 +440,7 @@ class App:
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Tamaño real conserva el original. Nuevo desde plantilla genera una criatura distinta, sin Internet.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Tamaño real conserva el original. Nuevo desde plantilla analiza el SPR y busca inspiración gráfica.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
@@ -607,7 +607,7 @@ class App:
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
      official_template_pair=selection['pair'],classification=selection,force_refresh=False,
-     generation_mode='procedural',variant=variant))
+     generation_mode='procedural',variant=variant,online_guidance=True))
 
  def all(self):
   if not self.items:
@@ -653,7 +653,7 @@ class App:
      names.append(spr.stem)
     except ValueError as exc:
      self._log(str(exc))
-   detail=('Se crearán criaturas originales y distintas de las de ENTRADA, sin conexión ni IA.' if mode=='template' else
+   detail=('Se analizará cada SPR y se buscará inspiración gráfica cuando esté disponible. La generación es local, sin IA.' if mode=='template' else
            'Se buscarán imágenes reutilizables o importadas; los mobs sin referencia quedarán pendientes.')
    if not messagebox.askyesno('Generación automática desde plantilla',
     f'Se generarán {len(names)} mobs con su plantilla individual y la escala común de tamaño real. {detail} ¿Continuar?'):return
@@ -666,7 +666,7 @@ class App:
   if is_template:
    self.start(f'Generando {len(names)} mobs desde plantilla a tamaño real...',
     lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,
-     size_settings=settings,force_refresh=False,generation_mode=generation_mode,variant=0))
+     size_settings=settings,force_refresh=False,generation_mode=generation_mode,variant=0,online_guidance=mode=='template'))
    return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
@@ -730,6 +730,11 @@ class App:
      template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Revisar movimiento en el cliente." if template else '')
      design=res.get('procedural_design') or {}
      design_msg=(f"Diseño original: {design['family']} · {design['palette_name']} · variante {design['variant']}.\nVistas: {res.get('preview_path','—')}" if design else f"Referencias: {res.get('reference_folder','—')}")
+     if design:
+      profile=design.get('visual_profile') or {}
+      web=res.get('web_guidance') or {}
+      if profile:design_msg+=f"\nPerfil: {profile.get('tone')} · {profile.get('shape')} · masa {profile.get('mass')}."
+      design_msg+="\nInspiración web: "+("aplicada" if web.get('status')=='used' else "no disponible; generación local")
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('act_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\n{design_msg}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')

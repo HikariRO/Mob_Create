@@ -7,9 +7,9 @@ from urllib.parse import urlencode, urljoin
 from pathlib import Path
 from PIL import Image, ImageOps, ImageFilter, ImageDraw, ImageSequence
 
-def get_json(url):
+def get_json(url,timeout=25):
     req=urllib.request.Request(url,headers={'User-Agent':'HikariRO-Automatic-Mob-Creator/6.14'})
-    with urllib.request.urlopen(req,timeout=25) as r: return json.loads(r.read().decode('utf-8'))
+    with urllib.request.urlopen(req,timeout=timeout) as r: return json.loads(r.read().decode('utf-8'))
 
 def download(url,path):
     req=urllib.request.Request(url,headers={'User-Agent':'HikariRO-Automatic-Mob-Creator/6.14'})

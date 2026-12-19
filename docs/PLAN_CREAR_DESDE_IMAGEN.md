@@ -29,3 +29,5 @@ Los personajes de juegos de terceros conocidos por el catálogo requieren una re
 - No hay calibración anatómica, reconstrucción 3D ni creación de perspectivas auténticas a partir de una sola vista.
 - No hay editor de recorte/segmentación ni selección manual de múltiples vistas. En imágenes con fondo complejo debe prepararse previamente el personaje aislado.
 - La validación estructural no sustituye a la revisión visual en el cliente Ragnarok Online.
+
+Desde 6.25.0, NUEVO DESDE PLANTILLA también intenta una búsqueda auxiliar de conceptos genéricos, con las mismas fuentes elegibles, pero sin transferir sus píxeles. La falta de referencia o de Internet no impide crear un diseño procedural original. El modo de referencia gráfica explícita aquí descrito conserva sus requisitos de material utilizable.

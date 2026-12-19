@@ -52,7 +52,7 @@ class ProceduralTests(unittest.TestCase):
                 with self.subTest(kind=kind):
                     pair=self.template(kind)
                     src=root/(kind+".spr");act=src.with_suffix(".act")
-                    # ENTRADA is only an identifier: deliberately unreadable graphics.
+                    # Invalid source pair: the original organic fallback must still work.
                     src.write_bytes(b"not sprite");act.write_bytes(b"not act")
                     result=process_template_at_real_size(src,act,root,{"height_cm":height},calibration,
                         official_template_pair=pair,classification={"archetype":kind},variant=7)
@@ -64,6 +64,7 @@ class ProceduralTests(unittest.TestCase):
                     self.assertTrue(Path(result["preview_path"]).is_file())
                     self.assertEqual(result["procedural_design"]["variant"],7)
                     self.assertTrue(result["procedural_design"]["original_design"])
+                    self.assertEqual(result["procedural_design"]["visual_profile_origin"],"generic")
                     self.assertEqual(src.read_bytes(),b"not sprite")
                     structure=result["template_structure"]
                     self.assertTrue(structure["within_sprite_budget"])

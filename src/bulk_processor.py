@@ -9,6 +9,7 @@ import struct
 import math
 import uuid
 import hashlib
+from dataclasses import asdict
 import tempfile
 from collections import defaultdict, OrderedDict
 from pathlib import Path
@@ -23,6 +24,7 @@ from template_builder import build_template_pair
 from processing_report import summarize_results
 from visual_references import search_visual_references, import_visual_reference, MissingVisualReference
 from procedural_creatures import make_design, infer_archetype, ProceduralFrames
+from visual_profile import VisualProfile, TONES, analyze_visual_pair, analyze_isolated_image
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 
 
@@ -845,9 +847,75 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     return result
 
 
+# Conceptos genéricos, no nombres ni rasgos identificativos de personajes.
+_GUIDANCE_QUERIES={"quadruped":"lizard","flying":"moth","jumping":"frog",
+                   "floating":"jellyfish","melee":"ogre","ranged":"salamander"}
+
+
+class ProceduralGuidance:
+    """Una búsqueda rápida por familia y lote, también si no hay resultados.
+
+    El buscador es auxiliar. Un error o ausencia de imagen jamás invalida
+    el procesamiento local. Las referencias con licencia quedan en caché;
+    los fallos se recuerdan solo durante la ejecución de este lote.
+    """
+    def __init__(self):
+        self.cache={}
+
+    def profile(self,kind,root,progress=None):
+        query=_GUIDANCE_QUERIES[kind]
+        if query in self.cache:
+            return self.cache[query]
+        report={"query":query,"status":"no_reusable_reference","providers":{}}
+        selected=None
+        try:
+            if progress:progress(f"Buscando inspiración gráfica genérica (sin IA): {query}.")
+            refs=search_visual_references(query,root,progress=progress,catalogue_lookup=False,quick=True)
+            report.update(status=refs.get("search_status","no_reusable_reference"),
+                          providers=refs.get("search_providers",{}),manifest=refs.get("manifest"))
+            for record in refs.get("references",[]):
+                folder=Path(refs["reference_folder"])
+                path=folder/record["file"]
+                if path.parent.resolve()!=folder.resolve():continue
+                try:
+                    with Image.open(path) as source:
+                        for index in range(min(int(getattr(source,"n_frames",1)),3)):
+                            source.seek(index)
+                            im=source.convert("RGBA")
+                            im.thumbnail((384,384),Image.Resampling.LANCZOS)
+                            if im.getchannel("A").getextrema()[0]==255:
+                                corners=[im.getpixel(xy)[:3] for xy in
+                                         [(0,0),(im.width-1,0),(0,im.height-1),(im.width-1,im.height-1)]]
+                                if any(max(c[i] for c in corners)-min(c[i] for c in corners)>34 for i in range(3)):
+                                    continue
+                                im=_remove_flat_background(im)
+                            if im.getchannel("A").getextrema()[0]==255:continue
+                            selected=analyze_isolated_image(im)
+                            break
+                    if selected:
+                        report.update(status="used",profile=asdict(selected),reference={
+                            k:record.get(k) for k in ("title","source_url","artist","license",
+                                                     "license_url","search_provider")})
+                        break
+                except (OSError,ValueError,TypeError):
+                    continue
+            if selected is None and refs.get("reference_count"):
+                report["status"]="reference_not_suitable"
+        except Exception as exc:
+            # La disponibilidad del proveedor es independiente de la
+            # creación del SPR/ACT. No convertirla en un error de lote.
+            report.update(status="unavailable",error=str(exc))
+        if progress:
+            progress("Inspiración web aplicada como categorías generales." if selected else
+                     "Sin referencia web apta; se continúa con la generación local.")
+        self.cache[query]=(selected,report)
+        return selected,report
+
+
 def _process_procedural(name,root,output_suffix,project_folder,progress=None,overwrite=False,
-                        output_name=None,template_pair=None,output_dir=None,classification=None,variant=0):
-    """Genera una criatura nueva con un modelo articulado, no con arte de referencia."""
+                        output_name=None,template_pair=None,output_dir=None,classification=None,variant=0,
+                        source_pair=None,guidance=None):
+    """Genera una criatura original desde categorías, nunca desde píxeles de referencia."""
     clean_name=str(name).strip()
     if not clean_name:
         raise ValueError("Escribe el nombre o identificador del mob.")
@@ -855,11 +923,35 @@ def _process_procedural(name,root,output_suffix,project_folder,progress=None,ove
         raise ValueError("Selecciona una plantilla SPR/ACT de movimiento.")
     selected_pair=tuple(map(Path,template_pair))
     kind=infer_archetype(selected_pair,classification,load_profiles(root))
-    design=make_design(clean_name,kind,variant)
+    local_profile=None
+    analysis={"status":"not_applicable"}
+    if source_pair:
+        try:
+            local_profile,count=analyze_visual_pair(*source_pair)
+            analysis={"status":"used","profile":asdict(local_profile),"views":count}
+            if progress:
+                progress(f"Perfil visual local: {local_profile.tone}, {local_profile.shape}, masa {local_profile.mass} ({count} vistas).")
+        except (OSError,ValueError,TypeError,RuntimeError,struct.error,IndexError) as exc:
+            analysis={"status":"unavailable","reason":str(exc)}
+            if progress:progress(f"No se pudo analizar el SPR/ACT de ENTRADA; se usará diseño original alternativo ({exc}).")
+    web_profile,web_report=guidance.profile(kind,root,progress) if guidance else (None,{"status":"disabled"})
+    # Incluso sin ENTRADA válida o sin red, generar anatomía orgánica.
+    # El tono del fallback se elige de manera reproducible (no por el nombre
+    # de ningún personaje ni por una tabla de aspectos protegidos).
+    origin="input" if local_profile else "web" if web_profile else "generic"
+    if origin=="generic":
+        seed_index=int(hashlib.sha256(f"{clean_name.casefold()}|{kind}|{variant}".encode()).hexdigest()[:8],16)
+        fallback_shape="alta" if kind in {"melee","ranged"} else "compacta"
+        profile=VisualProfile(TONES[seed_index%len(TONES)],fallback_shape,"densa")
+    else:
+        profile=local_profile or web_profile
+    design=make_design(clean_name,kind,variant,visual_profile=profile,
+                       inspiration_tone=web_profile.tone if local_profile and web_profile else None)
     project=Path(root)/"PROYECTOS"/_safe_folder(clean_name)/project_folder/"EJECUCIONES"/uuid.uuid4().hex[:12]
     project.mkdir(parents=True,exist_ok=False)
     frames=ProceduralFrames(design,selected_pair[1])
     metadata=design.metadata()
+    metadata.update({"source_visual_analysis":analysis,"web_guidance":web_report,"visual_profile_origin":origin})
     manifest=project/"DISENO_PROCEDURAL.json"
     manifest.write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding="utf-8")
     preview=project/"VISTAS.png"
@@ -877,13 +969,14 @@ def _process_procedural(name,root,output_suffix,project_folder,progress=None,ove
     report_class={k:v for k,v in (classification or {"source":"manual"}).items() if k!="pair"}
     report_class.update({"archetype":kind,"template":selected_pair[0].stem})
     result.update({
-        "reference_source_type":"procedural_original","reference_count":0,"search_providers":{},
+        "reference_source_type":"procedural_original","reference_count":0,"search_providers":web_report.get("providers",{}),
+        "source_visual_analysis":analysis,"web_guidance":web_report,"visual_profile_origin":origin,
         "reference_folder":str(project),"reference_manifest":str(manifest),
         "procedural_design":metadata,"generation_report_path":str(report_path),
-        "generation_method":"articulated_original_pixel_creature","source_original_animation_used":False,
+        "generation_method":"organic_guided_original_creature","source_original_animation_used":False,
         "source_original_pixels_used":False,"direction_fallbacks":[],
         "classification":report_class,"preview_path":str(preview),
-        "limitations":["Diseño original reproducible, no recrea la apariencia del nombre de ENTRADA.",
+        "limitations":["Diseño original por categorías generales, no reconstruye rasgos identificativos ni contornos de ENTRADA.",
                        "La plantilla aporta estructura ACT y presupuesto SPR; el movimiento es articulación propia.",
                        "La compresión de poses puede simplificar algunos gestos; revisar en el cliente."],
     })
@@ -893,11 +986,11 @@ def _process_procedural(name,root,output_suffix,project_folder,progress=None,ove
 
 def _generate_visual(name,root,suffix,project,progress=None,*,generation_mode="procedural",variant=0,
                      overwrite=False,output_name=None,template_pair=None,force_refresh=False,
-                     output_dir=None,classification=None):
+                     output_dir=None,classification=None,source_pair=None,guidance=None):
     if generation_mode=="procedural":
         return _process_procedural(name,root,suffix,project,progress,overwrite=overwrite,
                 output_name=output_name,template_pair=template_pair,output_dir=output_dir,
-                classification=classification,variant=variant)
+                classification=classification,variant=variant,source_pair=source_pair,guidance=guidance)
     if generation_mode=="references":
         return _process_from_references(name,root,suffix,project,progress,overwrite=overwrite,
                 output_name=output_name,template_pair=template_pair,force_refresh=force_refresh,
@@ -1019,8 +1112,9 @@ def process_mob_from_local_poses(spr_path, act_path, root, progress=None, overwr
 
 def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite=False,
                               output_name=None, force_refresh=False, official_template_pair=None,
-                              classification=None, output_dir=None, generation_mode="procedural",variant=0):
-    """Identifica por nombre de ENTRADA; genera arte original de forma predeterminada."""
+                              classification=None, output_dir=None, generation_mode="procedural",variant=0,
+                              online_guidance=False,guidance=None):
+    """Genera arte original orientado por categorías visuales de ENTRADA."""
     spr_path=Path(spr_path)
     if official_template_pair is None:
         classification=select_mob_template(spr_path.stem,discover_official_templates(root),load_profiles(root))
@@ -1028,7 +1122,9 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
     return _generate_visual(spr_path.stem,Path(root),"","PLANTILLA",progress,
                     overwrite=overwrite,output_name=output_name or spr_path.stem,
                     template_pair=official_template_pair,force_refresh=force_refresh,
-                    output_dir=output_dir,classification=classification,generation_mode=generation_mode,variant=variant)
+                    output_dir=output_dir,classification=classification,generation_mode=generation_mode,variant=variant,
+                    source_pair=(spr_path,Path(act_path)) if act_path is not None else None,
+                    guidance=(guidance or ProceduralGuidance()) if online_guidance and generation_mode=="procedural" else None)
 
 
 def _visual_at_real_size(generate, name, root, size_info, calibration, progress=None, overwrite=False):
@@ -1064,20 +1160,22 @@ def _visual_at_real_size(generate, name, root, size_info, calibration, progress=
 
 def process_template_at_real_size(spr,act,root,size_info,calibration,progress=None,
                                   overwrite=False,official_template_pair=None,classification=None,force_refresh=False,
-                                  generation_mode="procedural",variant=0):
+                                  generation_mode="procedural",variant=0,online_guidance=False,guidance=None):
     spr,act=Path(spr),Path(act)
     return _visual_at_real_size(
         lambda stage:process_mob_from_template(spr,act,root,progress=progress,overwrite=False,
                             official_template_pair=official_template_pair,classification=classification,
-                            force_refresh=force_refresh,output_dir=stage,generation_mode=generation_mode,variant=variant),
+                            force_refresh=force_refresh,output_dir=stage,generation_mode=generation_mode,variant=variant,
+                            online_guidance=online_guidance,guidance=guidance),
         spr.stem,root,size_info,calibration,progress,overwrite)
 
 
-def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings, force_refresh=False,generation_mode="procedural",variant=0):
+def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_settings, force_refresh=False,generation_mode="procedural",variant=0,online_guidance=False):
     """Una clasificación y una altura por pareja; todas con calibración común."""
     templates = discover_official_templates(root)
     profiles = load_profiles(root)
     results, errors, pending = [], [], []
+    guidance=ProceduralGuidance() if online_guidance and generation_mode=="procedural" else None
     for index, (spr, act) in enumerate(mobs, 1):
         try:
             if act is None:
@@ -1093,7 +1191,7 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
             result = process_template_at_real_size(
                 spr, act, root, size_info, size_settings["calibration"], progress=log,
                 overwrite=overwrite, official_template_pair=selected["pair"], classification=selected, force_refresh=force_refresh,
-                generation_mode=generation_mode,variant=variant)
+                generation_mode=generation_mode,variant=variant,online_guidance=online_guidance,guidance=guidance)
             results.append({"mob":spr.stem,**result})
         except MissingVisualReference as exc:
             pending.append({"mob":spr.stem,"status":exc.status,"providers":exc.providers,"error":str(exc)})
@@ -1104,22 +1202,23 @@ def process_template_batch(mobs, root, progress=None, overwrite=False, *, size_s
 
 def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False,
                     official_template_pair=None, size_info=None, calibration=None, classification=None,
-                    generation_mode="procedural",variant=0):
+                    generation_mode="procedural",variant=0,online_guidance=False):
     """Creación por identificador con generación procedural predeterminada."""
     if not official_template_pair:
         raise ValueError("Selecciona una plantilla SPR/ACT para definir la animación.")
     root=Path(root).resolve()
+    guidance=ProceduralGuidance() if online_guidance and generation_mode=="procedural" else None
     if size_info is None or calibration is None:
         # API histórica sin escalado; la interfaz siempre aporta tamaño real.
         return _generate_visual(name,root,"_NEW","PREPARACION",progress,
                     overwrite=overwrite,output_name=output_name,template_pair=official_template_pair,
                     force_refresh=force_refresh,classification=classification,
-                    generation_mode=generation_mode,variant=variant)
+                    generation_mode=generation_mode,variant=variant,guidance=guidance)
     out=_safe_folder(output_name) if output_name else _safe_folder(name)+"_NEW"
     return _visual_at_real_size(lambda stage:_generate_visual(
             name,root,"_NEW","PREPARACION",progress,output_name=out,
             template_pair=official_template_pair,force_refresh=force_refresh,
-            output_dir=stage,classification=classification,generation_mode=generation_mode,variant=variant),
+            output_dir=stage,classification=classification,generation_mode=generation_mode,variant=variant,guidance=guidance),
         out,root,size_info,calibration,progress,overwrite)
 
 

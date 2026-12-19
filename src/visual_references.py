@@ -44,14 +44,15 @@ class _CommonsUnavailable(RuntimeError):
         self.retry_after = retry_after
 
 
-def _commons_query(url, progress=None):
+def _commons_query(url, progress=None, quick=False):
     """Retry transient failures only; respect cooldown across a whole batch."""
     global _commons_available_after
     if time.monotonic() < _commons_available_after:
         raise _CommonsUnavailable("Wikimedia en pausa temporal tras un fallo de servicio.", False)
-    for attempt in range(len(COMMONS_RETRY_DELAYS)+1):
+    delays=() if quick else COMMONS_RETRY_DELAYS
+    for attempt in range(len(delays)+1):
         try:
-            data=get_json(url)
+            data=get_json(url,timeout=4) if quick else get_json(url)
             error=data.get("error")
             if error:
                 code=str(error.get("code","api-error")) if isinstance(error,dict) else "api-error"
@@ -72,10 +73,10 @@ def _commons_query(url, progress=None):
             failure=_CommonsUnavailable(f"Wikimedia: problema de conexión ({type(exc).__name__})")
         except (ValueError,TypeError,AttributeError) as exc:
             failure=_CommonsUnavailable(f"Wikimedia: respuesta no válida ({type(exc).__name__})",False)
-        if not failure.retryable or attempt>=len(COMMONS_RETRY_DELAYS) or failure.retry_after>10:
+        if not failure.retryable or attempt>=len(delays) or failure.retry_after>10:
             _commons_available_after=time.monotonic()+max(COMMONS_COOLDOWN,failure.retry_after)
             raise failure
-        delay=max(COMMONS_RETRY_DELAYS[attempt],failure.retry_after)
+        delay=max(delays[attempt],failure.retry_after)
         if progress:progress(f"Wikimedia no disponible temporalmente; reintento en {delay} s ({attempt+1}/2).")
         time.sleep(delay)
 
@@ -85,7 +86,7 @@ class _OpenverseUnavailable(RuntimeError):
     pass
 
 
-def _openverse_query(query, progress=None):
+def _openverse_query(query, progress=None, quick=False):
     """Public v1 API, independent throttling; don't retry a blocked provider."""
     global _openverse_available_after, _openverse_last_request
     now=time.monotonic()
@@ -94,13 +95,15 @@ def _openverse_query(query, progress=None):
     if _openverse_last_request is not None:
         delay=OPENVERSE_INTERVAL-(now-_openverse_last_request)
         if delay>0:
+            if quick:raise _OpenverseUnavailable("Openverse en espera de su intervalo de consulta.")
             if progress:progress(f"Openverse: respetando el intervalo entre consultas ({delay:.0f} s).")
             time.sleep(delay)
     _openverse_last_request=time.monotonic()
     params={"q":query,"license":"cc0,by","category":"illustration",
             "mature":"false","page_size":15,"filter_dead":"true"}
     try:
-        data=get_json(OPENVERSE_API+"?"+urlencode(params))
+        url=OPENVERSE_API+"?"+urlencode(params)
+        data=get_json(url,timeout=4) if quick else get_json(url)
         if not isinstance(data,dict) or not isinstance(data.get("results"),list):
             raise ValueError("respuesta no válida")
         return data["results"]
@@ -173,11 +176,12 @@ def _likely_isolated(path):
     return False
 
 
-def _download_reference(record,url,folder,records,errors):
+def _download_reference(record,url,folder,records,errors,quick=False):
     global _openverse_available_after
     dest=folder/f"{uuid4().hex[:12]}.img"
     try:
-        _download_image(url,dest)
+        if quick:_download_image(url,dest,timeout=4)
+        else:_download_image(url,dest)
         w,h,digest=_image_info(dest)
         if not _likely_isolated(dest):
             raise ValueError("La imagen no contiene una figura aislada con fondo simple.")
@@ -274,11 +278,11 @@ class _PublicRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 
-def _download_image(url,dest):
+def _download_image(url,dest,timeout=25):
     _public_https(url)
     opener=urllib.request.build_opener(_PublicRedirect())
     req=urllib.request.Request(url,headers={"User-Agent":"HikariRO-Mob-Create/6.22 (reference images)"})
-    with opener.open(req,timeout=25) as response:
+    with opener.open(req,timeout=timeout) as response:
         _public_https(response.geturl())
         size=response.headers.get("Content-Length")
         if size and int(size)>MAX_BYTES:
@@ -389,7 +393,7 @@ def _own_reference(name,root):
         return None
 
 
-def search_visual_references(name,root,progress=None,force_refresh=False,catalogue_lookup=True):
+def search_visual_references(name,root,progress=None,force_refresh=False,catalogue_lookup=True,quick=False):
     """Selecciona arte original reutilizable; no usa bancos de sprites de juegos."""
     prior=_own_reference(name,root)
     if prior and prior["reference_count"]:
@@ -411,7 +415,8 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
     # Para identidades conocidas de juegos, la búsqueda sirve de catálogo de
     # referencias; no se descarga/reconstruye automáticamente arte del personaje.
     queries=list(dict.fromkeys(f"{v} {suffix}" for v in variants for suffix in
-                               (("illustration",) if third_party else ("pixel art","creature illustration"))))[:6]
+                               (("illustration",) if third_party or quick else ("pixel art","creature illustration"))))[:1 if quick else 6]
+    max_records=1 if quick else 6
     records,errors,candidates,seen=[],[],[],set()
     unavailable=False
     providers={"Wikimedia":"searched"}
@@ -421,7 +426,8 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
                 "gsrlimit":15,"prop":"imageinfo","iiprop":"url|mime|extmetadata|size",
                 "iiurlwidth":1200,"format":"json","formatversion":2}
         try:
-            data=_commons_query(COMMONS_API+"?"+urlencode(params),progress)
+            url=COMMONS_API+"?"+urlencode(params)
+            data=_commons_query(url,progress,quick=True) if quick else _commons_query(url,progress)
         except _CommonsUnavailable as exc:
             errors.append(f"{query}: {exc}")
             unavailable=True
@@ -430,6 +436,7 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
             break
         pages=data.get("query",{}).get("pages",[])
         if isinstance(pages,dict):pages=list(pages.values())
+        attempted=0
         for page in pages:
             infos=page.get("imageinfo") or []
             if not infos:continue
@@ -444,14 +451,16 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
                     "description":(ext.get("ImageDescription") or {}).get("value",""),
                     "search_term":query,"direction":0,"search_provider":"Wikimedia","provider_source":"Wikimedia Commons"}
             candidates.append(record)
-            if third_party or len(records)>=6 or not _licensed(record) or not _appropriate(record,variants):
+            if third_party or len(records)>=max_records or (quick and attempted>=1) or not _licensed(record) or not _appropriate(record,variants):
                 continue
             mime=info.get("mime","")
             if mime not in ("image/png","image/webp","image/jpeg","image/gif"):continue
             url=info.get("url") if mime=="image/gif" else (info.get("thumburl") or info.get("url"))
             if not url or urlparse(url).hostname!="upload.wikimedia.org":continue
-            _download_reference(record,url,folder,records,errors)
-        if len(records)>=6:break
+            attempted+=1
+            if quick:_download_reference(record,url,folder,records,errors,quick=True)
+            else:_download_reference(record,url,folder,records,errors)
+        if len(records)>=max_records:break
     if records:
         providers["Wikimedia"]="found"
     # Búsqueda secundaria para arte original: Openverse indexa múltiples
@@ -459,18 +468,19 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
     if not records and not third_party:
         providers["Openverse"]="searched"
         # Una consulta por alias principal, hasta dos nombres, sin páginas extra.
-        openverse_queries=list(dict.fromkeys(f"{v} illustration" for v in variants))[:2]
+        openverse_queries=list(dict.fromkeys(f"{v} illustration" for v in variants))[:1 if quick else 2]
         seen_openverse=set()
         for query in openverse_queries:
             if progress:progress(f"Openverse · {query}")
             try:
-                items=_openverse_query(query,progress)
+                items=_openverse_query(query,progress,quick=True) if quick else _openverse_query(query,progress)
             except _OpenverseUnavailable as exc:
                 errors.append(f"{query}: {exc}")
                 providers["Openverse"]="unavailable"
                 unavailable=True
                 if progress:progress(f"{name}: {exc}")
                 break
+            attempted=0
             for item in items:
                 record=_openverse_record(item,query)
                 if record is None:continue
@@ -478,17 +488,19 @@ def search_visual_references(name,root,progress=None,force_refresh=False,catalog
                 if source in seen_openverse:continue
                 # Permite reintentar mediante una miniatura de Openverse si
                 # falló la descarga directa de un resultado de Commons.
-                if not _licensed(record) or not _appropriate(record,variants):continue
+                if (quick and attempted>=1) or not _licensed(record) or not _appropriate(record,variants):continue
                 seen_openverse.add(source)
                 candidates.append(record)
                 try:
-                    _download_reference(record,record["download_url"],folder,records,errors)
+                    attempted+=1
+                    if quick:_download_reference(record,record["download_url"],folder,records,errors,quick=True)
+                    else:_download_reference(record,record["download_url"],folder,records,errors)
                 except _OpenverseUnavailable as exc:
                     providers["Openverse"]="unavailable"
                     unavailable=True
                     if progress:progress(str(exc))
                     break
-                if len(records)>=6:break
+                if len(records)>=max_records:break
             if records or providers["Openverse"]=="unavailable":break
         if records:providers["Openverse"]="found"
     if unavailable and not records and cached is not None:

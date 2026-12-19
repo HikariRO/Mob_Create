@@ -48,6 +48,19 @@ class VisualReferenceTests(unittest.TestCase):
                 "url":"https://example.org/img/art.png","thumbnail":"https://untrusted.example/img",
                 "tags":[{"name":"original creature"}]}
 
+    def test_quick_search_limits_requests_and_falls_back_without_waiting(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch("visual_references._commons_available_after",0), \
+             patch("visual_references.time.sleep") as sleep, \
+             patch("visual_references.get_json",return_value={"error":{"code":"cirrussearch-too-busy-error"}}) as fetch:
+            result=search_visual_references("lizard",Path(tmp),quick=True)
+            self.assertEqual(result["reference_count"],0)
+            self.assertEqual(result["search_status"],"service_unavailable")
+            fetch.assert_called_once()
+            self.assertEqual(fetch.call_args.kwargs["timeout"],4)
+            self.openverse.assert_called_once()
+            sleep.assert_not_called()
+
     def test_openverse_fallback_when_commons_busy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

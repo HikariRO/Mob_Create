@@ -1,9 +1,9 @@
 """Motor de pixel art original, determinista y local.
 
 Las denominaciones de ENTRADA son identificadores/semillas, no instrucciones
-para recrear un personaje. Solo se usa el arquetipo de locomoción y la
-estructura temporal del ACT. No se cargan imágenes de referencia ni se copian
-píxeles de ningún SPR. Modelo articulado de primitivas en tres coordenadas,
+para recrear un personaje. El arquetipo y la estructura temporal del ACT
+se conservan; opcionalmente se reciben categorías visuales locales gruesas.
+No se copian píxeles, contornos ni partes de ningún SPR. Modelo articulado de primitivas en tres coordenadas,
 proyectado a ocho cámaras ortográficas y rasterizado con Pillow.
 """
 from __future__ import annotations
@@ -18,8 +18,11 @@ import random
 from PIL import Image, ImageDraw
 
 from hikariro_toolkit import parse_act
+from visual_profile import VisualProfile, TONES
+import organic_builders
 
 ENGINE_VERSION = "articulated_pixel_v1"
+GUIDED_ENGINE_VERSION = "organic_category_v2"
 CANVAS = (192, 192)
 ANCHOR = (96, 140)
 TAU = math.tau
@@ -74,26 +77,55 @@ class CreatureDesign:
     crest: int
     markings: int
     eyes: int
+    visual_profile: VisualProfile | None = None
+    inspiration_tone: str | None = None
 
     def metadata(self):
-        return {**asdict(self), "engine":ENGINE_VERSION,
+        return {**asdict(self), "engine":GUIDED_ENGINE_VERSION if self.visual_profile else ENGINE_VERSION,
                 "original_design":True, "external_images":False,
                 "name_used_as_seed_only":True}
 
 
-def make_design(identifier, archetype, variant=0):
+def make_design(identifier, archetype, variant=0, visual_profile=None, inspiration_tone=None):
     """El mismo ID, perfil y variante generan el mismo diseño entre ejecuciones."""
     if archetype not in FAMILIES:
         raise ValueError(f"Arquetipo procedural no compatible: {archetype}")
     if not isinstance(variant,int) or isinstance(variant,bool) or not 0<=variant<=999999:
         raise ValueError("La variante debe estar entre 0 y 999999.")
-    seed=sha256(f"{ENGINE_VERSION}|{str(identifier).strip().casefold()}|{archetype}|{variant}".encode("utf-8")).hexdigest()
+    if visual_profile is not None and not isinstance(visual_profile,VisualProfile):
+        raise ValueError("Se esperaba un perfil visual categórico.")
+    if inspiration_tone is not None and inspiration_tone not in TONES:
+        raise ValueError("Tono de inspiración no reconocido.")
+    engine=GUIDED_ENGINE_VERSION if visual_profile else ENGINE_VERSION
+    key=f"{engine}|{str(identifier).strip().casefold()}|{archetype}|{variant}"
+    if visual_profile:
+        key+=f"|{visual_profile.tone}|{visual_profile.shape}|{visual_profile.mass}"
+        if inspiration_tone and inspiration_tone!=visual_profile.tone:key+=f"|inspiración:{inspiration_tone}"
+    seed=sha256(key.encode("utf-8")).hexdigest()
     rng=random.Random(int(seed[:16],16))
     style=rng.randrange(3)
-    palette,main,accent=rng.choice(PALETTES)
+    if visual_profile:
+        palette,main,accent=rng.choice(organic_builders.PALETTES[visual_profile.tone])
+        if inspiration_tone and inspiration_tone!=visual_profile.tone:
+            # Un acento de una paleta propia del tono general de la web.
+            _,accent,_=rng.choice(organic_builders.PALETTES[inspiration_tone])
+    else:
+        palette,main,accent=rng.choice(PALETTES)
     # Jitter cromático pequeño, no vinculado al nombre.
     main=tuple(max(0,min(255,c+rng.randint(-10,10))) for c in main)
     accent=tuple(max(0,min(255,c+rng.randint(-8,8))) for c in accent)
+    if visual_profile:
+        # Tres proporciones gruesas y masa. No se ajusta al contorno de
+        # origen ni se usa su relación exacta ancho/alto.
+        width,length,height={"ancha":(1.13,1.05,.94),"compacta":(1.0,1.0,1.0),
+                             "alta":(.90,.90,1.15)}[visual_profile.shape]
+        if visual_profile.mass=="densa":width*=1.04
+        else:width*=.96
+        return CreatureDesign(seed,variant,archetype,style,organic_builders.FAMILIES[archetype][style],
+                              palette,main,accent,round(width*rng.uniform(.94,1.06),3),
+                              round(length*rng.uniform(.94,1.06),3),round(height*rng.uniform(.95,1.05),3),
+                              round(rng.uniform(.95,1.09),3),round(rng.uniform(.94,1.06),3),
+                              rng.randrange(3),rng.randrange(3),2,visual_profile,inspiration_tone)
     return CreatureDesign(seed,variant,archetype,style,FAMILIES[archetype][style],palette,main,accent,
                           round(rng.uniform(.82,1.18),3),round(rng.uniform(.85,1.20),3),
                           round(rng.uniform(.86,1.12),3),round(rng.uniform(.86,1.12),3),
@@ -241,7 +273,8 @@ class _Scene:
     def _render_ellipse(self,d,values):
         x,y,w,h,color,faceted,detail=values
         outline=_mix(color,(13,18,29),.72)
-        shadow=_shade(color,.62);base=color;light=_mix(color,(244,245,230),.36)
+        organic=self.design.visual_profile is not None
+        shadow=_shade(color,.70 if organic else .62);base=color;light=_mix(color,(244,245,230),.26 if organic else .36)
         if faceted:
             def vertices(a,b,dx=0,dy=0):
                 return [(x+dx+round(a*math.cos(math.pi/8+i*math.pi/4)),
@@ -259,7 +292,7 @@ class _Scene:
                 d.ellipse((x-w+2,y-h+1,x+w-3,y+h-3),fill=base)
                 if detail and w>=6 and h>=5:
                     d.ellipse((x-w//2,y-h//2-1,x+w//3,y-h//5),fill=light)
-                    if w>=10 and h>=8:
+                    if not organic and w>=10 and h>=8:
                         d.line([(x-w//2,y-h//2),(x-w//4,y-h//2-1)],fill=_mix(light,(255,255,242),.44),width=1)
             elif w>=2 and h>=2:
                 d.point((x,y),fill=base)
@@ -480,7 +513,8 @@ def render_pose(design, direction, pose=None):
         raise ValueError("Dirección fuera del rango 0–7.")
     pose=pose or Pose()
     scene=_Scene(direction,pose,design)
-    _BUILDERS[design.archetype](scene,design,pose)
+    builders=organic_builders.BUILDERS if design.visual_profile else _BUILDERS
+    builders[design.archetype](scene,design,pose)
     image=scene.render()
     bbox=image.getchannel("A").getbbox()
     if not bbox or bbox[0]<=0 or bbox[1]<=0 or bbox[2]>=CANVAS[0] or bbox[3]>=CANVAS[1]:

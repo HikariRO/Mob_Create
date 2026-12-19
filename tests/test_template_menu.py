@@ -54,6 +54,7 @@ class TemplateMenuTests(unittest.TestCase):
             generate.assert_called_once()
             self.assertEqual(generate.call_args.args[:5],(spr,act,root,{"height_cm":110},{"test":True}))
             self.assertEqual(generate.call_args.kwargs["generation_mode"],"procedural")
+            self.assertTrue(generate.call_args.kwargs["online_guidance"])
             self.assertEqual(generate.call_args.kwargs["variant"],0)
 
     def test_batch_menu_uses_combined_pipeline_without_submenu(self):
@@ -76,6 +77,7 @@ class TemplateMenuTests(unittest.TestCase):
             self.assertEqual(generate.call_args.args[:2],([(spr,act)],root))
             self.assertEqual(generate.call_args.kwargs["size_settings"]["sizes"][spr.stem]["height_cm"],110)
             self.assertEqual(generate.call_args.kwargs["generation_mode"],"procedural")
+            self.assertTrue(generate.call_args.kwargs["online_guidance"])
             self.assertEqual(generate.call_args.kwargs["variant"],0)
             app.choose_design_variant.assert_not_called()
 
@@ -165,6 +167,7 @@ class TemplateMenuTests(unittest.TestCase):
             app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=False)
             generate.assert_called_once()
             self.assertEqual(generate.call_args.kwargs["generation_mode"],"references")
+            self.assertFalse(generate.call_args.kwargs["online_guidance"])
             self.assertEqual(generate.call_args.kwargs["variant"],0)
 
     def test_real_and_2x_routes_keep_original_generation(self):
@@ -204,6 +207,7 @@ class TemplateMenuTests(unittest.TestCase):
                     app.create_new()
                 generate.assert_called_once()
                 self.assertEqual(generate.call_args.kwargs["generation_mode"],mode)
+                self.assertEqual(generate.call_args.kwargs["online_guidance"],mode=="procedural")
                 self.assertEqual(generate.call_args.kwargs["variant"],expected)
                 self.assertEqual(generate.call_args.kwargs["force_refresh"],mode=="references")
                 if mode=="procedural":alternative.assert_called_once_with(name,4,replace_output=True)
