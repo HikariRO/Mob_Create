@@ -62,7 +62,7 @@ class App:
   self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Poring')
   self.btn(row,'PROCESAR MOB',self.create_new,GREEN).pack(side='left')
   warn=tk.Frame(p,bg='#302a1c'); warn.pack(fill='x',padx=28,pady=8)
-  self.lab(warn,'Sin IA generativa ni servicios externos. Solo se utilizan fotogramas reales de las referencias; las acciones y direcciones que falten se indican como incompletas, sin deformar una imagen estática.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
+  self.lab(warn,'Las imágenes y poses proceden de referencias del personaje. La estructura de acciones, frames e intervalos ACT se toma de una plantilla oficial seleccionable; los movimientos sin referencias reales quedan incompletos.',9,'#f1d59a').pack(anchor='w',padx=14,pady=12)
 
 
  def image_ui(self):
@@ -118,6 +118,8 @@ class App:
   if not name:
    messagebox.showinfo('Nombre necesario','Escribe el nombre del mob o personaje.')
    return
+  official_template=self.choose_official_template()
+  if not official_template:return
   base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
   collision=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act'))
   overwrite=False; output_name=None
@@ -133,8 +135,8 @@ class App:
     if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
      messagebox.showwarning('Nombre ocupado','Ese nombre también existe en RESULTADOS. Vuelve a intentarlo con otro nombre.')
      return
-  self.start(f'Procesando {name}: buscando referencias, preparando PNG y generando SPR + ACT...',
-    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,output_name=output_name))
+  self.start(f'Procesando {name} con la estructura ACT oficial {official_template[0].stem}: buscando referencias y generando SPR + ACT...',
+    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,output_name=output_name,official_template_pair=official_template))
 
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
@@ -319,7 +321,7 @@ class App:
   win.geometry('560x430'); win.resizable(False,False); win.transient(self.root); win.grab_set()
   selected={'pair':None}
   self.lab(win,'Selecciona el mob oficial que aportará la estructura SPR/ACT',12,'white',True).pack(anchor='w',padx=16,pady=(14,6))
-  self.lab(win,'El mob de ENTRADA conserva su identidad; esta selección define las acciones y los fotogramas ACT.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
+  self.lab(win,'El personaje conserva su identidad; la plantilla aporta la estructura de acciones, fotogramas e intervalos ACT, no sus imágenes.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
   rows=[]
   auto_label=f"Automática — {automatic['name']} ({automatic['actions']} acciones · {automatic['total_frames']} frames)"
   rows.append((auto_label,automatic))
