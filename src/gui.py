@@ -295,7 +295,7 @@ class App:
   mobs=[(spr,act) for _,spr,act in self.items]
   if not mobs:
    messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.');return
-  mode=self.choose_operation()
+  mode,refresh_refs=self.choose_operation()
   if not mode:return
   missing=[spr.name for spr,act in mobs if not act]
   valid=[(spr,act) for spr,act in mobs if act]
