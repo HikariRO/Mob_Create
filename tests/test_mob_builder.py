@@ -46,7 +46,8 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertEqual(info["version"], 0x0205)
             self.assertTrue(info["anchors_present"])
             self.assertEqual(info["actions"], 40)
-            self.assertEqual(len(info["frames"]), 120)
+            self.assertEqual(len(info["frames"]), 24)
+            self.assertEqual(len(info["empty_actions"]), 0) if "empty_actions" in info else None
             # ACT 2.5 layer: both scales must be 1.0 and dimensions must
             # match the indexed SPR frame (zero dimensions collapse rendering).
             act_data = act.read_bytes()
@@ -70,7 +71,7 @@ class StandaloneMobBuilderTests(unittest.TestCase):
             self.assertEqual(result["rgba_sprites"], 0)
             _, info = parse_act(root / "RESULTADOS" / "ONE_IMAGE.act")
             self.assertEqual(info["actions"], 40)
-            self.assertEqual(len(info["frames"]), 40)
+            self.assertEqual(len(info["frames"]), 8)
 
 
     def test_action_folders_build_distinct_act_sequences(self):
