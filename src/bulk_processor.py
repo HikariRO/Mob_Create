@@ -406,18 +406,28 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     # Resolver específico para identificadores conocidos (p. ej. Poke_004_Salameche).
     # Así se evita que una búsqueda textual devuelva objetos homónimos como vagones.
     refs = fetch_static_pokemon_references(clean_name, root, progress=progress)
+    web_refs = search_web_references(clean_name, root, limit=30, progress=progress)
+    ranked = sorted(
+        ((_reference_relevance(clean_name, record), record) for record in web_refs.get("references", [])),
+        key=lambda item: item[0], reverse=True,
+    )
+    relevant = [record for score, record in ranked if score > 0]
     if refs is None:
-        refs = search_web_references(clean_name, root, limit=40, progress=progress)
-        ranked = sorted(
-            ((_reference_relevance(clean_name, record), record) for record in refs.get("references", [])),
-            key=lambda item: item[0], reverse=True,
-        )
-        relevant = [record for score, record in ranked if score > 0]
+        refs = web_refs
         refs["references"] = relevant
         refs["reference_count"] = len(relevant)
         refs["relevance_scores"] = [score for score, record in ranked if score > 0]
-        if progress:
-            progress(f"Referencias relacionadas con el nombre: {len(relevant)} de {len(ranked)}; se descartan coincidencias sin relación textual.")
+    else:
+        existing_files = {record.get("file") for record in refs.get("references", [])}
+        refs["references"].extend(record for record in relevant if record.get("file") not in existing_files)
+        refs["reference_count"] = len(refs["references"])
+        refs["web_action_reference_count"] = len(relevant)
+        refs["web_search_errors"] = web_refs.get("search_errors", [])
+    if progress:
+        progress(
+            f"Referencias adicionales relacionadas con el nombre: {len(relevant)} de {len(ranked)}; "
+            "se descartan coincidencias sin relación textual."
+        )
     if not refs.get("reference_count"):
         attempts = ", ".join(refs.get("search_variants", []))
         errors = refs.get("search_errors", [])
@@ -438,27 +448,18 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     source.mkdir(parents=True, exist_ok=True)
     prepared = _prepare_new_mob_frames(refs, source, progress)
     template_report = None
+    template_mapping = None
     template_intervals = None
     if template_pair:
         template_spr, template_act = map(Path, template_pair)
         template_layout = project / "ESTRUCTURA_PLANTILLA"
         template_report = _extract_act_sequences(template_spr, template_act, template_layout, progress)
-        # La referencia visual se coloca solo en el primer slot ACT. No se
-        # copia la imagen del mob plantilla ni se simulan acciones ausentes.
-        idle_root = source / "idle" / "0"
-        first_slot = source / "action_000"
-        first_slot.mkdir(parents=True, exist_ok=True)
-        for frame in sorted(idle_root.glob("*.png")):
-            frame.replace(first_slot / frame.name)
-        import shutil
-        shutil.rmtree(source / "idle", ignore_errors=True)
-        for action_index in range(template_report["source_actions"]):
-            (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
+        template_mapping = _map_semantic_frames_to_template(source, template_report["source_actions"], progress)
         template_intervals = template_report["action_intervals"]
         if progress:
             progress(
-                f"Plantilla {template_spr.stem}: {template_report['source_actions']} slots ACT e intervalos conservados. "
-                "Solo se asignan frames reales de referencia al slot 000; no se inventan movimientos."
+                f"Plantilla {template_spr.stem}: {template_report['source_actions']} acciones e intervalos ACT conservados. "
+                "Se asignan solo acciones/direcciones con referencias animadas reales."
             )
     if progress:
         progress(f"Referencias preparadas para {clean_name}. Generando SPR y ACT...")
@@ -484,10 +485,10 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "resolved_identity": refs.get("canonical_name") or refs.get("clean_name"),
         "pokemon_id": refs.get("pokemon_id"),
         "new_spr": built["output_spr"],
-        "extraction": {"extracted_frames": prepared["idle_direction_frames"]},
+        "extraction": {"extracted_frames": prepared["generated_sprite_frame_estimate"], "action_frame_counts": prepared["action_frame_counts"]},
         "procedural_action_count": 0,
         "synthetic_pose_generation": False,
-        "source_original_animation_used": False,
+        "source_original_animation_used": False,\n        "template_motion_source": "action-specific web references only; original template frames are not copied as the new character",
         "template_structure": ({
             "source_spr": str(template_pair[0]),
             "source_act": str(template_pair[1]),
@@ -501,8 +502,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "No se utiliza IA generativa ni un servicio de generación externo.",
             "Los Pokémon identificados por número/nombre usan archivos estáticos del repositorio de sprites; no se consulta una API. Los demás mobs usan referencias web puntuadas por coincidencia de nombre.",
             "La búsqueda de imágenes es una consulta web; la preparación PNG y la construcción SPR/ACT son locales.",
-            "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Solo se usan los frames reales de la referencia; las acciones y direcciones ausentes quedan como fallbacks explícitos y la animación se marca incompleta.",
-            "El SPR/ACT original no aporta imágenes ni movimiento. En modo plantilla se conservan número de acciones e intervalos ACT; las capas y offsets se reconstruyen como una capa centrada por frame."
+            "No se inventan poses mediante rotación, espejo, escala o deformación 2D. Se conservan todos los frames reales de los GIF y se buscan fuentes independientes para idle, walk, attack, damage y death. Las acciones/direcciones sin una fuente fiable permanecen vacías y se marcan incompletas.",
+            "El SPR/ACT plantilla aporta número de acciones e intervalos, no imágenes del nuevo mob. Las secuencias se asignan por grupos de estado y dirección (5 × 8); las capas y offsets se reconstruyen como una capa centrada por frame."
         ]
     }
     report_path = project / ("PROCESAMIENTO_NUEVO.json" if output_suffix == "_NEW" else "PROCESAMIENTO_REFERENCIA.json")
