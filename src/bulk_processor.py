@@ -199,87 +199,164 @@ def _remove_flat_background(image):
 
 
 def _prepare_new_mob_frames(reference_result, destination, progress=None):
-    """Prepara únicamente fotogramas reales de la referencia, sin inventar vistas ni acciones."""
+    """Prepara secuencias animadas reales por tipo de acción y dirección.
+
+    No limita los GIF a cuatro imágenes: conserva todos sus frames (hasta 1000).
+    Las referencias se clasifican por el término de búsqueda que las encontró.
+    """
     destination = Path(destination)
+    action_aliases = {
+        "walk": (" walk ", " walking ", " run ", " running ", " movement "),
+        "attack": (" attack ", " attacking ", " atk "),
+        "damage": (" damage ", " hurt ", " hit ", " flinch "),
+        "death": (" death ", " dead ", " faint ", " defeated "),
+    }
+    groups = {name: {} for name in ("idle", "walk", "attack", "damage", "death")}
+    records = reference_result.get("references", [])
+
+    def classify(record):
+        term = " " + re.sub(r"[^a-z0-9]+", " ", str(record.get("search_term", "")).casefold()).strip() + " "
+        for action, aliases in action_aliases.items():
+            if any(alias in term for alias in aliases):
+                return action
+        return "idle"
+
+    def direction_for(record):
+        label = (str(record.get("title", "")) + " " + str(record.get("file", ""))).casefold()
+        return 4 if "back" in label or "rear" in label else 0
+
     candidates = []
-    for record in reference_result.get("references", []):
+    for record in records:
         path = Path(reference_result["reference_folder"]) / record["file"]
         if not path.is_file():
             continue
+        action = classify(record)
+        direction = direction_for(record)
         try:
             with Image.open(path) as source:
-                is_animated = bool(getattr(source, "is_animated", False))
-                raw_frame_count = int(getattr(source, "n_frames", 1))
-                frames = []
-                if is_animated:
-                    # Muestreo limitado para no inflar el SPR con GIFs largos.
-                    selected_count = min(raw_frame_count, 4)
-                    selected_indexes = ([0] if selected_count == 1 else sorted({
-                        round(index * (raw_frame_count - 1) / (selected_count - 1))
-                        for index in range(selected_count)
-                    }))
-                    for index in selected_indexes:
-                        source.seek(index)
-                        frame = source.convert("RGBA")
-                        if not frames or frame.tobytes() != frames[-1].tobytes():
-                            frames.append(frame)
+                animated = bool(getattr(source, "is_animated", False))
+                raw_count = int(getattr(source, "n_frames", 1))
+                if raw_count > 1000:
+                    indexes = sorted({round(i * (raw_count - 1) / 999) for i in range(1000)})
                 else:
-                    frames.append(source.convert("RGBA"))
-                if frames:
-                    transparent = sum(1 for im in frames[:1] if im.getchannel("A").getextrema()[0] < 255)
-                    candidates.append((1 if is_animated else 0, transparent,
-                                       min(frames[0].width * frames[0].height, 4000000),
-                                       path.name, frames, raw_frame_count))
+                    indexes = range(raw_count)
+                frames = []
+                for frame_index in indexes:
+                    source.seek(frame_index)
+                    frame = source.convert("RGBA")
+                    if not frames or frame.tobytes() != frames[-1].tobytes():
+                        frames.append(frame)
+                if not frames:
+                    continue
+                has_alpha = frames[0].getchannel("A").getextrema()[0] < 255
+                score = (int(animated), int(has_alpha), len(frames), frames[0].width * frames[0].height)
+                candidates.append((action, direction, score, str(record.get("title", path.name)), frames, raw_count, record))
         except Exception:
             continue
+
     if not candidates:
         raise RuntimeError("Se encontraron referencias, pero ninguna se pudo abrir como imagen utilizable.")
-    candidates.sort(key=lambda item: (-item[0], -item[1], abs(item[2] - 65536)))
-    _, _, _, chosen_name, frames, raw_source_frame_count = candidates[0]
 
-    normalized = []
-    for source_frame in frames:
-        image = source_frame.convert("RGBA")
-        if image.getchannel("A").getextrema()[0] == 255:
-            image = _remove_flat_background(image)
-        bbox = image.getchannel("A").getbbox()
-        if not bbox:
-            continue
-        image = image.crop(bbox)
-        image.thumbnail((112, 112), Image.Resampling.LANCZOS)
-        canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
-        canvas.alpha_composite(image, ((128-image.width)//2, (128-image.height)//2 + 8))
-        normalized.append(canvas)
-    if not normalized:
-        raise RuntimeError("La referencia elegida no contiene un sujeto visible después de preparar la transparencia.")
+    # Una fuente principal por acción/dirección: se priorizan animaciones con más
+    # frames reales y transparencia, sin mezclar personajes ni estilos distintos.
+    chosen = {}
+    for item in candidates:
+        action, direction, score = item[0], item[1], item[2]
+        key = (action, direction)
+        if key not in chosen or score > chosen[key][2]:
+            chosen[key] = item
 
-    # Una sola vista no permite deducir las otras siete direcciones. Guardamos
-    # la vista original en 0; el constructor podrá reutilizarla como fallback,
-    # pero lo marcará como dirección incompleta. No se espeja ni rota el Pokémon.
-    folder = destination / "idle" / "0"
-    folder.mkdir(parents=True, exist_ok=True)
-    idle_frames = []
-    for frame_index, canvas in enumerate(normalized):
-        output_frame = folder / f"reference_idle_{frame_index:03d}.png"
-        canvas.save(output_frame)
-        idle_frames.append(str(output_frame))
+    saved = {}
+    selected_idle = None
+    for (action, direction), item in chosen.items():
+        _, _, score, title, source_frames, raw_count, record = item
+        folder = destination / action / str(direction)
+        folder.mkdir(parents=True, exist_ok=True)
+        output_paths = []
+        for frame_index, source_frame in enumerate(source_frames):
+            image = source_frame.convert("RGBA")
+            if image.getchannel("A").getextrema()[0] == 255:
+                image = _remove_flat_background(image)
+            bbox = image.getchannel("A").getbbox()
+            if not bbox:
+                continue
+            image = image.crop(bbox)
+            image.thumbnail((112, 112), Image.Resampling.LANCZOS)
+            canvas = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+            canvas.alpha_composite(image, ((128-image.width)//2, 124-image.height))
+            output_frame = folder / f"{action}_{direction}_{frame_index:04d}.png"
+            canvas.save(output_frame)
+            output_paths.append(str(output_frame))
+        if output_paths:
+            saved.setdefault(action, {})[str(direction)] = len(output_paths)
+            if action == "idle" and (selected_idle is None or score > selected_idle[0]):
+                selected_idle = (score, title, raw_count, record)
 
+    if not saved.get("idle"):
+        raise RuntimeError("No se encontró ninguna referencia de reposo visible para el personaje.")
+
+    total_frames = sum(sum(directions.values()) for directions in saved.values())
+    idle_frames = sum(saved.get("idle", {}).values())
+    native_directions = sorted(int(direction) for direction in saved.get("idle", {}))
     if progress:
-        progress(f"Referencia {chosen_name}: {len(idle_frames)} frame(s) reales conservados en la vista original.")
-        progress("No se inventan caminar, atacar, daño, muerte ni direcciones no presentes en la referencia.")
+        for action in ("idle", "walk", "attack", "damage", "death"):
+            directions = saved.get(action, {})
+            if directions:
+                progress(f"{action.upper()}: {sum(directions.values())} frame(s) reales en dirección(es) {', '.join(directions)}.")
+            else:
+                progress(f"{action.upper()}: sin referencia animada fiable; no se inventa.")
+        progress(f"Total preparado: {total_frames} frames reales; se conservan todos los frames de cada GIF (máximo 1000 por archivo).")
 
     return {
-        "selected_reference": chosen_name,
-        "source_animation_frames": len(idle_frames),
-        "source_animation_frames_available": raw_source_frame_count,
-        "idle_direction_frames": len(idle_frames),
-        "native_direction_slots": [0],
+        "selected_reference": selected_idle[1] if selected_idle else "",
+        "source_animation_frames": idle_frames,
+        "source_animation_frames_available": selected_idle[2] if selected_idle else idle_frames,
+        "idle_direction_frames": idle_frames,
+        "native_direction_slots": native_directions,
+        "action_frame_counts": saved,
         "procedural_actions": [],
-        "generated_sprite_frame_estimate": len(idle_frames),
-        "source_image": str(Path(reference_result["reference_folder"]) / chosen_name),
-        "direction_policy": "native_view_only; missing directions are explicit fallbacks",
-        "action_policy": "native_reference_frames_only; missing actions are explicit fallbacks",
+        "generated_sprite_frame_estimate": total_frames,
+        "source_image": str(Path(reference_result["reference_folder"]) / selected_idle[3]["file"]) if selected_idle else "",
+        "direction_policy": "only directions with real source references are populated",
+        "action_policy": "only action-specific real animated references are populated",
     }
+
+
+def _map_semantic_frames_to_template(source, action_count, progress=None):
+    """Asigna grupos semánticos a los slots ACT estándar (5 estados x 8 direcciones)."""
+    source = Path(source)
+    action_order = ("idle", "walk", "attack", "damage", "death")
+    assigned = {}
+    for action_index in range(action_count):
+        (source / f"action_{action_index:03d}").mkdir(parents=True, exist_ok=True)
+    for group_index, action in enumerate(action_order):
+        for direction in range(8):
+            action_index = group_index * 8 + direction
+            if action_index >= action_count:
+                continue
+            source_folder = source / action / str(direction)
+            if not source_folder.is_dir():
+                continue
+            target_folder = source / f"action_{action_index:03d}"
+            files = sorted(source_folder.glob("*.png"))
+            for path in files:
+                path.replace(target_folder / path.name)
+            if files:
+                assigned[str(action_index)] = len(files)
+        import shutil
+        shutil.rmtree(source / action, ignore_errors=True)
+    if progress:
+        progress(
+            f"Plantilla ACT: {len(assigned)} slot(s) direccionales con animación real; "
+            f"{sum(assigned.values())} frames asignados. Los slots sin fuente permanecen vacíos."
+        )
+    return {
+        "assigned_slots": assigned,
+        "frames_assigned": sum(assigned.values()),
+        "missing_slots": [index for index in range(action_count) if str(index) not in assigned],
+        "slot_layout": "idle_walk_attack_damage_death_x_8_directions",
+    }
+
 
 def _unique_output_name(root, base):
     """Evita que una ejecución anterior bloquee una nueva generación."""
