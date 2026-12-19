@@ -654,15 +654,9 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             "source_action_frame_counts": action_frame_counts,
             "expanded_to_standard_layout": False,
             "profile": {
-                "known_semantic_groups": {
-                    "idle": list(range(0, min(8, template_info["actions"]))),
-                    "walk": list(range(8, min(16, template_info["actions"]))),
-                    "attack": list(range(16, min(24, template_info["actions"]))),
-                    "damage": list(range(24, min(32, template_info["actions"]))),
-                    "death": list(range(32, min(40, template_info["actions"]))),
-                },
-                "unclassified_actions": list(range(min(40, template_info["actions"]), template_info["actions"])),
-                "profile_basis": "validated_common_five_groups_only; special_action_semantics_not_inferred_from_action_count",
+                "known_semantic_groups": {},
+                "unclassified_actions": list(range(template_info["actions"])),
+                "profile_basis": "template_action_indices_are_preserved_without_assigning_unverified_semantic_names",
             },
         }
         template_mapping = _transfer_template_motion_to_character(
