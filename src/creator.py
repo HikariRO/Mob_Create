@@ -248,9 +248,11 @@ def _reference_queries(name):
                 names.append(value)
     queries = []
     for value in names:
-        for term in (value, f'{value} Ragnarok Online', f'{value} sprite',
-                     f'{value} walk animation sprite', f'{value} attack animation sprite',
-                     f'{value} hurt animation sprite', f'{value} death animation sprite'):
+        # Buscar primero las acciones específicas para que los resultados genéricos
+        # no agoten el límite antes de encontrar GIFs de movimiento.
+        for term in (f'{value} walk animation sprite', f'{value} attack animation sprite',
+                     f'{value} hurt animation sprite', f'{value} death animation sprite',
+                     f'{value} sprite', value, f'{value} Ragnarok Online'):
             if term.casefold() not in {x.casefold() for x in queries}:
                 queries.append(term)
     return queries
