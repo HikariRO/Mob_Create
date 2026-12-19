@@ -356,16 +356,20 @@ class App:
      self._show_preview(res)
      self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
     elif isinstance(res,dict) and res.get('new_mob'):
-     missing=res.get('missing_action_groups',[]) or [f'slot {slot}' for slot in res.get('missing_action_slots',[])]
+     missing=res.get('missing_action_groups',[])
      fallback_count=len(res.get('direction_fallbacks',[]))
      validation=res.get('animation_validation',{})
      static_count=len(validation.get('static_actions',[]))
      repeated_count=len(validation.get('repeated_action_sequences',[]))
-     animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan acciones: {', '.join(missing) or 'ninguna'} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
      scale=res.get('scaling',{})
      lookup=scale.get('size_lookup',{})
      scale_msg=(f"Altura encontrada: {scale.get('target_height_cm')} cm · factor aplicado: {scale.get('factor')}x · fuente: {lookup.get('source','—')} (base 170 cm)." if scale else '')
      template=res.get('template_structure') or {}
+     if template:
+      missing_label=f"{len(template.get('unassigned_slots',[]))} slots ACT sin referencia animada"
+     else:
+      missing_label=', '.join(missing) or 'ninguna'
+     animation_msg=('Animaciones configuradas y con movimiento detectado.' if res.get('animation_complete') else f"ANIMACIÓN INCOMPLETA · faltan: {missing_label} · direcciones con fallback: {fallback_count} · acciones estáticas: {static_count} · secuencias repetidas: {repeated_count}.")
      populated=len(template.get('assigned_slots',{}))
      pending=len(template.get('unassigned_slots',[]))
      template_msg=(f"Plantilla ACT: {template.get('act_actions')} acciones · {template.get('frames_assigned_to_slot')} frames reales en {populated} slots; {pending} slots sin referencia." if template else '')
