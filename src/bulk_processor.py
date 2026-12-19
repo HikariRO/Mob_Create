@@ -628,10 +628,19 @@ def process_mob_from_template(spr_path, act_path, root, progress=None, overwrite
     )
 
 
-def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False):
-    """Creación desde cero; permite sobrescribir o elegir un nombre alternativo."""
-    return _process_from_references(name, Path(root).resolve(), "_NEW", "PREPARACION", progress,
-                                    overwrite=overwrite, output_name=output_name, force_refresh=force_refresh)
+def process_new_mob(name, root, progress=None, overwrite=False, output_name=None, force_refresh=False, official_template_pair=None):
+    """Creación desde cero usando una plantilla oficial como referencia estructural ACT.
+
+    La identidad y las imágenes del nuevo mob proceden de sus propias referencias;
+    el SPR/ACT oficial aporta únicamente el número de acciones, sus frames e intervalos.
+    """
+    if not official_template_pair:
+        raise ValueError("Selecciona una plantilla SPR/ACT oficial para definir la estructura del nuevo mob.")
+    return _process_from_references(
+        name, Path(root).resolve(), "_NEW", "PREPARACION", progress,
+        overwrite=overwrite, output_name=output_name,
+        template_pair=official_template_pair, force_refresh=force_refresh,
+    )
 
 def process_all_mobs(mobs, root, progress=None):
     """Procesa mobs existentes con el escalado SPR/ACT automático 2x original.
