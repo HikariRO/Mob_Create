@@ -50,7 +50,7 @@ def _scale_frames(source: Path, factor: float, progress=None):
 
 def scale_pair_to_real_height(spr_path, act_path, root, target_height_cm,
                               reference_spr, reference_act, reference_height_cm=170,
-                              progress=None, output_name=None):
+                              progress=None, output_name=None, overwrite=False):
     """Escala un mob respecto a un humano SPR/ACT nativo medido por el mismo extractor.
 
     La altura objetivo es una medida corporal introducida/consultada externamente.
