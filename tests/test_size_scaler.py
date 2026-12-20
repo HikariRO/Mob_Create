@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from size_scaler import (scale_pair_to_real_height, measure_visible_height,
-                         load_real_size_calibration, calibrated_visual_height, _scale_indexed_frame)
+                         load_real_size_calibration, calibrated_visual_height, _scale_indexed_frame, DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX)
 from hikariro_toolkit import parse_act, read_spr, scale_act, write_spr
 from mob_builder import _build_act
 
@@ -26,7 +26,7 @@ class RealSizeScalingTests(unittest.TestCase):
                 size_info={"source":"test","height_cm":170},
             )
             scaling = result["scaling"]
-            target = 26.5 + (170 - 20) * (164.125 - 26.5) / (880 - 20)
+            target = calibrated_visual_height(170, load_real_size_calibration(root))
             self.assertAlmostEqual(scaling["factor"], target / scaling["source_visible_height_px"], places=5)
             self.assertAlmostEqual(scaling["target_visible_height_px"], target)
             self.assertAlmostEqual(scaling["actual_visible_height_px"], target, delta=2)
@@ -67,16 +67,16 @@ class RealSizeScalingTests(unittest.TestCase):
             self.assertEqual(source_intervals, output_intervals)
             self.assertTrue((root / "PROYECTOS" / "Poke_001_Bulbizarre" / "ESCALADO_TAMANO_REAL.json").is_file())
 
-    def test_reference_matches_previous_pidgeotto(self):
-        spr = ROOT / "ENTRADA" / "Poke_017_Roucoups.spr"
-        act = spr.with_suffix(".act")
-        _, indexed, rgba, _ = read_spr(spr)
-        act_data, act_info = parse_act(act)
-        old_factor = 2 * 110 / 170
-        old_sprites = [_scale_indexed_frame(w, h, pix, old_factor) for w, h, pix in indexed]
-        previous_height = measure_visible_height(old_sprites, rgba, scale_act(act_data, act_info, old_factor), act_info)
-        self.assertEqual(previous_height, 26.5)
-        self.assertEqual(load_real_size_calibration(ROOT)["reference_visible_height_px"], previous_height)
+    def test_rattata_reference_matches_tarou_and_uses_global_line(self):
+        spr=ROOT/"PLANTILLAS_MOB"/"tarou.spr"
+        _,indexed,rgba,_=read_spr(spr)
+        act_data,act_info=parse_act(spr.with_suffix(".act"))
+        height=measure_visible_height(indexed,rgba,act_data,act_info)
+        self.assertEqual(height,22.0)
+        calibration=load_real_size_calibration(ROOT)
+        self.assertAlmostEqual(calibrated_visual_height(30,calibration),height)
+        self.assertAlmostEqual(calibration["reference_visible_height_px"],DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX)
+        self.assertLess(calibrated_visual_height(20,calibration),height)
 
     def test_upper_reference_matches_existing_c_raydric(self):
         spr = ROOT / "PLANTILLAS_MOB" / "c_raydric.spr"
@@ -87,9 +87,9 @@ class RealSizeScalingTests(unittest.TestCase):
 
     def test_interpolation_preserves_order_and_uniform_differences(self):
         calibration = load_real_size_calibration(ROOT)
-        self.assertEqual(calibrated_visual_height(20, calibration), 26.5)
+        self.assertEqual(calibrated_visual_height(20, calibration), DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX)
         self.assertEqual(calibrated_visual_height(880, calibration), 164.125)
-        self.assertAlmostEqual(calibrated_visual_height(450, calibration), (26.5 + 164.125) / 2)
+        self.assertAlmostEqual(calibrated_visual_height(450, calibration), (DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX + 164.125) / 2)
         self.assertAlmostEqual(calibrated_visual_height(300, calibration) - calibrated_visual_height(200, calibration),
                                calibrated_visual_height(800, calibration) - calibrated_visual_height(700, calibration))
 
@@ -114,7 +114,7 @@ class RealSizeScalingTests(unittest.TestCase):
                     source_data = (spr.read_bytes(), act.read_bytes())
                     result = scale_pair_to_real_height(spr, act, root, cm)
                     scaling = result["scaling"]
-                    expected = 26.5 + (cm - 20) * (164.125 - 26.5) / (880 - 20)
+                    expected = calibrated_visual_height(cm, load_real_size_calibration(root))
                     self.assertAlmostEqual(scaling["target_visible_height_px"], expected)
                     self.assertAlmostEqual(scaling["actual_visible_height_px"], expected, delta=2)
                     self.assertEqual(scaling["spr_dimensions_after"], [(100,100)])
@@ -205,7 +205,7 @@ class RealSizeScalingTests(unittest.TestCase):
             result=scale_pair_to_real_height(spr,act,root,20)
             self.assertEqual(result["scaling"]["spr_dimensions_after"],[(160,160)])
             self.assertEqual(Path(result["output_spr"]).read_bytes(),spr.read_bytes())
-            self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],26.5,delta=1)
+            self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX,delta=1)
 
 
 if __name__ == "__main__":

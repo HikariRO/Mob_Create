@@ -108,9 +108,9 @@ class TemplateMenuTests(unittest.TestCase):
         check.assert_not_called()
         return value
 
-    def test_operation_dialog_has_exactly_three_choices_and_cancel(self):
+    def test_operation_dialog_has_four_choices_and_cancel(self):
         actions=[("ESCALADO 2X","2x"),("TAMAÑO REAL","real"),
-                 ("NUEVO DESDE PLANTILLA","template"),("Cancelar","")]
+                 ("MEJORA GRÁFICA","graphics"),("NUEVO DESDE PLANTILLA","template"),("Cancelar","")]
         for label,expected in actions:
             with self.subTest(label=label):
                 self.assertEqual(self.run_dialog("choose_operation",(),label,[a[0] for a in actions]),expected)

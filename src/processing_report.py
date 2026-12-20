@@ -16,6 +16,8 @@ def result_status(report):
     invalid = integrity.get("valid") is False or bool(validation.get("invalid_sprite_references"))
     if invalid:
         return "structural_issue"
+    if report.get("graphics") and integrity.get("valid") is True:
+        return "visual_review_pending"
     if template:
         if (integrity.get("valid") is True
                 and template.get("within_sprite_budget") is True
@@ -58,6 +60,7 @@ def summarize_results(results, errors, total, pending_references=None):
         "reference_duplicate_or_unsuitable": sum(item.get("status") in ("duplicate_reference","unsuitable_illustration","ambiguous_reference") for item in pending),
         "reference_search_unavailable": sum(item.get("status")=="service_unavailable" for item in pending),
         "reference_authorization_required": sum(item.get("status") in ("requires_authorized_image","requires_original_design") for item in pending),
+        "graphics_enhanced": sum(bool(item.get("graphics")) for item in results),
         "illustration_used": sum(bool(item.get("illustration_rig")) for item in results),
         "illustration_fallback": sum(bool(item.get("illustration_search")) and not item["illustration_search"].get("used") for item in results),
         "web_guidance_used": web.count("used"),
@@ -78,6 +81,8 @@ def format_batch_summary(report):
              f"{info['structure_validated']} con estructura validada"]
     if info["real_size_applied"]:
         parts.append(f"{info['real_size_applied']} ajustados a tamaño real")
+    if info["graphics_enhanced"]:
+        parts.append(f"{info['graphics_enhanced']} con mejora gráfica local")
     if info["illustration_used"] or info["illustration_fallback"]:
         parts.append(f"{info['illustration_used']} con ilustración articulada y {info['illustration_fallback']} con diseño original alternativo")
     if info["web_guidance_used"] or info["web_guidance_fallback"]:
@@ -161,6 +166,10 @@ def item_report(item):
             if template.get("spr_version"):
                 parts.append(template["spr_version"])
             lines.append("  " + " · ".join(parts))
+    graphics=item.get("graphics") or {}
+    if graphics:
+        lines.append(f"  Mejora gráfica: {graphics['label']} · {graphics['cells']} celdas · {graphics['changed_pixels_vs_nearest']} píxeles distintos del vecino más próximo.")
+        lines.append(f"  Paleta y máscara alfa conservadas · SPR {graphics['input_spr_bytes']/1024:.1f} → {graphics['output_spr_bytes']/1024:.1f} KiB.")
     design=item.get("procedural_design") or {}
     if design:
         lines.append(f"  Diseño original procedural: {design.get('family')} · {design.get('palette_name')} "

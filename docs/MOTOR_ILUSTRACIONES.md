@@ -3,7 +3,7 @@
 ## Flujo de usuario
 
 1. En MOB / NPC EXISTENTE, pulsa PROCESAR SPR/ACT SELECCIONADO o PROCESAR TODOS LOS SPR/ACT y elige NUEVO DESDE PLANTILLA.
-2. El perfil individual selecciona la plantilla de locomoción. Se conserva la altura del catálogo/caché y la calibración común (26,5–164,125 px visibles en el rango configurado). Si no hay altura, se solicita una medida de diseño.
+2. El perfil individual selecciona la plantilla de locomoción. Se conserva la altura del catálogo/caché y la calibración común (20,327941–164,125 px visibles en el rango configurado). Si no hay altura, se solicita una medida de diseño.
 3. Para un identificador original, se prioriza una referencia propia importada con el nombre exacto; se reutiliza por alias solo si no existe conflicto. Después se buscan ilustraciones reutilizables por nombre normalizado y alias. Wikimedia Commons es la primera fuente; Openverse, la alternativa.
 4. Si el identificador de ENTRADA corresponde a un personaje de juego conocido, se consulta su nombre localizado y canónico solo como catálogo informativo. No se descargan imágenes de ese personaje ni se genera una reproducción o una criatura genérica bajo su nombre.
 5. Con una figura aislada apropiada, el motor aplica el rig directamente sobre la ilustración. Si falta material elegible, falla el proveedor, existen referencias ambiguas, repetidas o no aptas, se marca **PENDIENTE REF.** y continúa el resto del lote. No se sobrescribe ninguna salida anterior.

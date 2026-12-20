@@ -14,10 +14,10 @@ from hikariro_toolkit import read_spr, write_spr, parse_act, scale_act, encode_r
 
 
 # Calibración del catálogo original de 151 Pokémon:
-# Diglett mide 20 cm; el Pidgeotto anterior ocupa 26,5 px de mediana visible
-# tras el escalado histórico 2 * 110 / 170 de sus celdas y ACT originales.
+# Diglett mide 20 cm; la recta Tarou/Rattata (30 cm = 22 px) y
+# C. Raydric/Onix (880 cm = 164,125 px) determina el extremo inferior.
 DEFAULT_MIN_HEIGHT_CM = 20.0
-DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX = 26.5
+DEFAULT_REFERENCE_VISIBLE_HEIGHT_PX = 20.32794117647059
 # Onix (880 cm) se asocia a la silueta de C. Raydric (164,125 px).
 # Son extremos de una escala visual lineal, no una equivalencia 1:1 de cm.
 DEFAULT_MAX_HEIGHT_CM = 880.0
@@ -182,6 +182,7 @@ def scale_pair_to_real_height(
     overwrite=False,
     calibration=None,
     allow_raster_2x=True,
+    raster_transform=None,
 ):
     """Escala el tamaño visible con la calibración común y texturas seguras.
 
@@ -223,18 +224,23 @@ def scale_pair_to_real_height(
     # conservan su resolución de origen y el tamaño físico se ajusta vía ACT.
     raster_factor = 1.0
     scaled_indexed, scaled_rgba = indexed, rgba
+    # La mejora explícita exige 2x seguro; no publicar un escalado sin mejora.
+    if raster_transform is not None and (not allow_raster_2x or not all(max(w,h)*2<=MAX_NEW_TEXTURE_DIMENSION for w,h,_ in indexed+rgba)):
+        raise ValueError("Texturas demasiado grandes para mejorar a 2x sin exceder el límite SPR.")
     if allow_raster_2x and all(max(w, h) * 2 <= MAX_NEW_TEXTURE_DIMENSION
                              for w, h, _ in indexed + rgba):
-        candidate_indexed = [_scale_indexed_frame(w, h, pixels, 2.0)
-                             for w, h, pixels in indexed]
+        candidate_indexed = [(raster_transform("indexed",w,h,pixels,palette) if raster_transform else _scale_indexed_frame(w,h,pixels,2.0))
+                             for w,h,pixels in indexed]
         # SPR 2.1 almacena cada longitud RLE en un uint16. Mantener el
         # original si la ampliación no puede representarse en ese formato.
         if version != 0x0201 or all(len(encode_rle(pixels)) <= 65535
                                     for _, _, pixels in candidate_indexed):
             raster_factor = 2.0
             scaled_indexed = candidate_indexed
-            scaled_rgba = [_scale_rgba_frame(w, h, pixels, raster_factor)
-                           for w, h, pixels in rgba]
+            scaled_rgba = [(raster_transform("rgba",w,h,pixels,palette) if raster_transform else _scale_rgba_frame(w,h,pixels,raster_factor))
+                           for w,h,pixels in rgba]
+        elif raster_transform is not None:
+            raise ValueError("La mejora excede la longitud RLE de SPR 2.1; no se ha escrito una salida.")
     layer_factor = factor / raster_factor
     if progress:
         progress(f"Escala global: {reference_cm:g}–{reference_max_cm:g} cm = "
@@ -259,8 +265,10 @@ def scale_pair_to_real_height(
         write_spr(temp_spr, version, scaled_indexed, scaled_rgba, palette)
         temp_act.write_bytes(scaled_act)
         # Validación: mismos conteos, referencias SPR válidas y mismos índices ACT.
-        out_version, check_indexed, check_rgba, _ = read_spr(temp_spr)
+        out_version, check_indexed, check_rgba, check_palette = read_spr(temp_spr)
         check_act, check_info = parse_act(temp_act)
+        if check_act != scaled_act:
+            raise RuntimeError("Los datos ACT escritos no coinciden con la geometría y los tiempos previstos.")
         if out_version != version or len(check_indexed) != len(indexed) or len(check_rgba) != len(rgba):
             raise RuntimeError("La validación SPR ha detectado cambios en el número de imágenes.")
         if check_info["actions"] != act_info["actions"] or len(check_info["frames"]) != len(act_info["frames"]):
@@ -268,7 +276,21 @@ def scale_pair_to_real_height(
         if any((new[0], new[1]) != (max(1, round(old[0] * raster_factor)), max(1, round(old[1] * raster_factor)))
                for old, new in zip(indexed + rgba, check_indexed + check_rgba)):
             raise RuntimeError("Las dimensiones escaladas del SPR no coinciden con el factor calculado.")
+        if raster_transform is not None:
+            if check_palette != palette:
+                raise RuntimeError("La mejora gráfica ha cambiado la paleta SPR.")
+            for frame in check_info["frames"]:
+                for off in frame["layers"]:
+                    index = struct.unpack_from("<i", check_act, off+8)[0]
+                    typ = struct.unpack_from("<i", check_act, off+32)[0] if check_info["layer_size"] >= 36 else 0
+                    if index < 0: # Capa vacía del ACT original.
+                        continue
+                    bank = check_indexed if typ == 0 else check_rgba if typ == 1 else ()
+                    if index >= len(bank):
+                        raise ValueError(f"Referencia SPR inválida: acción {frame['action']}, frame {frame['frame']}.")
         actual_visible_height = measure_visible_height(check_indexed, check_rgba, check_act, check_info)
+        if raster_transform is not None and abs(actual_visible_height-target_visible_height)>2:
+            raise ValueError("El resultado gráfico no conserva la altura visual dentro de 2 px; no se ha publicado.")
         if not overwrite and (out_spr.exists() or out_act.exists()):
             raise FileExistsError(f"La salida {name} ya existe.")
         temp_spr.replace(out_spr)
@@ -305,7 +327,7 @@ def scale_pair_to_real_height(
             "act_intervals_preserved": True,
             "act_layers_and_anchors_preserved": True,
         },
-        "note": "Texturas SPR originales o 2x seguro; escala visual restante en ACT. No se reconstruyen ni duplican los fotogramas.",
+        "note": ("Texturas originales mejoradas a 2x; paleta y silueta, conteos y animación preservados. Escala visible en ACT." if raster_transform else "Texturas SPR originales o 2x seguro; escala visual restante en ACT. No se reconstruyen ni duplican los fotogramas."),
     }
     project = root / "PROYECTOS" / spr_path.stem
     project.mkdir(parents=True, exist_ok=True)

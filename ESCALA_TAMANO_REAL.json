@@ -1,6 +1,12 @@
 {
   "reference_min_height_cm": 20,
-  "reference_visible_height_px": 26.5,
+  "reference_visible_height_px": 20.32794117647059,
   "reference_max_height_cm": 880,
-  "reference_max_visible_height_px": 164.125
+  "reference_max_visible_height_px": 164.125,
+  "small_reference": {
+    "mob": "Rattata",
+    "height_cm": 30,
+    "template": "PLANTILLAS_MOB/tarou",
+    "measured_visible_height_px": 22.0
+  }
 }

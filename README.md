@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.28.0
+
+- **MEJORA GRÁFICA** compara tres filtros locales sobre la misma celda SPR: píxel original 2x, bordes adaptativos y suavizado conservador. Para diseños originales propios permite exportar el filtro elegido, individualmente o en lote, sin buscar imágenes ni utilizar IA. Para personajes de juegos reconocidos la comparación es únicamente visual en pantalla.
+- Se preservan la máscara de transparencia, la paleta indexada, la cantidad de imágenes SPR, los conteos ACT originales y los tiempos, índices y geometría proporcional de las animaciones. Se rechazan texturas incompatibles y salidas con referencias inválidas antes de sustituir resultados.
+- Calibración global revisada con **Tarou/Rattata: 30 cm = 22 px visibles** y **C. Raydric/Onix: 880 cm = 164,125 px visibles**. El extremo inferior de 20 cm equivale a 20,327941 px. Volver a ajustar todo el catálogo para no mezclar escalas.
+- Consulta [MEJORA_GRAFICA.md](docs/MEJORA_GRAFICA.md) para el alcance, los filtros y sus límites. No integra filtros en el cliente de juego.
+
 ### 6.27.0
 
 - **NUEVO DESDE PLANTILLA** y **CREAR DESDE CERO → Buscar ilustración por nombre** identifican el nombre completo del mob, limpian prefijos técnicos, normalizan acentos y aprovechan los alias de catálogo y los definidos en `ALIAS_REFERENCIAS.json`.
@@ -271,7 +278,7 @@ Este modo utiliza el SPR/ACT original como fuente de animación. Extrae todas la
 
 #### Tamaño real adaptado al juego (6.20.2)
 
-El modo **TAMAÑO REAL** usa dos referencias globales: 20 cm físicos = silueta del Pidgeotto anterior (26,5 px visibles) y 880 cm físicos = silueta de C. Raydric (164,125 px visibles). La altura visual se interpola linealmente entre ambos extremos, manteniendo las diferencias de altura proporcionales, sin bonificaciones individuales. Se mide la figura visible a partir de los SPR/ACT, no su lienzo completo.
+El modo **TAMAÑO REAL** usa dos referencias globales: 30 cm físicos (Rattata) = silueta medida de Tarou (22 px visibles) y 880 cm físicos = silueta de C. Raydric (164,125 px visibles); de esa recta se deduce el extremo inferior de 20 cm = 20,327941 px visibles. La altura visual se interpola linealmente entre ambos extremos, manteniendo las diferencias de altura proporcionales, sin bonificaciones individuales. Se mide la figura visible a partir de los SPR/ACT, no su lienzo completo.
 
 Para evitar texturas sobredimensionadas, se mantiene el SPR original o se amplía únicamente 2x cuando el formato lo permite y ninguna celda nueva supera 256 px. El ACT aplica el resto de la escala visual sin reconstruir las animaciones. El modo **ESCALADO 2X** sigue funcionando igual.
 
