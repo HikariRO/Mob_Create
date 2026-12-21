@@ -1,8 +1,8 @@
 """Procesamiento no generativo de parejas SPR/ACT proporcionadas.
 
-La salida se obtiene exclusivamente de los píxeles existentes y de la geometría
-ACT de entrada. No importa catálogos de personajes, buscadores, plantillas ni
-motores de ilustraciones. El nombre solo identifica el archivo de salida.
+La salida se obtiene de los píxeles de entrada o de celdas HD propias/autorizadas
+registradas localmente, y de la geometría ACT de entrada. No importa catálogos de personajes, buscadores, plantillas ni
+motores de ilustraciones. El nombre identifica la referencia local y la salida.
 """
 from pathlib import Path
 import json
@@ -14,10 +14,12 @@ from size_scaler import scale_pair_to_real_height, MAX_NEW_TEXTURE_DIMENSION
 from animation_validator import analyze_pair
 from processing_report import summarize_results
 from pixel_filters import METHODS, DEFAULT_METHOD, filter_frame
+from hd_references import prepare_hd_reference, _image, HD_DIRECTORY
 
 AUTO_METHOD = "auto"
 AUTO_BANK_METHODS = {"indexed":"scale2x","rgba":"soft"}
-AUTO_LABEL = "Automático: bordes adaptativos indexados / suavizado RGBA"
+AUTO_LABEL = "Filtros locales (Scale2x / suavizado)"
+HD_LABEL = "Referencia HD propia/autorizada · mismas celdas y ACT"
 
 
 def enhancement_label(method):
@@ -60,7 +62,7 @@ def compare_filters(spr,act):
 
 def enhance_input_pair(spr,act,root,size_info,calibration,*,method=AUTO_METHOD,
                        processing_confirmed=False,overwrite=False,progress=None):
-    """Filtrar solo los archivos suministrados con permiso de tratamiento."""
+    """Priorizar las celdas HD locales registradas; conservar el ACT de entrada."""
     if processing_confirmed is not True:
         raise ValueError("Confirma el permiso para procesar los archivos de entrada.")
     spr,act,root=Path(spr),Path(act),Path(root)
@@ -71,24 +73,46 @@ def enhance_input_pair(spr,act,root,size_info,calibration,*,method=AUTO_METHOD,
     label=enhancement_label(method)
     methods={kind:(AUTO_BANK_METHODS[kind] if method==AUTO_METHOD else method)
              for kind in AUTO_BANK_METHODS}
-    stats={"cells":0,"changed_pixels_vs_nearest":0,"raster_pixels":0,"method_counts":{}}
+    hd=prepare_hd_reference(spr,root) if method==AUTO_METHOD else None
+    if hd:
+        label=HD_LABEL
+        methods={kind:"hd_reference" for kind in AUTO_BANK_METHODS}
+        if progress:progress(f"{spr.stem}: referencia HD local compatible ({hd['factor']}x, {hd['cells']} celdas).")
+    elif progress and method==AUTO_METHOD:
+        progress(f"{spr.stem}: sin referencia HD en {HD_DIRECTORY}; solo filtros locales (mejora limitada).")
+    stats={"cells":0,"changed_pixels_vs_nearest":0,"raster_pixels":0,"method_counts":{},"opacity_mask_preserved":True}
     def transform(kind,w,h,raw,palette):
         chosen=methods[kind]
-        nw,nh,enhanced=filter_frame(kind,w,h,raw,palette,chosen)
+        if hd:
+            nw,nh,enhanced=hd["transform"](kind,w,h,raw,palette)
+            # Comparar colores efectivos, no números de índices de dos paletas diferentes.
+            before=np.asarray(_image(kind,w,h,raw,palette).resize((nw,nh),Image.Resampling.NEAREST))
+            after=np.asarray(_image(kind,nw,nh,enhanced,hd["palette"]))
+            stats["opacity_mask_preserved"] &= bool(np.array_equal(before[:,:,3],after[:,:,3]))
+            different=np.any(before!=after,axis=2)&((before[:,:,3]>0)|(after[:,:,3]>0))
+        else:
+            nw,nh,enhanced=filter_frame(kind,w,h,raw,palette,chosen)
+            near=filter_frame(kind,w,h,raw,palette,"nearest")[2]
+            channels=1 if kind=="indexed" else 4
+            different=np.any(np.frombuffer(near,np.uint8).reshape(-1,channels)!=
+                             np.frombuffer(enhanced,np.uint8).reshape(-1,channels),axis=1)
         stats["method_counts"][chosen]=stats["method_counts"].get(chosen,0)+1
-        near=filter_frame(kind,w,h,raw,palette,"nearest")[2]
-        channels=1 if kind=="indexed" else 4
         stats["cells"]+=1;stats["raster_pixels"]+=nw*nh
-        stats["changed_pixels_vs_nearest"]+=int(np.any(np.frombuffer(near,np.uint8).reshape(-1,channels)!=
-                                                         np.frombuffer(enhanced,np.uint8).reshape(-1,channels),axis=1).sum())
+        stats["changed_pixels_vs_nearest"]+=int(different.sum())
         return nw,nh,enhanced
     before_bytes=spr.stat().st_size
+    reference_options=({"raster_factor_requested":hd["factor"],"raster_palette":hd["palette"],
+                        "raster_finalize":hd["finalize"]} if hd else {})
     result=scale_pair_to_real_height(spr,act,root,size_info["height_cm"],size_info=size_info,
-        calibration=calibration,overwrite=overwrite,progress=progress,raster_transform=transform)
-    result["graphics"]={"engine":"direct_input_raster_filters","source_only":True,
+        calibration=calibration,overwrite=overwrite,progress=progress,raster_transform=transform,**reference_options)
+    result["graphics"]={"engine":"matched_hd_reference" if hd else "direct_input_raster_filters","source_only":not bool(hd),
+                         "reference_status":"used" if hd else ("not_found" if method==AUTO_METHOD else "not_requested"),
+                         "reference_path":hd["path"] if hd else None,
+                         "reference_authorization_confirmed":bool(hd),
+                         "reference_alignment":hd["scores"] if hd else [],
                          "new_cells_created":0,"new_poses_created":0,
-                         "method":method,"label":label,"methods_by_bank":methods,"palette_preserved":True,
-                         "opacity_mask_preserved":True,"frames_preserved":True,
+                         "method":method,"label":label,"methods_by_bank":methods,
+                         "palette_preserved":result["scaling"]["palette_preserved"],"frames_preserved":True,
                          "input_spr_bytes":before_bytes,"output_spr_bytes":Path(result["output_spr"]).stat().st_size,**stats}
     result["animation_validation"]=analyze_pair(result["output_spr"],result["output_act"])
     result["output_integrity"]={"valid":not result["animation_validation"]["invalid_sprite_references"],"issues":[]}

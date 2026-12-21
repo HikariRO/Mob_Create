@@ -1,4 +1,8 @@
-# Mejora gráfica a tamaño real (6.33.0)
+# Mejora gráfica a tamaño real
+
+Desde 6.34.0 la ruta automática prioriza referencias HD propias o autorizadas por celda. Ver [REFERENCIAS_HD.md](REFERENCIAS_HD.md). La sección siguiente describe el filtrado de respaldo de 6.33.0.
+
+## Filtrado de respaldo (6.33.0)
 
 La interfaz de escritorio tiene una sola vista de SPR/ACT existentes. **MEJORA GRÁFICA A TAMAÑO REAL** se aplica individualmente o en lote sobre las celdas de los archivos SPR/ACT suministrados, con confirmación del permiso de tratamiento. No busca imágenes, no genera personajes, no cambia el ACT por otra plantilla y no utiliza IA. Las otras opciones son ESCALADO 2X y TAMAÑO REAL. Las plantillas, referencias y motores de creación permanecen como código interno.
 

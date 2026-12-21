@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.34.0
+
+- **MEJORA GRÁFICA A TAMAÑO REAL** usa primero celdas HD propias o autorizadas registradas por nombre en `REFERENCIAS_HD`. Se admiten un SPR de referencia, PNG por celda (`frame_000.png`/`rgba_000.png`) o PNG/GIF ordenado de un solo banco. Cada celda corresponde a la misma pose de ENTRADA; las referencias incompatibles no se publican ni se repiten en todas las acciones.
+- Factor de textura común 2x, 3x o 4x según la resolución disponible y el límite de 256 px. Alineación de las poses y validación de proporciones, silueta y colores. Para indexadas se crea una paleta común de hasta 255 colores opacos desde las imágenes HD; no se pierden detalles por conservar los colores de la textura pequeña. No añade poses, celdas, acciones ni fotogramas.
+- Se conserva el ACT de ENTRADA, incluidos intervalos, capas, anclajes y versión 2.3. La escala de capa compensa la resolución para mantener la calibración real. Sin referencia compatible, la ausencia se informa como solo filtros (6.33); una referencia registrada pero inválida genera un error y conserva la salida anterior. No hay búsqueda gráfica en Internet, IA, pestañas ni botones nuevos.
+- Ver [REFERENCIAS_HD.md](docs/REFERENCIAS_HD.md) para el formato, los ejemplos y los límites. Esta ruta no reconstruye detalles inexistentes del archivo pequeño; requiere material HD ya disponible correspondiente a las poses originales.
+
 ### 6.33.0
 
 - Separación estricta del procesamiento raster de SPR/ACT existentes y la creación de ilustraciones. Los filtros locales se comparten en `pixel_filters.py`, sin dependencias de identificación, búsqueda de arte ni generación de poses en `graphic_enhancer.py`.
@@ -304,7 +311,7 @@ La referencia principal sobre cómo se relacionan los dos formatos, sus estructu
 
 En Windows 10/11, instala Python 3.10 o superior y ejecuta `INICIAR.bat`.
 
-## Interfaz y procesamiento (6.33.0)
+## Interfaz y procesamiento (6.34.0)
 
 La única vista muestra las parejas SPR/ACT de `ENTRADA`. Permite **PROCESAR SPR/ACT SELECCIONADO**, **VER MINIATURA** y **PROCESAR TODOS LOS SPR/ACT**.
 
@@ -312,11 +319,11 @@ La única vista muestra las parejas SPR/ACT de `ENTRADA`. Permite **PROCESAR SPR
 |---|---|
 | ESCALADO 2X | Escalado original. |
 | TAMAÑO REAL | Aplica la calibración global de altura visible. |
-| MEJORA GRÁFICA A TAMAÑO REAL | Filtra cada celda del SPR suministrado con permiso y aplica la misma calibración global. |
+| MEJORA GRÁFICA A TAMAÑO REAL | Usa primero un juego de celdas HD propias/autorizadas por nombre; si no está registrado, filtra las celdas de ENTRADA. Aplica la misma calibración global. |
 
 En la mejora gráfica no hay búsqueda de ilustraciones, selección de plantilla nueva ni reconstrucción de animaciones. Se utiliza el ACT de ENTRADA, preservando la estructura, los bancos, capas, índices, valores no geométricos, intervalos y anclajes. Las posiciones y escalas cambian únicamente para el ajuste proporcional. Se genera una pareja con el mismo nombre base en RESULTADOS; ENTRADA permanece intacta. Las texturas pueden ocupar más bytes por celda al ampliarse, pero el número de celdas no crece. Se rechazan dimensiones incompatibles y referencias inválidas antes de publicar.
 
-La confirmación de permiso se solicita antes de procesar los archivos. El tratamiento raster no busca ni reconoce personajes, no descarga ilustraciones y no recrea arte o animaciones. La medida física usa el nombre únicamente para consultar alturas locales/caché o solicitar una medida manual, sin conexión. El modo Tamaño real conserva su consulta de altura existente. El motor de creación por ilustraciones sigue separado y conserva su política de referencias.
+La confirmación de permiso se solicita antes de procesar los archivos y utilizar las referencias locales. Coloca el material HD correspondiente en `REFERENCIAS_HD` según [esta guía](docs/REFERENCIAS_HD.md). El tratamiento raster no busca ni reconoce personajes, no descarga ilustraciones y no recrea arte o animaciones. La medida física usa el nombre únicamente para consultar alturas locales/caché o solicitar una medida manual, sin conexión. El modo Tamaño real conserva su consulta de altura existente. El motor de creación por ilustraciones sigue separado y conserva su política de referencias.
 
 ### Tamaño real adaptado al juego
 

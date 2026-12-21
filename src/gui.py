@@ -14,6 +14,7 @@ from bulk_processor import process_all_mobs, _extract_act_sequences
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height, cache_character_height
 from graphic_enhancer import enhance_input_pair, enhance_input_batch, AUTO_METHOD
+from hd_references import HD_DIRECTORY
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
 try:
@@ -103,10 +104,10 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'Escalado y mejora gráfica de SPR/ACT existentes. Se conservan las animaciones de entrada.',9,MUTED).pack(anchor='w')
+  self.lab(p,'Escalado y mejora de SPR/ACT. Referencias HD locales opcionales; se conserva el ACT de entrada.',9,MUTED).pack(anchor='w')
 
  def refresh(self):
-  IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
+  IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True); (ROOT/HD_DIRECTORY).mkdir(exist_ok=True)
   # Limpia informes de validación que versiones anteriores dejaban en RESULTADOS.
   for legacy_report in OUT_DIR.glob('*_VALIDACION.json'):
    try: legacy_report.unlink()
@@ -198,7 +199,7 @@ class App:
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Filtros sobre los archivos SPR/ACT de entrada, sin generar nuevas animaciones.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Mejora automática: referencia HD si existe; filtros locales si no. Sin nuevas animaciones.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
@@ -261,7 +262,7 @@ class App:
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
   elif mode in ('real','enhance'):
    if mode=='enhance':
-    if not messagebox.askyesno('Mejora gráfica','Confirma que puedes procesar y modificar estos archivos. Se filtrarán únicamente sus píxeles existentes y se conservarán las animaciones.'):return
+    if not messagebox.askyesno('Mejora gráfica','Confirma que puedes procesar estos archivos y utilizar/adaptar las referencias propias o autorizadas de REFERENCIAS_HD. Se conservarán las animaciones.'):return
    settings=self.real_size_settings([spr.stem],force_refresh=False,offline=(mode=='enhance'))
    if not settings:return
    name=spr.stem
@@ -305,7 +306,7 @@ class App:
    if not messagebox.askyesno('Mejora gráfica masiva',
     f'Confirma que puedes procesar y modificar las {len(valid)} parejas SPR/ACT de entrada. '
     f'{len(missing)} sin ACT se registrarán como error. '
-    'Solo se filtrarán sus píxeles existentes y se conservarán las animaciones y el tamaño real. ¿Continuar?'):return
+    'Confirma también el permiso para utilizar/adaptar las referencias propias o autorizadas de REFERENCIAS_HD. Se conservarán las animaciones y el tamaño real. ¿Continuar?'):return
   names=[spr.stem for spr,act in valid]
   settings=self.real_size_settings(names,force_refresh=False,offline=(mode=='enhance')) if names else {'sizes':{},'calibration':{}}
   if not settings:return
@@ -368,7 +369,11 @@ class App:
           f"{scale['act_actions_after']} acciones · {scale['act_frames_after']} fotogramas ACT conservados.\n"
           f"SPR: {res['output_spr']}\nACT: {res['output_act']}")
      if graphic:
-      msg+=f"\nFiltro: {graphic['label']}\n{graphic['changed_pixels_vs_nearest']} píxeles distintos del escalado simple.\nRevisión visual pendiente."
+      msg+=f"\nMétodo: {graphic['label']}\n{graphic['changed_pixels_vs_nearest']} píxeles distintos del escalado simple.\nRevisión visual pendiente."
+      if graphic.get("reference_status")=="used":
+       msg+=f"\nReferencia: {graphic['reference_path']}"
+      elif graphic.get("reference_status")=="not_found":
+       msg+=f"\nSin referencia HD: solo filtros locales. Para un salto de calidad, registra material autorizado en {HD_DIRECTORY}."
      self.status.configure(text='Procesamiento terminado a tamaño real.');self._log(msg)
      messagebox.showinfo('Mejora gráfica' if graphic else 'Tamaño real',msg)
      self.refresh()
