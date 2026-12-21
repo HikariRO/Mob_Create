@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from hikariro_toolkit import read_spr, parse_act, write_spr, encode_rle, _build_palette, _to_indices
+from hikariro_toolkit import read_spr, parse_act, write_spr, encode_rle, _build_palette, _to_indices, act_layer_geometry
 from mob_builder import safe_name, _build_act
 from animation_validator import analyze_pair
 
@@ -167,11 +167,9 @@ def export_animation_sources(spr_path, act_path, directory, *, write_cells=True)
     for frame in info["frames"]:
         layers=[]
         for off in frame["layers"]:
-            x,y,index=struct.unpack_from("<iii",act,off)
-            flags=struct.unpack_from("<I",act,off+12)[0]
-            typ=struct.unpack_from("<i",act,off+32)[0] if info["layer_size"]>=36 else 0
-            sx,sy=struct.unpack_from("<ff",act,off+20)
-            layers.append({"bank":typ,"index":index,"offset":[x,y],"scale":[sx,sy],"flags":flags})
+            layer=act_layer_geometry(act,info,off,(len(indexed),len(rgba)))
+            x,y,index,flags,typ,sx,sy=(layer[k] for k in ("x","y","index","flags","type","scale_x","scale_y"))
+            layers.append({"bank":typ,"index":index,"offset":[x,y],"scale":[sx,sy],"flags":flags,"rotation":layer["rotation"]})
         actions[frame["action"]]["frames"].append({"index":frame["frame"],"layers":layers})
     plan={"spr_version":version,"act_version":info["version"],"palette_rgba_hex":palette.hex(),
           "cells":cells,"actions":actions,"act_hex":act.hex()}

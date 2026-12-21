@@ -10,7 +10,7 @@ from statistics import median
 from pathlib import Path
 from PIL import Image
 
-from hikariro_toolkit import read_spr, write_spr, parse_act, scale_act, encode_rle
+from hikariro_toolkit import read_spr, write_spr, parse_act, scale_act, encode_rle, act_layer_geometry
 
 
 # Calibración del catálogo original de 151 Pokémon:
@@ -96,18 +96,18 @@ def measure_visible_height(indexed, rgba, act_data, act_info):
             break
         bounds = []
         for offset in frame["layers"]:
-            _, y, sprite_index, flags = struct.unpack_from("<iiiI", act_data, offset)
+            layer=act_layer_geometry(act_data,act_info,offset,(len(indexed),len(rgba)))
+            y,sprite_index,flags=layer["y"],layer["index"],layer["flags"]
             if sprite_index < 0 or act_data[offset + 19] == 0:
                 continue
-            sprite_type = (struct.unpack_from("<i", act_data, offset + 32)[0]
-                           if act_info["layer_size"] >= 36 else 0)
-            if sprite_type not in (0, 1):
+            sprite_type=layer["type"]
+            if sprite_type not in (0,1):
                 raise ValueError(f"Tipo SPR no válido en ACT: {sprite_type}.")
             bank = indexed if sprite_type == 0 else rgba
             if sprite_index >= len(bank):
                 raise ValueError(f"Referencia SPR fuera de rango: {sprite_type}:{sprite_index}.")
-            scale_x, scale_y = struct.unpack_from("<ff", act_data, offset + 20)
-            rotation = struct.unpack_from("<i", act_data, offset + 28)[0] % 360
+            scale_x,scale_y=layer["scale_x"],layer["scale_y"]
+            rotation=layer["rotation"]%360
             if not math.isfinite(scale_x) or not math.isfinite(scale_y):
                 raise ValueError("Escala ACT no válida al medir la silueta.")
             if scale_x == 0 or scale_y == 0:
@@ -251,7 +251,12 @@ def scale_pair_to_real_height(
         progress(f"SPR original: {len(indexed)} frames indexados + {len(rgba)} RGBA.")
         progress(f"ACT original: {act_info['actions']} acciones y {len(act_info['frames'])} frames de animación.")
 
-    scaled_act = scale_act(act_data, act_info, factor, raster_factor=raster_factor)
+    bank_sizes=(len(indexed),len(rgba))
+    legacy_fixes=sum(act_layer_geometry(act_data,act_info,off,bank_sizes)["legacy_indexed_type"]
+                     for frame in act_info["frames"] for off in frame["layers"])
+    if progress and legacy_fixes:
+        progress(f"ACT 2.3: {legacy_fixes} referencias indexadas legacy normalizadas al tipo 0.")
+    scaled_act = scale_act(act_data, act_info, factor, raster_factor=raster_factor,bank_sizes=bank_sizes)
 
     output = root / "RESULTADOS"
     output.mkdir(parents=True, exist_ok=True)
@@ -276,18 +281,17 @@ def scale_pair_to_real_height(
         if any((new[0], new[1]) != (max(1, round(old[0] * raster_factor)), max(1, round(old[1] * raster_factor)))
                for old, new in zip(indexed + rgba, check_indexed + check_rgba)):
             raise RuntimeError("Las dimensiones escaladas del SPR no coinciden con el factor calculado.")
-        if raster_transform is not None:
-            if check_palette != palette:
-                raise RuntimeError("La mejora gráfica ha cambiado la paleta SPR.")
-            for frame in check_info["frames"]:
-                for off in frame["layers"]:
-                    index = struct.unpack_from("<i", check_act, off+8)[0]
-                    typ = struct.unpack_from("<i", check_act, off+32)[0] if check_info["layer_size"] >= 36 else 0
-                    if index < 0: # Capa vacía del ACT original.
-                        continue
-                    bank = check_indexed if typ == 0 else check_rgba if typ == 1 else ()
-                    if index >= len(bank):
-                        raise ValueError(f"Referencia SPR inválida: acción {frame['action']}, frame {frame['frame']}.")
+        if raster_transform is not None and check_palette != palette:
+            raise RuntimeError("La mejora gráfica ha cambiado la paleta SPR.")
+        for frame in check_info["frames"]:
+            for off in frame["layers"]:
+                layer=act_layer_geometry(check_act,check_info,off,(len(check_indexed),len(check_rgba)))
+                index,typ=layer["index"],layer["type"]
+                if index < 0:
+                    continue
+                bank=check_indexed if typ==0 else check_rgba if typ==1 else ()
+                if index>=len(bank):
+                    raise ValueError(f"Referencia SPR inválida: acción {frame['action']}, frame {frame['frame']}.")
         actual_visible_height = measure_visible_height(check_indexed, check_rgba, check_act, check_info)
         if raster_transform is not None and abs(actual_visible_height-target_visible_height)>2:
             raise ValueError("El resultado gráfico no conserva la altura visual dentro de 2 px; no se ha publicado.")
@@ -324,6 +328,7 @@ def scale_pair_to_real_height(
             "act_actions_after": check_info["actions"],
             "act_frames_before": len(act_info["frames"]),
             "act_frames_after": len(check_info["frames"]),
+            "act_23_legacy_indexed_references_normalized": legacy_fixes,
             "act_intervals_preserved": True,
             "act_layers_and_anchors_preserved": True,
         },

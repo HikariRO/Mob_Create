@@ -21,8 +21,23 @@ from procedural_creatures import Pose, _pose
 
 CANVAS = (224,224)
 ANCHOR = (112,164)
-ENGINE = "illustration_soft_rig_v1"
+ENGINE = "illustration_soft_rig_v2_single_resample"
 
+
+
+def restore_interior_detail(rgb,alpha,amount=.35):
+    """Recuperar contraste de textura tras deformar una ilustración original.
+
+    Filtro local conservador, solo en interior opaco. No modifica alfa,
+    no añade contornos y limita cada canal al rango de colores vecinos.
+    """
+    opaque=cv2.erode((alpha>=.98).astype(np.uint8),np.ones((3,3),np.uint8))>0
+    if not np.any(opaque):return rgb
+    blur=cv2.GaussianBlur(rgb,(3,3),.65,borderType=cv2.BORDER_REPLICATE)
+    low=cv2.erode(rgb,np.ones((3,3),np.uint8))
+    high=cv2.dilate(rgb,np.ones((3,3),np.uint8))
+    enhanced=np.clip(rgb+amount*(rgb-blur),low,high)
+    return np.where(opaque[:,:,None],enhanced,rgb)
 
 class IllustrationUnavailable(RuntimeError):
     """Una referencia no permite generar un rig utilizable."""
@@ -158,6 +173,8 @@ class IllustrationRig:
                 "parts":[{"name":j.name,"role":j.role,"pivot":list(j.pivot),
                           "tip":list(j.tip),"support_px":j.support_px} for j in self.joints],
                 "body": "zona central no deformada por articulaciones",
+                "texture_sampling":"single_pass_premultiplied_rgba",
+                "texture_detail":"bounded_interior_contrast",
                 "confidence":"heuristic" if len(self.joints)>=2 else "body_only",
                 "native_directions":[self.native_direction],
                 "approximate_directions":[d for d in range(8) if d!=self.native_direction],
@@ -179,9 +196,9 @@ class IllustrationRig:
             return 12*pose.step+10*pose.flap,1.8*pose.step,0
         return -7*pose.strike+5*pose.recoil+2*pose.idle,1.3*pose.strike, -2.0*pose.strike+pose.recoil
 
-    def _skin(self,pose):
-        if not self.joints:
-            return self.raw
+    def _skin_maps(self,pose,base_x,base_y):
+        if not self.joints or pose==Pose():
+            return base_x,base_y
         # Campo de desplazamiento directo por rotación en el pivote.
         # Resolver inversa por iteración sobre el campo suave: evita huecos
         # de rasterizado de un corte rígido y reutiliza textura de la figura.
@@ -192,19 +209,18 @@ class IllustrationRig:
             x,y=self.xx-joint.pivot[0],self.yy-joint.pivot[1]
             ux+=weight*((c-1)*x-s*y+tx)
             uy+=weight*(s*x+(c-1)*y+ty)
-        mx,my=self.xx.copy(),self.yy.copy()
+        mx,my=base_x.copy(),base_y.copy()
         for _ in range(4):
             sx=cv2.remap(ux,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
             sy=cv2.remap(uy,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
-            mx=self.xx-sx;my=self.yy-sy
-        return cv2.remap(self.raw,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
+            mx=base_x-sx;my=base_y-sy
+        return mx,my
 
     def render(self,direction,pose=None):
         pose=pose or Pose()
         if not 0<=direction<8:
             raise ValueError("Dirección fuera del rango 0–7.")
         rel=(direction-self.native_direction)%8
-        skin=self._skin(pose)
         # Perspectivas no observadas: solamente espejo/compresión horizontal.
         sx=(1,.92,.79,.87,1,.87,.79,.92)[rel]
         if rel>=5:sx=-sx
@@ -217,10 +233,19 @@ class IllustrationRig:
                        [0,0,1]],dtype=np.float32)
         rot=np.vstack([rot,[0,0,1]])
         matrix=(body@rot)[:2]
-        warped=cv2.warpAffine(skin,matrix,CANVAS,flags=cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
+        # Componer la inversa del movimiento global con el campo articular.
+        # Una sola lectura de la textura premultiplicada evita la pérdida de
+        # detalle por remap + warpAffine consecutivos.
+        inv=cv2.invertAffineTransform(matrix)
+        base_x=(inv[0,0]*self.xx+inv[0,1]*self.yy+inv[0,2]).astype(np.float32)
+        base_y=(inv[1,0]*self.xx+inv[1,1]*self.yy+inv[1,2]).astype(np.float32)
+        mx,my=self._skin_maps(pose,base_x,base_y)
+        warped=cv2.remap(self.raw,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
         alpha=np.clip(warped[:,:,3],0,1)
         rgb=np.divide(warped[:,:,:3],alpha[:,:,None],out=np.zeros_like(warped[:,:,:3]),
                       where=alpha[:,:,None]>1e-5)
+        if direction!=self.native_direction or pose!=Pose():
+            rgb=restore_interior_detail(np.clip(rgb,0,1),alpha)
         rgba=np.dstack((np.clip(rgb,0,1),alpha))
         image=Image.fromarray(np.round(rgba*255).astype(np.uint8))
         # La caída toca el plano del suelo; el recorte SPR guarda el ancla.
@@ -249,12 +274,31 @@ class IllustrationRig:
 
 class IllustrationFrames:
     """Ofrece cada frame ACT, usando poses locales cuantizadas y offsets."""
-    def __init__(self,image,kind,native_direction,template_act):
+    def __init__(self,image,kind,native_direction,template_act,native_animation=None):
         self.rig=IllustrationRig(image,kind,native_direction)
         _,info=parse_act(Path(template_act))
         self.counts=Counter(frame["action"] for frame in info["frames"])
         self.actions=info["actions"]
         self.cache={}
+        self.observed=[]
+        self.observed_group=None
+        if native_animation and native_animation.get("direction")==native_direction:
+            group=int(native_animation["group"])
+            if group*8+native_direction<self.actions:
+                for path in native_animation["frames"]:
+                    with Image.open(path) as opened:
+                        im=opened.convert("RGBA")
+                    if im.width>104 or im.height>104 or not im.getchannel("A").getbbox():continue
+                    canvas=Image.new("RGBA",CANVAS)
+                    canvas.alpha_composite(im,(ANCHOR[0]-im.width//2,self.rig.bottom-im.height))
+                    self.observed.append(canvas)
+                if len(self.observed)>1:self.observed_group=group
+
+    def native_animation_summary(self):
+        if self.observed_group is None:return None
+        return {"action_group":self.observed_group,"direction":self.rig.native_direction,
+                "available_observed_poses":len(self.observed),
+                "policy":"solo dirección y gesto etiquetados; demás poses por rig"}
 
     def __call__(self,frame):
         action=frame["action"];direction=action%8;group=action//8
@@ -262,9 +306,14 @@ class IllustrationFrames:
         pos=frame["frame"]
         phase=pos/max(1,count-1) if group in (2,3,4) else pos/max(1,count)
         pose,advance,lift=_pose(group,phase,self.rig.kind)
-        key=(direction,pose)
-        if key not in self.cache:
-            self.cache[key]=self.rig.render(direction,pose)
+        if group==self.observed_group and direction==self.rig.native_direction:
+            index=min(len(self.observed)-1,int(phase*len(self.observed)))
+            key=("observed",index)
+            if key not in self.cache:self.cache[key]=self.observed[index]
+        else:
+            key=(direction,pose)
+            if key not in self.cache:
+                self.cache[key]=self.rig.render(direction,pose)
         angle=direction*math.pi/4
         translation=(round(advance*math.sin(angle)),round(advance*math.cos(angle)*.4-lift))
         return self.cache[key],ANCHOR,translation

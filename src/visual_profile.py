@@ -15,7 +15,7 @@ import struct
 import numpy as np
 from PIL import Image
 
-from hikariro_toolkit import indexed_image, parse_act, read_spr
+from hikariro_toolkit import indexed_image, parse_act, read_spr, act_layer_geometry
 
 
 TONES = ("rojo", "dorado", "verde", "turquesa", "azul", "violeta", "rosa",
@@ -40,19 +40,20 @@ class VisualProfile:
 def _compose_frame(data, info, frame, banks, palette, cache):
     layers = []
     for off in frame["layers"]:
-        x,y,index,flags = struct.unpack_from("<iiiI", data, off)
+        layer=act_layer_geometry(data,info,off,tuple(map(len,banks)))
+        x,y,index,flags=(layer[k] for k in ("x","y","index","flags"))
         tint = tuple(data[off+16:off+20])
         if index < 0 or tint[3] == 0:
             continue
-        kind = struct.unpack_from("<i",data,off+32)[0] if info["layer_size"] >= 36 else 0
+        kind=layer["type"]
         if kind not in (0,1) or index >= len(banks[kind]):
             raise ValueError("Referencia SPR no válida durante el análisis.")
-        sx,sy = struct.unpack_from("<ff",data,off+20)
+        sx,sy=layer["scale_x"],layer["scale_y"]
         if not math.isfinite(sx) or not math.isfinite(sy):
             raise ValueError("Escala ACT no válida durante el análisis.")
         if not sx or not sy:
             continue
-        angle = struct.unpack_from("<i",data,off+28)[0] % 360
+        angle=layer["rotation"]%360
         key = (kind,index)
         if key not in cache:
             w,h,raw = banks[kind][index]

@@ -9,7 +9,7 @@ import json
 import numpy as np
 from PIL import Image
 
-from hikariro_toolkit import read_spr, indexed_image, parse_act
+from hikariro_toolkit import read_spr, indexed_image, parse_act, act_layer_geometry
 from size_scaler import scale_pair_to_real_height, MAX_NEW_TEXTURE_DIMENSION
 from animation_validator import analyze_pair
 from processing_report import summarize_results
@@ -149,8 +149,8 @@ def compare_filters(spr,act):
     selected=None
     for frame in info["frames"]:
         for off in frame["layers"]:
-            n=struct.unpack_from("<i",data,off+8)[0]
-            typ=struct.unpack_from("<i",data,off+32)[0] if info["layer_size"]>=36 else 0
+            layer=act_layer_geometry(data,info,off,(len(indexed),len(rgba)))
+            n,typ=layer["index"],layer["type"]
             bank=indexed if typ==0 else rgba if typ==1 else []
             if not 0<=n<len(bank) or not data[off+19]:continue
             w,h,raw=bank[n]

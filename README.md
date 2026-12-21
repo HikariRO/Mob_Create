@@ -1,6 +1,14 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.30.0
+
+- Mejora del motor ilustrado de diseños originales: reutilización acotada de poses observadas en una animación original con gesto explícito (solo su acción y dirección), selección de la figura completa entre hasta 24 poses de una referencia animada, preparación al límite de resolución en una sola reducción, deformación y proyección combinadas en un único muestreo premultiplicado y recuperación conservadora de contraste interior (sin modificar alfa ni añadir colores fuera del rango local).
+- La paleta indexada se cuantiza sin utilizar la entrada transparente como color candidato para píxeles opacos. Evita sustituir contornos negros por colores ajenos.
+- Compatibilidad ACT 2.3: lectura de la escala uniforme, rotación y banco SPR correctos, con/sin tabla de anclajes; normalización de referencias legacy con tipo incorrecto solo si el banco RGBA está vacío y el índice existe en el banco indexado. Se conservan rotaciones, eventos, intervalos y anclajes; se valida antes de publicar.
+- No se cambia el menú, el presupuesto SPR, el número de fotogramas ACT de las plantillas ni la calibración común Tarou/Rattata y C. Raydric. Las fichas de personajes de juegos conocidos siguen siendo informativas. La mejora gráfica no usa IA de pago ni genera reproducciones de sus recursos.
+- Ver [MEJORA_GRAFICA.md](docs/MEJORA_GRAFICA.md) y [ARQUITECTURA_FORMATOS_SPR_ACT.md](docs/ARQUITECTURA_FORMATOS_SPR_ACT.md).
+
 ### 6.29.0
 
 - El menú MOB / NPC EXISTENTE vuelve a tener únicamente **ESCALADO 2X**, **TAMAÑO REAL** y **NUEVO DESDE PLANTILLA**; la mejora gráfica se incorpora automáticamente a la preparación del motor ilustrado. Selección automática de plantilla sin confirmación adicional cuando existe un perfil compatible.

@@ -14,9 +14,11 @@ import tempfile
 from collections import defaultdict, OrderedDict
 from pathlib import Path
 from PIL import Image
+import numpy as np
+import cv2
 
 from creator import search_web_references, search_spriters_resource, fetch_static_pokemon_references, pokemon_asset_identity, _plain_text, _clean_mob_name
-from hikariro_toolkit import read_spr, parse_act, indexed_image
+from hikariro_toolkit import read_spr, parse_act, indexed_image, act_layer_geometry
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
@@ -53,23 +55,24 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None, actio
             continue
         layers = []
         for offset in frame["layers"]:
-            sprite_index = int.from_bytes(act_data[offset + 8:offset + 12], "little", signed=True)
-            # En ACT 2.4/2.5 el tipo de sprite está después de escala y rotación;
-            # offset + 12 son flags, no el tipo SPR.
-            sprite_type_offset = 32 if info["layer_size"] >= 36 else 0
-            sprite_type = int.from_bytes(act_data[offset + sprite_type_offset:offset + sprite_type_offset + 4], "little") if sprite_type_offset else 0
-            if sprite_index < 0:
+            layer=act_layer_geometry(act_data,info,offset,(len(indexed),len(rgba)))
+            sprite_index,sprite_type=layer["index"],layer["type"]
+            if sprite_index<0 or sprite_type not in (0,1):
                 continue
-            absolute = sprite_index if sprite_type == 0 else len(indexed) + sprite_index
-            if absolute < 0 or absolute >= len(images):
+            bank=indexed if sprite_type==0 else rgba
+            if sprite_index>=len(bank):
                 continue
-            x = int.from_bytes(act_data[offset:offset + 4], "little", signed=True)
-            y = int.from_bytes(act_data[offset + 4:offset + 8], "little", signed=True)
+            absolute=sprite_index if sprite_type==0 else len(indexed)+sprite_index
+            x,y=layer["x"],layer["y"]
+            scale_x,scale_y=layer["scale_x"],layer["scale_y"]
+            if not all(math.isfinite(v) and v!=0 for v in (scale_x,scale_y)):
+                continue
             layer_image = images[absolute].convert("RGBA")
             original_width, original_height = layer_image.size
-            flags = int.from_bytes(act_data[offset + 12:offset + 16], "little")
-            if flags & 1:
-                layer_image = layer_image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if bool(layer["flags"]&1) ^ (scale_x<0):
+                layer_image=layer_image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if scale_y<0:
+                layer_image=layer_image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
             tint = tuple(act_data[offset + 16:offset + 20])
             if len(tint) == 4 and tint != (255, 255, 255, 255):
                 pixels = bytearray(layer_image.tobytes())
@@ -77,18 +80,13 @@ def _extract_act_sequences(spr_path, act_path, destination, progress=None, actio
                     for channel in range(4):
                         pixels[pixel + channel] = (pixels[pixel + channel] * tint[channel]) // 255
                 layer_image = Image.frombytes("RGBA", layer_image.size, bytes(pixels))
-            scale_x, scale_y = struct.unpack_from("<ff", act_data, offset + 20)
-            if not math.isfinite(scale_x) or scale_x <= 0:
-                scale_x = 1.0
-            if not math.isfinite(scale_y) or scale_y <= 0:
-                scale_y = 1.0
-            scaled_width = max(1, round(original_width * scale_x))
-            scaled_height = max(1, round(original_height * scale_y))
-            if (scaled_width, scaled_height) != layer_image.size:
-                layer_image = layer_image.resize((scaled_width, scaled_height), Image.Resampling.BICUBIC)
-            rotation = int.from_bytes(act_data[offset + 28:offset + 32], "little", signed=True)
+            scaled_width=max(1,round(original_width*abs(scale_x)))
+            scaled_height=max(1,round(original_height*abs(scale_y)))
+            if (scaled_width,scaled_height)!=layer_image.size:
+                layer_image=layer_image.resize((scaled_width,scaled_height),Image.Resampling.BICUBIC)
+            rotation=layer["rotation"]%360
             if rotation:
-                layer_image = layer_image.rotate(-rotation, resample=Image.Resampling.BICUBIC, expand=True)
+                layer_image=layer_image.rotate(-rotation,resample=Image.Resampling.BICUBIC,expand=True)
             # ACT guarda el centro de la capa. Convertir a esquina superior
             # izquierda después de escalar/rotar; imprescindible al reutilizar
             # celdas recortadas de dimensiones distintas en la vista previa.
@@ -750,6 +748,15 @@ def _reference_relevance(name, record):
     return score
 
 
+
+def _observed_action_group(record):
+    """Solo aplicar una animación observada a un gesto explícito, no adivinado."""
+    words=re.findall(r"[a-z]+",(str(record.get("title",""))+" "+str(record.get("source_filename",""))).casefold())
+    mapping={"idle":0,"stand":0,"reposo":0,"walk":1,"caminar":1,"attack":2,"ataque":2,
+             "damage":3,"hit":3,"dano":3,"death":4,"die":4,"muerte":4}
+    groups={mapping[word] for word in words if word in mapping}
+    return next(iter(groups)) if len(groups)==1 else None
+
 def _prepare_visual_pose(refs, destination, progress=None):
     """Una referencia gráfica principal por personaje, sin mezclar estilos."""
     candidates=[]
@@ -759,45 +766,97 @@ def _prepare_visual_pose(refs, destination, progress=None):
             path=(folder/record["file"]).resolve()
             if path.parent!=folder:continue
             with Image.open(path) as source:
-                image=None
-                # Elegir una pose visible de una fuente animada, no atribuir
-                # automáticamente movimiento o perspectivas a una imagen fija.
-                for i in range(min(int(getattr(source,"n_frames",1)),8)):
+                # Una animación original puede empezar vacía, con una pose
+                # incompleta o de transición. Examinar hasta 24 instantes
+                # distribuidos por toda la fuente y elegir la figura más
+                # completa. Nunca inferir que el bucle sea caminar/atacar.
+                count=int(getattr(source,"n_frames",1))
+                indices=sorted({round(i*(count-1)/max(1,min(count,24)-1)) for i in range(min(count,24))})
+                best=None
+                observed_group=_observed_action_group(record)
+                observed=[]
+                for i in indices:
                     source.seek(i)
                     pose=source.convert("RGBA")
                     has_alpha=pose.getchannel("A").getextrema()[0]<255
                     if max(pose.size)>512:
                         pose.thumbnail((512,512),Image.Resampling.LANCZOS)
                     if not has_alpha:
-                        # El algoritmo de fondo plano no es una segmentación
-                        # de escenas. Rechazar fondos de esquinas heterogéneas.
                         corners=[pose.getpixel(xy)[:3] for xy in [(0,0),(pose.width-1,0),(0,pose.height-1),(pose.width-1,pose.height-1)]]
-                        if any(max(c[i] for c in corners)-min(c[i] for c in corners)>34 for i in range(3)):
+                        if any(max(c[j] for c in corners)-min(c[j] for c in corners)>34 for j in range(3)):
                             continue
                         pose=_remove_flat_background(pose)
                     bbox=pose.getchannel("A").getbbox()
-                    if bbox and pose.getchannel("A").getextrema()[0]<255:
-                        image=pose.crop(bbox);break
-                if image is None or min(image.size)<4:
-                    continue
-                score=(record.get("match_score",0),int(has_alpha),min(image.width,image.height,128),min(image.width*image.height,128*128))
-                candidates.append((score,image,record))
+                    if not bbox or pose.getchannel("A").getextrema()[0]==255:
+                        continue
+                    image=pose.crop(bbox)
+                    if min(image.size)<4:
+                        continue
+                    mask=(np.asarray(image.getchannel("A"))>=96).astype(np.uint8)
+                    area=int(mask.sum())
+                    if area<12:
+                        continue
+                    _,_,stats,_=cv2.connectedComponentsWithStats(mask,connectivity=8)
+                    sizes=stats[1:,cv2.CC_STAT_AREA]
+                    dominant=float(sizes.max()/area) if len(sizes) else 0
+                    if dominant<.55:
+                        continue
+                    # Primero identidad, fondo real y figura aislada; después
+                    # detalle visible sin premiar un lienzo transparente enorme.
+                    # El punto de apoyo se calcula posteriormente en el rig.
+                    score=(record.get("match_score",0),int(has_alpha),
+                           min(image.width,image.height,128),min(area,128*128),round(dominant,3),-i)
+                    if best is None or score>best[0]:
+                        best=(score,image,record,i,count,len(indices))
+                    if observed_group is not None and count>1:
+                        # Copias limitadas y solo del recurso original elegido.
+                        observed.append((i,image.copy()))
+                if best is not None:
+                    candidate=(*best,observed_group,observed)
+                    if not candidates or candidate[0]>candidates[0][0]:
+                        candidates=[candidate]
         except (OSError,ValueError,TypeError):
             continue
     if not candidates:
         raise RuntimeError("No hay una figura aislada utilizable. Importa una imagen del personaje con fondo transparente o plano y permiso de adaptación.")
-    _,image,record=max(candidates,key=lambda item:item[0])
+    _,image,record,frame_index,source_count,sampled_count,observed_group,observed=max(candidates,key=lambda item:item[0])
     original_dimensions=list(image.size)
     image,graphic_preparation=prepare_illustration(image)
-    image.thumbnail((112,112),Image.Resampling.LANCZOS)
+    # Una sola reducción al límite del rig en vez de 512 -> 112 -> 104.
+    image.thumbnail((104,104),Image.Resampling.LANCZOS)
     graphic_preparation["final_reference_dimensions"]=list(image.size)
+    graphic_preparation.update(selected_source_frame=frame_index,source_frames=source_count,
+                               sampled_source_frames=sampled_count,
+                               texture_sampling="single_pass_premultiplied_rgba")
+    graphic_preparation["label"]+=" · figura completa y textura de una sola pasada"
     folder=Path(destination)/"idle"/str(record.get("direction",0))
     folder.mkdir(parents=True,exist_ok=True)
     image.save(folder/"base.png")
+    native_animation=None
+    if len(observed)>1:
+        # Mismo factor de raster para todos los fotogramas observados. No
+        # convertir una secuencia etiquetada en un bucle para cada acción.
+        ratio=min(image.width/original_dimensions[0],image.height/original_dimensions[1])
+        native_folder=Path(destination)/"OBSERVADAS"/str(observed_group)/str(record.get("direction",0))
+        native_folder.mkdir(parents=True,exist_ok=True)
+        poses=[]
+        chosen=sorted({round(i*(len(observed)-1)/max(1,min(12,len(observed))-1)) for i in range(min(12,len(observed)))})
+        for i in chosen:
+            source_index,pose=observed[i]
+            w,h=max(1,round(pose.width*ratio)),max(1,round(pose.height*ratio))
+            if max(w,h)>104:continue
+            if pose.size!=(w,h):
+                pose,_=prepare_illustration(pose)
+                if pose.size!=(w,h):pose=pose.resize((w,h),Image.Resampling.LANCZOS)
+            path=native_folder/f"frame_{source_index:04d}.png"
+            pose.save(path);poses.append(str(path))
+        if len(poses)>1:
+            native_animation={"group":observed_group,"direction":int(record.get("direction",0))%8,
+                              "frames":poses,"source_label":"acción explícita en metadatos/archivo"}
     if progress:
         progress(f"Referencia gráfica elegida: {record['title']} ({original_dimensions[0]}x{original_dimensions[1]} px; {record.get('license','')}).")
     return {"selected_reference":record,"source_image_dimensions":original_dimensions,
-            "prepared_dimensions":list(image.size),"graphic_preparation":graphic_preparation,"native_direction_slots":[record.get("direction",0)],
+            "prepared_dimensions":list(image.size),"graphic_preparation":graphic_preparation,"native_animation":native_animation,"native_direction_slots":[record.get("direction",0)],
             "direction_policy":"Una vista real; las direcciones sin material propio se registran como aproximadas."}
 
 
@@ -833,7 +892,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             native=int(prepared["native_direction_slots"][0])%8
             path=source/"idle"/str(prepared["native_direction_slots"][0])/"base.png"
             with Image.open(path) as image:
-                frames=IllustrationFrames(image.convert("RGBA"),kind,native,selected_pair[1])
+                frames=IllustrationFrames(image.convert("RGBA"),kind,native,selected_pair[1],native_animation=prepared.get("native_animation"))
             break
         except (OSError,ValueError,TypeError,RuntimeError) as exc:
             candidates.remove(prepared["selected_reference"])
@@ -859,7 +918,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
                                progress=progress,output_dir=output_dir,frame_provider=frames,
                                preparation_dir=project/"ANIMACIONES")
     _,act_info=parse_act(selected_pair[1])
-    rig.update({"unique_rasterized_poses":len(frames.cache),"preview":str(rig_preview)})
+    rig.update({"unique_rasterized_poses":len(frames.cache),"preview":str(rig_preview),
+                "native_animation":frames.native_animation_summary()})
     (project/"RIG.json").write_text(json.dumps(rig,ensure_ascii=False,indent=2),encoding="utf-8")
     report_path=project/("PROCESAMIENTO_NUEVO.json" if output_suffix=="_NEW" else "PROCESAMIENTO_REFERENCIA.json")
     report_class={k:v for k,v in (classification or {"source":"manual"}).items() if k!="pair"}

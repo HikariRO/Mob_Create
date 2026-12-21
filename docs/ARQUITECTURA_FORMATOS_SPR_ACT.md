@@ -290,3 +290,12 @@ En el flujo **Nuevo desde plantilla**, el programa extrae las secuencias compues
 El lienzo intermedio es de 160×160 para dejar margen a los desplazamientos. El SPR final contiene solo celdas recortadas con compensación de posición en ACT; su paridad se conserva y no se altera su resolución. Las secuencias se guardan como `action_NNN`, por lo que el constructor conserva los índices ACT originales. Se requiere `opencv-python-headless`.
 
 **Límite importante:** el flujo óptico transfiere movimiento local 2D; no es un sistema de comprensión anatómica ni garantiza una pose natural para cualquier morfología. Debe usarse una plantilla compatible (Raydric para melee, Raydric Archer para ranged, Poporing para saltarines, Cramp para terrestres, Creamy para voladores y Crystal para flotantes). Las direcciones del ACT se conservan, pero si el personaje de origen solo tiene una vista, esa misma imagen base se utiliza como materia prima para todas las direcciones. La salida debe validarse visualmente en el cliente Ragnarok Online.
+
+
+## Compatibilidad ACT 2.3 (6.30.0)
+
+La capa ACT 2.3 tiene 32 bytes: el multiplicador uniforme se lee en +20, la rotación en +24 y el banco SPR en +28. Desde 2.4 se leen dos escalas y los siguientes campos se desplazan. Se comparten estas reglas entre lectura, medición, previsualización, extracción, diagnóstico y escritura. El parser admite tanto ACT 2.3 con tabla de anclajes como la variante legacy sin ella; no reinterpreta referencias inválidas cuando hay ambigüedad.
+
+Algunas herramientas antiguas escribieron tipo 1 en capas de ACT 2.3 sin anclajes que solo contienen celdas indexadas. Si no existe banco RGBA y el índice existe en el banco indexado, se identifica esa anomalía; la escritura normaliza el tipo a 0 y registra cuántas referencias se corrigieron. Los originales no se modifican. La escala uniforme se modifica una sola vez: los bytes de rotación, eventos, tiempos y anclajes no se confunden con un segundo factor. En ACT con dos escalas se mantiene el comportamiento anterior.
+
+Referencia de estructura: [Ragnarok Research Lab – ACT File Format](https://ragnarokresearchlab.github.io/file-formats/act/). Se han comprobado archivos sintéticos con y sin anclajes, bancos indexados y RGBA, y la lectura de la prueba antigua suministrada (30 px de altura visible, 40 acciones, 2.040 fotogramas; no se recreó el recurso).

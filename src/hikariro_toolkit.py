@@ -122,7 +122,7 @@ def parse_act(path):
     # registros de capa de 40 bytes sin tabla de anclajes y registros de 36
     # bytes con tabla. Se intenta primero la variante legacy sin anclajes.
     layouts={
-        0x0203: [(32,False)],
+        0x0203: [(32,True),(32,False)],
         0x0204: [(40,False),(36,True)],
         0x0205: [(44,True)],
     }
@@ -143,7 +143,29 @@ def parse_act(path):
     result['sha256']=hashlib.sha256(data).hexdigest(); result['bytes']=len(data)
     return data,result
 
-def scale_act(data,info,factor,raster_factor=None):
+
+def act_layer_geometry(data, info, offset, bank_sizes=None):
+    """Geometría por versión, con escala uniforme en ACT 2.3.
+
+    Algunos ACT 2.3 sin anclajes creados por herramientas antiguas marcan
+    celdas indexadas como tipo 1. Solo se puede resolver cuando NO existe
+    banco RGBA y el índice corresponde a una celda indexada real.
+    """
+    x,y,index,flags=struct.unpack_from("<iiiI",data,offset)
+    legacy_23=info["layer_size"]==32
+    sx=struct.unpack_from("<f",data,offset+20)[0]
+    sy=sx if legacy_23 else struct.unpack_from("<f",data,offset+24)[0]
+    rotation,raw_type=struct.unpack_from("<ii",data,offset+(24 if legacy_23 else 28))
+    typ=raw_type
+    corrected=(legacy_23 and not info.get("anchors_present",False) and
+               bank_sizes is not None and bank_sizes[1]==0 and
+               raw_type==1 and 0<=index<bank_sizes[0])
+    if corrected:typ=0
+    return {"x":x,"y":y,"index":index,"flags":flags,
+            "scale_x":sx,"scale_y":sy,"rotation":rotation,
+            "type":typ,"raw_type":raw_type,"legacy_indexed_type":corrected}
+
+def scale_act(data,info,factor,raster_factor=None,bank_sizes=None):
     """Escala la geometría ACT; permite separar ampliación SPR de escala visual.
 
     Si raster_factor no se indica, conserva el comportamiento histórico:
@@ -164,9 +186,11 @@ def scale_act(data,info,factor,raster_factor=None):
             # Solo el factor restante se aplica a la escala de cada capa.
             # Se mantienen signos, proporción X/Y, espejo, giro y demás datos.
             if layer_factor != 1.0:
-                for off in (20,24):
+                for off in ((20,) if ls==32 else (20,24)):
                     v=struct.unpack_from('<f',out,lo+off)[0]
                     struct.pack_into('<f',out,lo+off,v*layer_factor)
+            if ls==32 and act_layer_geometry(data,info,lo,bank_sizes)["legacy_indexed_type"]:
+                struct.pack_into("<i",out,lo+28,0)
             if ver==0x0205:
                 for off in (36,40):
                     v=struct.unpack_from('<i',out,lo+off)[0]
@@ -218,14 +242,18 @@ def _build_palette(images):
     return bytes(c for rgba in entries for c in rgba)
 
 def _to_indices(im,palette):
-    rgb=im.convert('RGB'); pimg=Image.new('P',(1,1)); flat=[]
-    for i in range(256): flat.extend(palette[i*4:i*4+3])
+    # La entrada 0 es transparencia, nunca un candidato RGB opaco. Si
+    # participa en la cuantización, un negro opaco puede terminar convertido
+    # al primer color de la paleta aun cuando exista negro en otra entrada.
+    rgb=im.convert('RGB')
+    pimg=Image.new('P',(1,1))
+    flat=[c for i in range(1,256) for c in palette[i*4:i*4+3]]
+    flat+=list(palette[255*4:255*4+3])
     pimg.putpalette(flat)
     q=rgb.quantize(palette=pimg,dither=Image.Dither.NONE)
     indices=bytearray(q.tobytes()); alpha=im.getchannel('A').tobytes()
     for i,a in enumerate(alpha):
-        if a<128: indices[i]=0
-        elif indices[i]==0: indices[i]=1
+        indices[i]=0 if a<128 else min(255,indices[i]+1)
     return bytes(indices)
 
 def rebuild(project,output,factor):
@@ -254,7 +282,7 @@ def rebuild(project,output,factor):
     outspr=output/spr.name; outact=output/actp.name
     output.mkdir(parents=True,exist_ok=True)
     write_spr(outspr,ver,newidx,newrgba,palette)
-    scaled=scale_act(act,ainfo,factor); outact.write_bytes(scaled)
+    scaled=scale_act(act,ainfo,factor,bank_sizes=(len(idx),len(rgba))); outact.write_bytes(scaled)
     # Re-open both outputs and verify counts/dimensions/ACT structural validity.
     v2,idx2,rgba2,p2=read_spr(outspr); _,a2=parse_act(outact)
     if v2!=ver or len(idx2)!=len(idx) or len(rgba2)!=len(rgba): raise RuntimeError('Validacion SPR fallida')

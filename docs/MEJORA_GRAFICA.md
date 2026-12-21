@@ -1,8 +1,16 @@
-# Preparación gráfica automática (6.29.0)
+# Preparación gráfica automática (6.30.0)
 
 La opción independiente MEJORA GRÁFICA de 6.28.0 se elimina del menú. El flujo único es **MOB / NPC EXISTENTE → PROCESAR SPR/ACT SELECCIONADO / TODOS → NUEVO DESDE PLANTILLA**. **CREAR DESDE CERO** por nombre y **CREAR DESDE IMAGEN** con material propio elegible usan el mismo motor. Se elige automáticamente la plantilla compatible, se identifica el nombre y sus alias, se busca una referencia original reutilizable o se usa la importada, se prepara la figura, se genera el rig local, se compacta el banco SPR y se calibra el ACT. No se recrean personajes de juegos conocidos: se identifican a efectos de catálogo y quedan pendientes sin sustituir sus archivos.
 
 El filtro adaptativo Scale2x sustituye la antigua ampliación por vecino más próximo de las ilustraciones de hasta 64 px. Mantiene alfa y colores originales; las referencias con resolución suficiente pasan directamente al rig. No se amplía de nuevo el SPR compactado. No requiere IA ni consume cuotas de IA; la búsqueda puede requerir conexión y los servidores pueden fallar. La preparación gráfica no inventa detalles ni perspectivas observadas: una sola ilustración produce vistas 2D aproximadas.
+
+## Calidad de la referencia y textura (6.30.0)
+
+Una referencia animada original puede comenzar con un fotograma pequeño o incompleto. El motor inspecciona hasta 24 instantes distribuidos por la animación, descarta composiciones separadas y usa la figura mejor resuelta y completa. El informe indica el fotograma seleccionado. Si el título/nombre del archivo de una animación original indica un único gesto (por ejemplo, idle, walk o attack), hasta 12 poses observadas se conservan solo para esa acción y su dirección nativa. El resto se genera por rig. Si no hay etiqueta inequívoca, no se asigna el bucle a ninguna acción. El presupuesto SPR y los intervalos de la plantilla prevalecen siempre.
+
+El rig compone la transformación corporal y el campo articular inverso antes de muestrear la textura RGBA premultiplicada. Así evita la doble interpolación. Aplica una recuperación moderada de contraste solo dentro de la figura opaca, acotada al rango de colores vecinos, y mantiene intacta la pose neutral observada. La cuantización SPR excluye el índice 0 al buscar colores opacos (especialmente negro). La resolución real no aumenta ni se añaden celdas adicionales.
+
+Una prueba sintética original con detalle interior mostró un incremento del contraste medio de gradientes de 85,36 a 88,31 en una pose deformada, aproximadamente 3,5 %. No es un índice universal de calidad ni permite inferir el resultado visual de personajes de terceros. La prueba antigua aportada solo se utilizó para inspección del formato ACT y medición, sin generar recursos de ese personaje.
 
 ## Material de creación
 

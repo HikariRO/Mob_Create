@@ -500,7 +500,8 @@ def import_visual_reference(name,root,source,source_type,authorized):
         final=file.with_suffix("."+extension)
         file.rename(final)
         record={"file":final.name,"title":str(name),"source_url":str(source) if source_type=="url" else "",
-                "source_type":source_type,"authorized":True,"license":"autorización declarada por el usuario",
+                "source_type":source_type,"source_filename":Path(source).name if source_type=="pc" else Path(urlparse(str(source)).path).name,
+                "authorized":True,"license":"autorización declarada por el usuario",
                 "width":w,"height":h,"sha256":digest,"direction":0}
         result=_save(folder,name,[record],"user_authorized_image")
         (base/"ACTIVA.json").write_text(json.dumps({"folder":folder.name}),encoding="utf-8")

@@ -9,8 +9,8 @@ from PIL import Image, ImageDraw
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
-from illustration_rig import IllustrationRig, Pose
-from bulk_processor import process_template_at_real_size, process_template_batch, discover_official_templates, AutomaticIllustrations
+from illustration_rig import IllustrationRig, IllustrationFrames, Pose, restore_interior_detail
+from bulk_processor import process_template_at_real_size, process_template_batch, discover_official_templates, AutomaticIllustrations, _prepare_visual_pose, process_image_mob
 from mob_profiles import load_profiles
 from size_scaler import load_real_size_calibration, calibrated_visual_height
 from hikariro_toolkit import parse_act, read_spr
@@ -31,6 +31,57 @@ def original_art(path):
 
 
 class IllustrationTests(unittest.TestCase):
+    def test_interior_detail_preserves_opacity_and_bounds(self):
+        import numpy as np
+        import cv2
+        rgb=np.zeros((24,24,3),np.float32)
+        rgb[4:20,4:20]=.4
+        rgb[8:16,11:13]=.75
+        alpha=np.zeros((24,24),np.float32);alpha[4:20,4:20]=1
+        detail=restore_interior_detail(rgb,alpha)
+        edge=cv2.erode((alpha>=.98).astype(np.uint8),np.ones((3,3),np.uint8))==0
+        np.testing.assert_array_equal(detail[edge],rgb[edge])
+        self.assertTrue(np.all(detail>=cv2.erode(rgb,np.ones((3,3),np.uint8))))
+        self.assertTrue(np.all(detail<=cv2.dilate(rgb,np.ones((3,3),np.uint8))))
+        # Una rampa suavizada tiene gradiente interior que sí puede reforzarse.
+        blur=cv2.GaussianBlur(rgb,(5,5),.9)
+        detail=restore_interior_detail(blur,alpha)
+        self.assertGreater(float(np.abs(np.diff(detail[11,7:17],axis=0)).max()),
+                           float(np.abs(np.diff(blur[11,7:17],axis=0)).max()))
+
+    def test_explicit_original_animation_only_applies_to_labelled_action_and_direction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);path=root/"original_idle.gif"
+            frames=[]
+            for x in (11,13,16):
+                im=Image.new("RGBA",(44,42));d=ImageDraw.Draw(im)
+                d.ellipse((6,7,36,32),fill=(65,160,185,255),outline=(10,30,40,255),width=2)
+                d.rectangle((x,15,x+5,19),fill=(240,200,90,255))
+                frames.append(im)
+            frames[0].save(path,save_all=True,append_images=frames[1:],duration=100,loop=0,disposal=2)
+            refs=import_visual_reference("Original moth",root,str(path),"pc",True)
+            prep=_prepare_visual_pose(refs,root/"prepared")
+            self.assertEqual(prep["native_animation"]["group"],0)
+            self.assertEqual(len(prep["native_animation"]["frames"]),3)
+            pair=tuple(ROOT/"PLANTILLAS_MOB"/("cramp"+ext) for ext in (".spr",".act"))
+            imp=root/"prepared"/"idle"/"0"/"base.png"
+            with Image.open(imp) as im:
+                provider=IllustrationFrames(im,"quadruped",0,pair[1],native_animation=prep["native_animation"])
+            provider({"action":0,"frame":0})
+            self.assertIn(("observed",0),provider.cache)
+            count=len([k for k in provider.cache if k[0]=="observed"])
+            provider({"action":8,"frame":0})
+            provider({"action":1,"frame":0})
+            self.assertEqual(len([k for k in provider.cache if k[0]=="observed"]),count)
+            result=process_image_mob("Original moth",root,str(path),"pc",True,{"height_cm":70},
+                                     load_real_size_calibration(ROOT),pair,classification={"archetype":"quadruped"})
+            self.assertEqual(result["illustration_rig"]["native_animation"]["action_group"],0)
+            self.assertEqual(result["act_frames"],600)
+            self.assertLessEqual(result["indexed_sprites"],28)
+            self.assertTrue(result["template_structure"]["intervals_preserved"])
+            self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],
+                                   result["scaling"]["target_visible_height_px"],delta=2)
+
     def test_rig_native_pose_articulates_and_marks_unobserved_views(self):
         with tempfile.TemporaryDirectory() as tmp:
             image=original_art(Path(tmp)/"art.png")

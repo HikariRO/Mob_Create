@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-from hikariro_toolkit import read_spr, parse_act
+from hikariro_toolkit import read_spr, parse_act, act_layer_geometry
 
 
 def analyze_pair(spr_path, act_path):
@@ -29,6 +29,7 @@ def analyze_pair(spr_path, act_path):
 
     actions = []
     invalid_refs = []
+    legacy_refs = 0
     static_actions = []
     empty_actions = []
     sequence_groups = {}
@@ -41,10 +42,9 @@ def analyze_pair(spr_path, act_path):
             frame_visual = []
             for layer_offset in frame["layers"]:
                 layer_count += 1
-                sprite_index = int.from_bytes(act_data[layer_offset + 8:layer_offset + 12], "little", signed=True)
-                # En ACT 2.4/2.5 el campo +12 son flags; sprite_type va en +32.
-                sprite_type_offset = 32 if info["layer_size"] >= 36 else 0
-                sprite_type = int.from_bytes(act_data[layer_offset + sprite_type_offset:layer_offset + sprite_type_offset + 4], "little") if sprite_type_offset else 0
+                layer=act_layer_geometry(act_data,info,layer_offset,(len(indexed),len(rgba)))
+                sprite_index,sprite_type=layer["index"],layer["type"]
+                legacy_refs+=int(layer["legacy_indexed_type"])
                 if sprite_index < 0:
                     continue
                 absolute_index = sprite_index if sprite_type == 0 else len(indexed) + sprite_index
@@ -92,6 +92,7 @@ def analyze_pair(spr_path, act_path):
         "indexed_sprites": len(indexed),
         "rgba_sprites": len(rgba),
         "invalid_sprite_references": invalid_refs,
+        "act_23_legacy_indexed_references": legacy_refs,
         "static_actions": static_actions,
         "empty_actions": empty_actions,
         "repeated_action_sequences": repeated_sequences,

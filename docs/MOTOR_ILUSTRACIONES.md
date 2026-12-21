@@ -56,3 +56,5 @@ Cuando se elige explícitamente diseño procedural, se escribe PROCESAMIENTO_PRO
 La búsqueda utiliza servicios públicos sin IA de pago, sujetos a disponibilidad y cuotas; el procesamiento de la ilustración y el generador procedural independiente se ejecutan en el PC mediante Pillow, NumPy y OpenCV. La estructura validada no acredita calidad artística ni jugabilidad: revisa las vistas, movimientos, tamaño y punto de apoyo en el cliente HikariRO antes de distribuir.
 
 Desde 6.29.0 la mejora adaptativa de ilustraciones pequeñas está integrada en el flujo, sin botón adicional. Ver [preparación gráfica](MEJORA_GRAFICA.md) y el plano de celdas PNG / ACT_PLAN.json que permite reconstruir la pareja final.
+
+Desde 6.30.0 se busca la figura de referencia mejor resuelta entre hasta 24 poses originales, se muestrea la deformación en una sola pasada y se recupera contraste interior de forma limitada. Las acciones conservan la estructura de la plantilla; las animaciones originales con gesto explícito pueden aportar poses observadas únicamente a esa acción/dirección, sin asignar etiquetas arbitrariamente.
