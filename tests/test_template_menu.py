@@ -63,13 +63,13 @@ class ExistingMenuTests(unittest.TestCase):
             root=Path(tmp);app,spr,act=self.make_app(root)
             with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
                  patch.object(gui.messagebox,"askyesno",return_value=True), \
-                 patch.object(gui,"enhance_original_pair") as enhance:
+                 patch.object(gui,"enhance_input_pair") as enhance:
                 app.one()
             app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
             enhance.assert_called_once()
             self.assertEqual(enhance.call_args.args,(spr,act,root,{"height_cm":110},{"test":True}))
             self.assertEqual(enhance.call_args.kwargs["method"],"auto")
-            self.assertTrue(enhance.call_args.kwargs["original_confirmed"])
+            self.assertTrue(enhance.call_args.kwargs["processing_confirmed"])
             self.assertFalse(enhance.call_args.kwargs["overwrite"])
 
     def test_individual_confirmation_and_overwrite_cancellation(self):
@@ -79,52 +79,62 @@ class ExistingMenuTests(unittest.TestCase):
                 out=root/"RESULTADOS";out.mkdir();(out/spr.name).touch()
                 with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",out), \
                      patch.object(gui.messagebox,"askyesno",side_effect=answers), \
-                     patch.object(gui,"enhance_original_pair") as enhance:
+                     patch.object(gui,"enhance_input_pair") as enhance:
                     app.one()
                 if answers==[True,True]:
                     enhance.assert_called_once()
                     self.assertTrue(enhance.call_args.kwargs["overwrite"])
                 else:enhance.assert_not_called()
 
-    def test_known_game_design_not_eligible_for_enhancement(self):
+    def test_input_name_is_not_used_to_reject_local_processing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);app,spr,act=self.make_app(root)
-            known=root/"Poke_001_Bulbizarre.spr"
-            app.items=[("id",known,known.with_suffix(".act"))]
-            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
-                 patch.object(gui.messagebox,"showwarning") as warn, \
-                 patch.object(gui,"enhance_original_pair") as enhance:
-                app.one()
-            warn.assert_called_once();enhance.assert_not_called()
-            app.real_size_settings.assert_not_called()
-
-    def test_batch_same_filter_skips_noneligible_and_missing_before_height(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);app,spr,act=self.make_app(root)
-            known=root/"Poke_001_Bulbizarre.spr";missing=root/"Incomplete.spr"
-            app.items+=[("known",known,known.with_suffix(".act")),("missing",missing,None)]
+            templates=root/"PLANTILLAS_MOB";templates.mkdir()
+            (templates/spr.name).touch()
             with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
                  patch.object(gui.messagebox,"askyesno",return_value=True), \
-                 patch.object(gui,"enhance_original_batch") as enhance:
-                app.all()
-            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
+                 patch.object(gui,"enhance_input_pair") as enhance:
+                app.one()
             enhance.assert_called_once()
-            self.assertEqual(enhance.call_args.args[:2],([(spr,act),(known,known.with_suffix(".act")),(missing,None)],root))
-            self.assertEqual(enhance.call_args.kwargs["method"],"auto")
-            self.assertTrue(enhance.call_args.kwargs["original_confirmed"])
+            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
 
-    def test_batch_without_eligible_does_not_prompt_for_confirmation_or_height(self):
+    def test_batch_same_filter_all_complete_pairs_before_height(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);app,_,_=self.make_app(root)
-            known=root/"Poke_001_Bulbizarre.spr"
-            app.items=[("id",known,known.with_suffix(".act"))]
+            root=Path(tmp);app,spr,act=self.make_app(root)
+            other=root/"Input_002.spr";missing=root/"Incomplete.spr"
+            app.items+=[("other",other,other.with_suffix(".act")),("missing",missing,None)]
+            app.real_size_settings.return_value["sizes"][other.stem]={"height_cm":40}
+            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
+                 patch.object(gui.messagebox,"askyesno",return_value=True), \
+                 patch.object(gui,"enhance_input_batch") as enhance:
+                app.all()
+            app.real_size_settings.assert_called_once_with([spr.stem,other.stem],force_refresh=False,offline=True)
+            enhance.assert_called_once()
+            self.assertEqual(enhance.call_args.args[:2],([(spr,act),(other,other.with_suffix(".act")),(missing,None)],root))
+            self.assertEqual(enhance.call_args.kwargs["method"],"auto")
+            self.assertTrue(enhance.call_args.kwargs["processing_confirmed"])
+
+    def test_batch_without_complete_pair_does_not_prompt_for_confirmation_or_height(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);app,spr,_=self.make_app(root)
+            app.items=[("id",spr,None)]
             with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
                  patch.object(gui.messagebox,"askyesno") as ask, \
-                 patch.object(gui,"enhance_original_batch") as enhance:
+                 patch.object(gui,"enhance_input_batch") as enhance:
                 app.all()
             app.real_size_settings.assert_not_called();ask.assert_not_called()
             enhance.assert_called_once()
-            self.assertFalse(enhance.call_args.kwargs["original_confirmed"])
+            self.assertFalse(enhance.call_args.kwargs["processing_confirmed"])
+
+    def test_batch_cancellation_before_height_or_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);app,_,_=self.make_app(root)
+            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
+                 patch.object(gui.messagebox,"askyesno",return_value=False), \
+                 patch.object(gui,"enhance_input_batch") as enhance:
+                app.all()
+            enhance.assert_not_called()
+            app.real_size_settings.assert_not_called()
 
     def test_real_and_2x_routes_keep_scaling(self):
         with tempfile.TemporaryDirectory() as tmp:

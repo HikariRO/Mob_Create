@@ -1,4 +1,4 @@
-DEAD BRANCH FORGE 6.32.0
+DEAD BRANCH FORGE 6.33.0
 ========================
 
 Coloca las parejas SPR + ACT existentes en ENTRADA.
@@ -8,7 +8,8 @@ OPERACIONES
 -----------
 ESCALADO 2X: escalado original.
 TAMAÑO REAL: altura visible proporcional según ESCALA_TAMANO_REAL.json.
-MEJORA GRÁFICA A TAMAÑO REAL: para diseños originales propios confirmados.
+MEJORA GRÁFICA A TAMAÑO REAL: filtros de los archivos suministrados
+con confirmación de permiso de tratamiento.
 Se aplican filtros automáticamente sobre las celdas, sin buscar imágenes
 ni crear otras animaciones. Scale2x para indexadas, suavizado para RGBA.
 
@@ -16,7 +17,9 @@ La mejora preserva la paleta, máscara alfa 2x, bancos y cantidad de celdas,
 acciones, fotogramas, capas, referencias, tiempos, eventos y anclajes ACT,
 con el ajuste geométrico proporcional necesario. ACT 2.3 es compatible.
 Una textura de mayor resolución puede aumentar el peso del SPR.
-Los recursos no elegibles se omiten y se informa el motivo.
+El filtrado no identifica personajes ni depende de catálogos de imágenes.
+La altura usa el catálogo local, caché o medida manual; sin conexión.
+Las parejas inválidas se registran como errores sin sustituir sus salidas.
 
 CARPETAS
 --------

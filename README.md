@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.33.0
+
+- Separación estricta del procesamiento raster de SPR/ACT existentes y la creación de ilustraciones. Los filtros locales se comparten en `pixel_filters.py`, sin dependencias de identificación, búsqueda de arte ni generación de poses en `graphic_enhancer.py`.
+- **MEJORA GRÁFICA A TAMAÑO REAL** usa exclusivamente las celdas y el ACT suministrados con permiso de tratamiento. El nombre no decide si se puede filtrar una pareja: solo conserva su nombre de salida y permite recuperar la altura local para el ajuste físico. No se buscan imágenes, redibujan personajes ni crean nuevas animaciones.
+- Conserva la selección automática de Scale2x / suavizado RGBA, alfa, paleta, los bancos, conteos, la versión ACT de entrada y la escala común. Verificación adicional de los píxeles escritos; se protege ENTRADA y se rechazan salidas que coincidan con un archivo fuente.
+- El menú no cambia. Procesamiento individual o masivo, con confirmación de permiso y diagnóstico de incidencias técnicas. Las reglas de los motores internos de creación por referencia no cambian.
+
 ### 6.32.0
 
 - Una sola ventana de SPR/ACT existentes, con procesamiento individual, masivo y miniatura. Se retiran las pestañas de creación y la búsqueda gráfica del flujo de escritorio; sus motores internos y archivos de proyecto permanecen.
@@ -297,7 +304,7 @@ La referencia principal sobre cómo se relacionan los dos formatos, sus estructu
 
 En Windows 10/11, instala Python 3.10 o superior y ejecuta `INICIAR.bat`.
 
-## Interfaz y procesamiento (6.32.0)
+## Interfaz y procesamiento (6.33.0)
 
 La única vista muestra las parejas SPR/ACT de `ENTRADA`. Permite **PROCESAR SPR/ACT SELECCIONADO**, **VER MINIATURA** y **PROCESAR TODOS LOS SPR/ACT**.
 
@@ -305,11 +312,11 @@ La única vista muestra las parejas SPR/ACT de `ENTRADA`. Permite **PROCESAR SPR
 |---|---|
 | ESCALADO 2X | Escalado original. |
 | TAMAÑO REAL | Aplica la calibración global de altura visible. |
-| MEJORA GRÁFICA A TAMAÑO REAL | Mejora la textura de cada celda de un diseño original propio confirmado y aplica la misma calibración global. |
+| MEJORA GRÁFICA A TAMAÑO REAL | Filtra cada celda del SPR suministrado con permiso y aplica la misma calibración global. |
 
 En la mejora gráfica no hay búsqueda de ilustraciones, selección de plantilla nueva ni reconstrucción de animaciones. Se utiliza el ACT de ENTRADA, preservando la estructura, los bancos, capas, índices, valores no geométricos, intervalos y anclajes. Las posiciones y escalas cambian únicamente para el ajuste proporcional. Se genera una pareja con el mismo nombre base en RESULTADOS; ENTRADA permanece intacta. Las texturas pueden ocupar más bytes por celda al ampliarse, pero el número de celdas no crece. Se rechazan dimensiones incompatibles y referencias inválidas antes de publicar.
 
-La confirmación de diseño original y la consulta de elegibilidad se aplican antes de pedir la altura o procesar el archivo. No se generan reproducciones de personajes de juegos de terceros. Los recursos no elegibles quedan explícitamente omitidos; no se cambia su apariencia por otra criatura. La mejora usa las alturas locales/caché o una medida manual, sin conexión. El modo Tamaño real conserva su consulta de altura existente.
+La confirmación de permiso se solicita antes de procesar los archivos. El tratamiento raster no busca ni reconoce personajes, no descarga ilustraciones y no recrea arte o animaciones. La medida física usa el nombre únicamente para consultar alturas locales/caché o solicitar una medida manual, sin conexión. El modo Tamaño real conserva su consulta de altura existente. El motor de creación por ilustraciones sigue separado y conserva su política de referencias.
 
 ### Tamaño real adaptado al juego
 

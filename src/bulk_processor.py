@@ -29,7 +29,7 @@ from procedural_creatures import make_design, infer_archetype, ProceduralFrames
 from visual_profile import VisualProfile, TONES, analyze_visual_pair, analyze_isolated_image
 from illustration_rig import IllustrationFrames, IllustrationUnavailable, MAX_REFERENCE_SIDE, texture_mode
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
-from graphic_enhancer import prepare_illustration
+from illustration_preparation import prepare_illustration
 
 
 def _safe_folder(value):

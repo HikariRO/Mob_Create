@@ -1,6 +1,6 @@
-# Mejora gráfica a tamaño real (6.32.0)
+# Mejora gráfica a tamaño real (6.33.0)
 
-La interfaz de escritorio tiene una sola vista de SPR/ACT existentes. **MEJORA GRÁFICA A TAMAÑO REAL** se aplica individualmente o en lote sobre las celdas de diseños originales propios confirmados. No busca imágenes, no genera personajes, no cambia el ACT por otra plantilla y no utiliza IA. Las otras opciones son ESCALADO 2X y TAMAÑO REAL. Las plantillas, referencias y motores de creación permanecen como código interno.
+La interfaz de escritorio tiene una sola vista de SPR/ACT existentes. **MEJORA GRÁFICA A TAMAÑO REAL** se aplica individualmente o en lote sobre las celdas de los archivos SPR/ACT suministrados, con confirmación del permiso de tratamiento. No busca imágenes, no genera personajes, no cambia el ACT por otra plantilla y no utiliza IA. Las otras opciones son ESCALADO 2X y TAMAÑO REAL. Las plantillas, referencias y motores de creación permanecen como código interno.
 
 ### Comparación de filtros
 
@@ -15,7 +15,15 @@ En estas cuatro pruebas, Scale2x reduce el error medio indexado un 9,9 % y el su
 
 Se conservan los bancos y la paleta originales, celdas, conteos, capas, índices, rotaciones, eventos e intervalos ACT; los desplazamientos y escalas se ajustan proporcionalmente a tamaño real. Las celdas se amplían 2x con un máximo de 256 px. Puede aumentar el peso en bytes, pero no la cantidad de imágenes ni de fotogramas. Si las dimensiones, RLE, índices o altura final no son válidos, no se sustituye el resultado previo. En el informe `PROYECTOS/<mob>/MEJORA_GRAFICA.json` se registran los filtros y los píxeles distintos del escalado básico. La operación conserva la versión de entrada ACT, incluido 2.3. Debe revisarse la apariencia en el cliente.
 
-La mejora trabaja sin conexión y requiere confirmación de diseño original. Los recursos no elegibles se omiten sin solicitar imágenes ni alturas; el escalado normal sigue separado. No se alteran los archivos de ENTRADA.
+La mejora trabaja sin conexión y requiere confirmación de permiso para procesar los archivos existentes. No consulta la identidad del personaje como condición de filtrado. El nombre sirve para el archivo de salida y la recuperación de la altura física local/caché o manual. Las parejas incompletas o incompatibles se informan como errores técnicos; no se piden referencias gráficas. No se alteran los archivos de ENTRADA.
+
+### Separación técnica
+
+- `pixel_filters.py`: tres filtros deterministas, sin referencias externas y sin generar celdas adicionales.
+- `graphic_enhancer.py`: lee las parejas suministradas, aplica el filtro por banco, ajusta el ACT original con el escalador común y valida la escritura. Cada celda de salida proviene de una celda de entrada; no se añade una pose.
+- `illustration_preparation.py`: preparación de ilustraciones del motor interno de creación. Comparte las operaciones raster, pero no es una dependencia del procesamiento de pares. La búsqueda y las condiciones de creación por ilustración no cambian.
+
+Las pruebas usan únicamente arte sintético original. Una prueba verifica que dos archivos con bytes idénticos y nombres distintos producen los mismos SPR/ACT; otra comprueba que el módulo de filtrado no importa motores de generación. Los filtros de 6.32.0 no se modifican. Se comprueba también que el SPR reabierto contiene exactamente las celdas filtradas y que la salida no coincide con la ruta de un archivo fuente. La operación no reconstruye rasgos, dibujos ni perspectivas adicionales.
 
 ## Historial del motor ilustrado (API interna)
 

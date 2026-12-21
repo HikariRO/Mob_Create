@@ -13,7 +13,7 @@ from processing_report import (summarize_results, format_batch_summary, format_b
 from bulk_processor import process_all_mobs, _extract_act_sequences
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height, cache_character_height
-from graphic_enhancer import enhance_original_pair, enhance_original_batch, original_graphics_allowed, AUTO_METHOD
+from graphic_enhancer import enhance_input_pair, enhance_input_batch, AUTO_METHOD
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
 try:
@@ -198,7 +198,7 @@ class App:
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Mejora gráfica local para diseños propios, sin generar nuevas animaciones.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Filtros sobre los archivos SPR/ACT de entrada, sin generar nuevas animaciones.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
@@ -261,10 +261,7 @@ class App:
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
   elif mode in ('real','enhance'):
    if mode=='enhance':
-    if not original_graphics_allowed(spr.stem,ROOT):
-     messagebox.showwarning('Diseño no elegible','La mejora gráfica exportable se limita a diseños originales propios. El SPR/ACT anterior se conserva.')
-     return
-    if not messagebox.askyesno('Mejora gráfica','Confirma que este SPR/ACT contiene un diseño original propio. Se mejorarán sus celdas localmente y se conservarán las animaciones.'):return
+    if not messagebox.askyesno('Mejora gráfica','Confirma que puedes procesar y modificar estos archivos. Se filtrarán únicamente sus píxeles existentes y se conservarán las animaciones.'):return
    settings=self.real_size_settings([spr.stem],force_refresh=False,offline=(mode=='enhance'))
    if not settings:return
    name=spr.stem
@@ -276,9 +273,9 @@ class App:
      size_info=settings['sizes'][name],calibration=settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
    else:
-    self.start(f'Mejorando {name} a tamaño real...',lambda:enhance_original_pair(
+    self.start(f'Mejorando {name} a tamaño real...',lambda:enhance_input_pair(
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
-     method=AUTO_METHOD,original_confirmed=True,overwrite=overwrite,progress=lambda m:self.q.put(('progress',m))))
+     method=AUTO_METHOD,processing_confirmed=True,overwrite=overwrite,progress=lambda m:self.q.put(('progress',m))))
 
  def all(self):
   if self.busy:return
@@ -304,24 +301,20 @@ class App:
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
   if mode not in ('real','enhance'):return
-  eligible=valid
-  if mode=='enhance':
-   eligible=[(spr,act) for spr,act in valid if original_graphics_allowed(spr.stem,ROOT)]
-   skipped=len(valid)-len(eligible)
-   if eligible and not messagebox.askyesno('Mejora gráfica masiva',
-    f'Confirma que los {len(eligible)} diseños elegibles son originales propios. '
-    f'{skipped} diseños no elegibles no se modificarán; {len(missing)} sin ACT se registrarán como error. '
-    'Se conservarán animaciones y tamaño real. ¿Continuar?'):return
-  names=[spr.stem for spr,act in eligible]
-  # No pedir medidas de los recursos que no se van a procesar.
+  if mode=='enhance' and valid:
+   if not messagebox.askyesno('Mejora gráfica masiva',
+    f'Confirma que puedes procesar y modificar las {len(valid)} parejas SPR/ACT de entrada. '
+    f'{len(missing)} sin ACT se registrarán como error. '
+    'Solo se filtrarán sus píxeles existentes y se conservarán las animaciones y el tamaño real. ¿Continuar?'):return
+  names=[spr.stem for spr,act in valid]
   settings=self.real_size_settings(names,force_refresh=False,offline=(mode=='enhance')) if names else {'sizes':{},'calibration':{}}
   if not settings:return
-  collisions=[spr.stem for spr,act in eligible if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
+  collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas existentes. Solo se reemplazarán las que se generen correctamente. ¿Continuar?'):return
   if mode=='enhance':
-   self.start(f'Mejorando {len(names)} diseños a tamaño real...',
-    lambda:enhance_original_batch(mobs,ROOT,settings,method=AUTO_METHOD,
-     original_confirmed=bool(eligible),overwrite=bool(collisions),progress=lambda m:self.q.put(('progress',m))))
+   self.start(f'Mejorando {len(names)} parejas SPR/ACT a tamaño real...',
+    lambda:enhance_input_batch(mobs,ROOT,settings,method=AUTO_METHOD,
+     processing_confirmed=bool(valid),overwrite=bool(collisions),progress=lambda m:self.q.put(('progress',m))))
    return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]

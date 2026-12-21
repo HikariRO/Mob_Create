@@ -281,8 +281,11 @@ def scale_pair_to_real_height(
         if any((new[0], new[1]) != (max(1, round(old[0] * raster_factor)), max(1, round(old[1] * raster_factor)))
                for old, new in zip(indexed + rgba, check_indexed + check_rgba)):
             raise RuntimeError("Las dimensiones escaladas del SPR no coinciden con el factor calculado.")
-        if raster_transform is not None and check_palette != palette:
-            raise RuntimeError("La mejora gráfica ha cambiado la paleta SPR.")
+        if raster_transform is not None:
+            if check_palette != palette:
+                raise RuntimeError("La mejora gráfica ha cambiado la paleta SPR.")
+            if check_indexed != scaled_indexed or check_rgba != scaled_rgba:
+                raise RuntimeError("Los píxeles SPR escritos no coinciden con los filtros aplicados.")
         for frame in check_info["frames"]:
             for off in frame["layers"]:
                 layer=act_layer_geometry(check_act,check_info,off,(len(check_indexed),len(check_rgba)))

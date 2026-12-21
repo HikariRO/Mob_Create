@@ -3,6 +3,8 @@ import sys
 import tempfile
 import unittest
 import struct
+import subprocess
+from unittest.mock import patch
 from pathlib import Path
 
 import numpy as np
@@ -10,8 +12,9 @@ from PIL import Image, ImageDraw
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
-from graphic_enhancer import (filter_frame, compare_filters, enhance_original_pair,
-                              enhance_original_batch, original_graphics_allowed, METHODS, prepare_illustration)
+from graphic_enhancer import (filter_frame, compare_filters, enhance_input_pair,
+                              enhance_input_batch, METHODS)
+from illustration_preparation import prepare_illustration
 from hikariro_toolkit import write_spr, read_spr, parse_act, scale_act
 from mob_builder import _build_act
 from size_scaler import load_real_size_calibration
@@ -99,8 +102,8 @@ class GraphicEnhancerTests(unittest.TestCase):
                 root=Path(tmp);spr,act=pair(root)
                 before=(spr.read_bytes(),act.read_bytes())
                 calibration=load_real_size_calibration(root)
-                result=enhance_original_pair(spr,act,root,{"height_cm":30},calibration,
-                                            method=method,original_confirmed=True)
+                result=enhance_input_pair(spr,act,root,{"height_cm":30},calibration,
+                                            method=method,processing_confirmed=True)
                 scaling=result["scaling"]
                 self.assertAlmostEqual(scaling["actual_visible_height_px"],22,delta=2)
                 self.assertEqual(result["graphics"]["cells"],2)
@@ -124,8 +127,8 @@ class GraphicEnhancerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);spr,act=pair(root)
             ix,rgba,palette=art()
-            result=enhance_original_pair(spr,act,root,{"height_cm":30},
-                load_real_size_calibration(root),original_confirmed=True)
+            result=enhance_input_pair(spr,act,root,{"height_cm":30},
+                load_real_size_calibration(root),processing_confirmed=True)
             self.assertEqual(result["graphics"]["method"],"auto")
             self.assertEqual(result["graphics"]["methods_by_bank"],AUTO_BANK_METHODS)
             self.assertEqual(result["graphics"]["method_counts"],{"scale2x":1,"soft":1})
@@ -137,8 +140,8 @@ class GraphicEnhancerTests(unittest.TestCase):
                 spr,act,_,_=make_pair(root,anchored=anchored,raw_type=int(rgba_bank),rgba=rgba_bank)
                 before=(spr.read_bytes(),act.read_bytes())
                 data,info=parse_act(act)
-                result=enhance_original_pair(spr,act,root,{"height_cm":30},
-                    load_real_size_calibration(root),original_confirmed=True,overwrite=True)
+                result=enhance_input_pair(spr,act,root,{"height_cm":30},
+                    load_real_size_calibration(root),processing_confirmed=True,overwrite=True)
                 output,output_info=parse_act(result["output_act"])
                 self.assertEqual(output_info["version"],0x0203)
                 self.assertEqual(output_info["anchors_present"],anchored)
@@ -147,17 +150,53 @@ class GraphicEnhancerTests(unittest.TestCase):
                 self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],22,delta=2)
                 self.assertEqual(before,(spr.read_bytes(),act.read_bytes()))
 
-    def test_protected_source_and_confirmation_cannot_export(self):
+    def test_confirmation_and_output_alias_protection(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);spr,act=pair(root,"Poke_001_Bulbizarre")
-            self.assertFalse(original_graphics_allowed(spr.stem,root))
-            self.assertTrue(compare_filters(spr,act)["graphic_preview"])
-            with self.assertRaisesRegex(ValueError,"originales propios"):
-                enhance_original_pair(spr,act,root,{"height_cm":30},load_real_size_calibration(root),original_confirmed=True)
-            spr,act=pair(root)
-            with self.assertRaisesRegex(ValueError,"originales propios"):
-                enhance_original_pair(spr,act,root,{"height_cm":30},load_real_size_calibration(root))
+            root=Path(tmp);spr,act=pair(root)
+            with self.assertRaisesRegex(ValueError,"Confirma el permiso"):
+                enhance_input_pair(spr,act,root,{"height_cm":30},load_real_size_calibration(root))
             self.assertFalse((root/"RESULTADOS").exists())
+            out=root/"RESULTADOS";out.mkdir()
+            existing_spr,existing_act=pair(out)
+            before=(existing_spr.read_bytes(),existing_act.read_bytes())
+            with self.assertRaisesRegex(ValueError,"coincidir"):
+                enhance_input_pair(existing_spr,existing_act,root,{"height_cm":30},
+                    load_real_size_calibration(root),processing_confirmed=True,overwrite=True)
+            self.assertEqual(before,(existing_spr.read_bytes(),existing_act.read_bytes()))
+
+    def test_same_supplied_pixels_produce_same_output_regardless_of_filename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);calibration=load_real_size_calibration(root)
+            first,first_act=pair(root,"Synthetic_01")
+            second,second_act=pair(root,"Template_043")
+            # A local animation template can have the same basename without
+            # affecting a strictly raster-only operation. Synthetic fixture.
+            templates=root/"PLANTILLAS_MOB";templates.mkdir()
+            pair(templates,"Template_043")
+            before=(first.read_bytes(),first_act.read_bytes(),second.read_bytes(),second_act.read_bytes())
+            with patch("urllib.request.urlopen",side_effect=AssertionError("no web access")), \
+                 patch("socket.create_connection",side_effect=AssertionError("no network")), \
+                 patch("visual_references._catalogue_identity",side_effect=AssertionError("no identity lookup")):
+                a=enhance_input_pair(first,first_act,root,{"height_cm":30},calibration,processing_confirmed=True)
+                b=enhance_input_pair(second,second_act,root,{"height_cm":30},calibration,processing_confirmed=True)
+            for ext in ("spr","act"):
+                self.assertEqual(Path(a["output_"+ext]).read_bytes(),Path(b["output_"+ext]).read_bytes())
+            self.assertEqual(before,(first.read_bytes(),first_act.read_bytes(),second.read_bytes(),second_act.read_bytes()))
+            self.assertTrue(a["graphics"]["source_only"])
+            self.assertEqual(a["graphics"]["new_cells_created"],0)
+            self.assertEqual(a["graphics"]["new_poses_created"],0)
+            self.assertEqual(a["graphics"]["engine"],"direct_input_raster_filters")
+
+    def test_graphic_engine_import_has_no_generation_dependencies(self):
+        code="""import sys
+import graphic_enhancer
+blocked={'creator','visual_references','bulk_processor','illustration_rig',
+         'illustration_preparation','procedural_creatures','template_builder','mob_builder'}
+assert not blocked.intersection(sys.modules), blocked.intersection(sys.modules)
+"""
+        result=subprocess.run([sys.executable,"-c",code],cwd=ROOT/"src",
+                              capture_output=True,text=True,timeout=30)
+        self.assertEqual(result.returncode,0,result.stderr)
 
     def test_invalid_ref_and_texture_limits_preserve_previous_result(self):
         for failure in ("reference","dimension","rle"):
@@ -173,23 +212,31 @@ class GraphicEnhancerTests(unittest.TestCase):
                     write_spr(spr,0x0201,[(dim,dim,bytes([1])*dim*dim)],[],art()[2])
                     act.write_bytes(_build_act([[0]],[(dim,dim)]))
                 with self.assertRaises(ValueError):
-                    enhance_original_pair(spr,act,root,{"height_cm":30},load_real_size_calibration(root),
-                                          original_confirmed=True,overwrite=True)
+                    enhance_input_pair(spr,act,root,{"height_cm":30},load_real_size_calibration(root),
+                                          processing_confirmed=True,overwrite=True)
                 for path in (spr,act):self.assertEqual((out/path.name).read_bytes(),b"previous")
 
-    def test_batch_counts_review_pending_and_missing(self):
+    def test_batch_all_valid_inputs_and_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp);spr,act=pair(root);known,known_act=pair(root,"Poke_019_Rattata")
-            report=enhance_original_batch([(spr,act),(known,known_act),(root/"Missing.spr",None)],root,
-                    {"sizes":{spr.stem:{"height_cm":30}},"calibration":load_real_size_calibration(root)},
-                    original_confirmed=True)
-            self.assertEqual(report["graphics_enhanced"],1)
-            self.assertEqual(report["visual_review_pending"],1)
-            self.assertEqual(report["reference_authorization_required"],1)
-            self.assertIn("1 no elegibles para mejora gráfica",format_batch_summary(report))
+            root=Path(tmp);spr,act=pair(root);other,other_act=pair(root,"Local_Input_02")
+            settings={"sizes":{spr.stem:{"height_cm":30},other.stem:{"height_cm":110}},
+                      "calibration":load_real_size_calibration(root)}
+            report=enhance_input_batch([(spr,act),(other,other_act),(root/"Missing.spr",None)],root,
+                    settings,processing_confirmed=True)
+            self.assertEqual(report["graphics_enhanced"],2)
+            self.assertEqual(report["visual_review_pending"],2)
+            self.assertEqual(report["reference_authorization_required"],0)
             self.assertNotIn("pendientes de referencia",format_batch_summary(report))
-            self.assertIn("NO ELEGIBLE",format_batch_report(report))
+            self.assertEqual(report["pending_references"],[])
             self.assertEqual(len(report["errors"]),1)
-            self.assertFalse((root/"RESULTADOS"/known.name).exists())
+            self.assertTrue((root/"RESULTADOS"/other.name).is_file())
+            self.assertIn("Falta ACT",format_batch_report(report))
+            # Refusing permission leaves even previous outputs intact.
+            before=(root/"RESULTADOS"/other.name).read_bytes()
+            denied=enhance_input_batch([(other,other_act)],root,settings,overwrite=True)
+            self.assertEqual(denied["processed"],0)
+            self.assertEqual(len(denied["errors"]),1)
+            self.assertEqual(denied["pending_references"],[])
+            self.assertEqual(before,(root/"RESULTADOS"/other.name).read_bytes())
 
 if __name__=="__main__":unittest.main()
