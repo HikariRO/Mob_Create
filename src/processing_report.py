@@ -60,7 +60,7 @@ def summarize_results(results, errors, total, pending_references=None):
         "reference_duplicate_or_unsuitable": sum(item.get("status") in ("duplicate_reference","unsuitable_illustration","ambiguous_reference") for item in pending),
         "reference_search_unavailable": sum(item.get("status")=="service_unavailable" for item in pending),
         "reference_authorization_required": sum(item.get("status") in ("requires_authorized_image","requires_original_design") for item in pending),
-        "graphics_enhanced": sum(bool(item.get("graphics")) for item in results),
+        "graphics_enhanced": sum(bool(item.get("graphics")) or ((item.get("graphic_preparation") or {}).get("method")=="scale2x") for item in results),
         "illustration_used": sum(bool(item.get("illustration_rig")) for item in results),
         "illustration_fallback": sum(bool(item.get("illustration_search")) and not item["illustration_search"].get("used") for item in results),
         "web_guidance_used": web.count("used"),
@@ -170,6 +170,11 @@ def item_report(item):
     if graphics:
         lines.append(f"  Mejora gráfica: {graphics['label']} · {graphics['cells']} celdas · {graphics['changed_pixels_vs_nearest']} píxeles distintos del vecino más próximo.")
         lines.append(f"  Paleta y máscara alfa conservadas · SPR {graphics['input_spr_bytes']/1024:.1f} → {graphics['output_spr_bytes']/1024:.1f} KiB.")
+    preparation=item.get("graphic_preparation") or {}
+    if preparation:
+        lines.append(f"  Preparación gráfica: {preparation.get('label','—')} · {preparation.get('changed_pixels_vs_nearest',0)} píxeles distintos del vecino más próximo.")
+    if item.get("animation_plan"):
+        lines.append("  Plan de animación y PNG: "+str(item["animation_plan"]))
     design=item.get("procedural_design") or {}
     if design:
         lines.append(f"  Diseño original procedural: {design.get('family')} · {design.get('palette_name')} "

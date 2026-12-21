@@ -54,3 +54,5 @@ Cuando se elige explícitamente diseño procedural, se escribe PROCESAMIENTO_PRO
 - `generation_mode="procedural"`: motor original, sin utilizar píxeles externos. La opción `online_guidance` solo habilita inspiración genérica. Se mantiene como valor predeterminado para llamadas API históricas.
 
 La búsqueda utiliza servicios públicos sin IA de pago, sujetos a disponibilidad y cuotas; el procesamiento de la ilustración y el generador procedural independiente se ejecutan en el PC mediante Pillow, NumPy y OpenCV. La estructura validada no acredita calidad artística ni jugabilidad: revisa las vistas, movimientos, tamaño y punto de apoyo en el cliente HikariRO antes de distribuir.
+
+Desde 6.29.0 la mejora adaptativa de ilustraciones pequeñas está integrada en el flujo, sin botón adicional. Ver [preparación gráfica](MEJORA_GRAFICA.md) y el plano de celdas PNG / ACT_PLAN.json que permite reconstruir la pareja final.

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from graphic_enhancer import (filter_frame, compare_filters, enhance_original_pair,
-                              enhance_original_batch, original_graphics_allowed, METHODS)
+                              enhance_original_batch, original_graphics_allowed, METHODS, prepare_illustration)
 from hikariro_toolkit import write_spr, read_spr, parse_act, scale_act
 from mob_builder import _build_act
 from size_scaler import load_real_size_calibration
@@ -45,6 +45,20 @@ def pair(root,name="Original_Cristal"):
     return spr,act
 
 class GraphicEnhancerTests(unittest.TestCase):
+    def test_automatic_preparation_small_reference_only(self):
+        _,rgba,_=art()
+        im=Image.frombytes("RGBA",(24,24),rgba)
+        improved,report=prepare_illustration(im)
+        self.assertEqual(improved.size,(48,48))
+        self.assertEqual(report["method"],"scale2x")
+        self.assertGreater(report["changed_pixels_vs_nearest"],0)
+        np.testing.assert_array_equal(np.asarray(improved)[:,:,3],
+            np.asarray(im.resize((48,48),Image.Resampling.NEAREST))[:,:,3])
+        large=im.resize((96,96),Image.Resampling.NEAREST)
+        unchanged,report=prepare_illustration(large)
+        self.assertEqual(report["method"],"native_resolution")
+        self.assertEqual(unchanged.tobytes(),large.tobytes())
+
     def test_compare_three_algorithms_both_banks_exact_opacity(self):
         indexed,rgba,palette=art()
         for kind,raw,channels in (("indexed",indexed,1),("rgba",rgba,4)):

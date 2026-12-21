@@ -1,18 +1,12 @@
-# Mejora gráfica local (6.28.0)
+# Preparación gráfica automática (6.29.0)
 
-El modo independiente **MOB / NPC EXISTENTE → PROCESAR SPR/ACT SELECCIONADO → MEJORA GRÁFICA** compara tres filtros sobre una misma celda visible de reposo y muestra las diferencias respecto al escalado 2x de píxel original. No descarga referencias, reconstruye anatomías ni utiliza servicios de IA.
+La opción independiente MEJORA GRÁFICA de 6.28.0 se elimina del menú. El flujo único es **MOB / NPC EXISTENTE → PROCESAR SPR/ACT SELECCIONADO / TODOS → NUEVO DESDE PLANTILLA**. **CREAR DESDE CERO** por nombre y **CREAR DESDE IMAGEN** con material propio elegible usan el mismo motor. Se elige automáticamente la plantilla compatible, se identifica el nombre y sus alias, se busca una referencia original reutilizable o se usa la importada, se prepara la figura, se genera el rig local, se compacta el banco SPR y se calibra el ACT. No se recrean personajes de juegos conocidos: se identifican a efectos de catálogo y quedan pendientes sin sustituir sus archivos.
 
-- **Píxel original:** vecino más próximo, referencia de comparación.
-- **Bordes adaptativos:** regla Scale2x limitada a la máscara alfa original; conserva los colores indexados existentes.
-- **Suavizado conservador:** interpola RGB premultiplicado, mezcla con el original y conserva la máscara alfa. En SPR indexado restringe el resultado a índices presentes en la celda original, preservando la paleta.
+El filtro adaptativo Scale2x sustituye la antigua ampliación por vecino más próximo de las ilustraciones de hasta 64 px. Mantiene alfa y colores originales; las referencias con resolución suficiente pasan directamente al rig. No se amplía de nuevo el SPR compactado. No requiere IA ni consume cuotas de IA; la búsqueda puede requerir conexión y los servidores pueden fallar. La preparación gráfica no inventa detalles ni perspectivas observadas: una sola ilustración produce vistas 2D aproximadas.
 
-En la prueba de una criatura geométrica original de 24 × 24 px, a 48 × 48 px, el vecino más próximo sirve de control (0 píxeles distintos), el adaptativo modifica 88 de 2304 píxeles y el suavizado conservador 18. Las máscaras opacas y los colores indexados existentes coinciden con el origen. El filtro adaptativo es el predeterminado para diseños propios, pues no interpola colores. La comparación es a igual ampliación, no una simulación del zoom del cliente. El efecto puede ser muy discreto en sprites con pocos píxeles: no recupera detalles que no están presentes.
+## Material de creación
 
-## Exportación y validación
-
-Solo para diseños originales propios confirmados, se puede aplicar el filtro a todas las celdas y procesar un lote. Para personajes de juegos reconocidos, la comparación permanece en pantalla, sin exportar el material modificado. No incluye una modificación del renderizador de HikariRO. No hay reproducibilidad de arte de terceros mediante este modo.
-
-La resolución de cada celda aumenta 2x, no su número. Se conservan el banco SPR, la paleta, los índices, la máscara alfa, acciones, fotogramas, direcciones, eventos e intervalos ACT; los desplazamientos, dimensiones y multiplicadores ACT se ajustan a la altura de catálogo. Los archivos de ENTRADA no cambian. Las celdas incompatibles con la textura conservadora de 256 px o con RLE de SPR 2.1 se rechazan. Antes de publicar el par se verifica el formato, los conteos, la paleta, las referencias ACT y la altura visible (tolerancia 2 px). Los informes quedan en PROYECTOS/<nombre>/MEJORA_GRAFICA.json. El tamaño en bytes puede aumentar aunque no haya fotogramas adicionales; se registra el peso anterior y posterior.
+En la ejecución de PROYECTOS se conservan la referencia preparada, las vistas, el rig y ANIMACIONES/CELDAS (una PNG por celda única del SPR, no una por fotograma ACT). ACT_PLAN.json contiene la paleta original del banco generado, el formato, referencias de índices, intervalos, offsets, escalas y datos ACT exactos. El plan se actualiza al tamaño real antes de publicar el par en RESULTADOS. Se comprueba que las PNG coinciden con el SPR final y que los conteos de la plantilla y la altura visual se mantienen. El SPR/ACT previo no se sustituye si la generación o validación falla.
 
 ## Calibración Tarou/Rattata
 

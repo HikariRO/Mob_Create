@@ -17,8 +17,6 @@ from size_scaler import scale_pair_to_real_height, load_real_size_calibration, C
 from creator import lookup_character_height, cache_character_height
 from mob_profiles import load_profiles, select_mob_template, LABELS
 from visual_references import import_reference_folder, MissingVisualReference
-from graphic_enhancer import (METHODS as GRAPHIC_METHODS, DEFAULT_METHOD as GRAPHIC_DEFAULT, compare_filters,
-                              original_graphics_allowed, enhance_original_pair, enhance_original_batch)
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
 try:
@@ -368,53 +366,6 @@ class App:
   finally:
    shutil.rmtree(res.get('temp_dir',''),ignore_errors=True)
 
- def _show_graphic_comparison(self,res):
-  """Comparar filtros sobre la misma celda, sin persistir imágenes de prueba."""
-  spr,act=Path(res['spr']),Path(res['act'])
-  win=tk.Toplevel(self.root);win.title('Mejora gráfica · '+res['mob']);win.configure(bg=PANEL);win.resizable(False,False)
-  self.lab(win,'Comparación de la misma celda SPR',14,'white',True).pack(anchor='w',padx=16,pady=(14,4))
-  self.lab(win,'Misma escala de comparación; paleta y transparencia conservadas.',9,MUTED).pack(anchor='w',padx=16,pady=(0,12))
-  row=tk.Frame(win,bg=PANEL);row.pack(padx=12)
-  selected=tk.StringVar(value=GRAPHIC_DEFAULT)
-  allowed=original_graphics_allowed(spr.stem,ROOT)
-  for method,im in res['images'].items():
-   col=tk.Frame(row,bg=PANEL);col.pack(side='left',padx=4)
-   board=Image.new('RGBA',(184,184),(30,45,59,255))
-   bbox=im.getchannel('A').getbbox()
-   sprite=im.crop(bbox) if bbox else im
-   zoom=min(4,152/max(sprite.size))
-   sprite=sprite.resize((max(1,round(sprite.width*zoom)),max(1,round(sprite.height*zoom))),Image.Resampling.NEAREST)
-   board.alpha_composite(sprite,((184-sprite.width)//2,(184-sprite.height)//2))
-   photo=ImageTk.PhotoImage(board);label=tk.Label(col,image=photo,bg=PANEL,bd=0);label.image=photo;label.pack()
-   tk.Radiobutton(col,text=GRAPHIC_METHODS[method],variable=selected,value=method,bg=PANEL,fg=TEXT,selectcolor=PANEL2,
-                  activebackground=PANEL,activeforeground=TEXT,state='normal' if allowed else 'disabled').pack(pady=(6,2))
-   self.lab(col,f"{res['metrics'][method]['changed_pixels_vs_nearest']} píxeles distintos del 2x",9,MUTED).pack(pady=(0,8))
-  self.lab(win,f"Acción {res['action']} · frame {res['frame']} · vista de celda, no reconstrucción de animación",9,MUTED).pack(padx=16,pady=(3,8))
-  def export():
-   method=selected.get();win.destroy()
-   if not messagebox.askyesno('Diseño propio','¿Confirmas que es un diseño original propio? No se exportan personajes de juegos existentes.'):return
-   settings=self.real_size_settings([spr.stem],offline=True)
-   if not settings:return
-   collision=any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))
-   if collision and not messagebox.askyesno('Sobrescribir salida','¿Reemplazar la salida anterior si la mejora se valida? ENTRADA no cambia.'):return
-   self.start(f'Mejorando {spr.stem} a tamaño real...',lambda:enhance_original_pair(
-    spr,act,ROOT,settings['sizes'][spr.stem],settings['calibration'],method=method,original_confirmed=True,
-    overwrite=collision,progress=lambda m:self.q.put(('progress',m))))
-  if allowed:self.btn(win,'APLICAR MEJORA A DISEÑO PROPIO',export,GREEN).pack(fill='x',padx=16,pady=(2,6))
-  else:self.lab(win,'Personaje de juego reconocido: comparación visual en pantalla, sin exportación.',9,MUTED).pack(padx=12,pady=4)
-  tk.Button(win,text='Cerrar',command=win.destroy,bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=16,pady=(2,12))
-
- def choose_graphic_method(self):
-  win=tk.Toplevel(self.root);win.title('Filtro gráfico del lote');win.configure(bg=PANEL);win.resizable(False,False);win.transient(self.root);win.grab_set()
-  choice=tk.StringVar(value='')
-  self.lab(win,'Selecciona un filtro para los diseños originales propios',12,'white',True).pack(padx=16,pady=(12,8))
-  def finish(value):choice.set(value);win.destroy()
-  for method,label in GRAPHIC_METHODS.items():
-   self.btn(win,label,lambda value=method:finish(value),TEAL if method==GRAPHIC_DEFAULT else '#456078').pack(fill='x',padx=14,pady=4)
-  tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=14,pady=(4,12))
-  win.wait_window()
-  return choice.get()
-
  def analyze_selected(self):
   sel=self.tree.selection()
   if not sel: messagebox.showinfo('Selecciona un mob','Selecciona un mob para analizar sus animaciones.'); return
@@ -489,13 +440,12 @@ class App:
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Tamaño real ajusta la escala. Mejora gráfica compara filtros locales. Nuevo desde plantilla busca por nombre.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Nuevo desde plantilla busca referencias por nombre, prepara las imágenes y genera SPR/ACT a tamaño real.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
   self.btn(row,'ESCALADO 2X',lambda:finish('2x'),'#456078').pack(fill='x',padx=6,pady=4)
   self.btn(row,'TAMAÑO REAL',lambda:finish('real'),GREEN).pack(fill='x',padx=6,pady=4)
-  self.btn(row,'MEJORA GRÁFICA',lambda:finish('graphics'),TEAL).pack(fill='x',padx=6,pady=4)
   self.btn(row,'NUEVO DESDE PLANTILLA',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
   tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
   win.wait_window()
@@ -542,11 +492,7 @@ class App:
    pair=self.choose_official_template()
    return {'pair':pair,'source':'manual','confidence':'explicit'} if pair else None
   self._log(f"{name}: {LABELS.get(detected['archetype'],detected['archetype'] or 'Perfil personalizado')} → {detected['template']} ({detected['confidence']}).")
-  choice=messagebox.askyesnocancel('Plantilla automática',f"{name}: {LABELS.get(detected['archetype'],detected['archetype'] or 'Perfil personalizado')} → {detected['template']}.\n\nSí: usar la detección automática.\nNo: elegir otra plantilla manualmente.\nCancelar: detener.")
-  if choice is None:return None
-  if choice:return detected
-  pair=self.choose_official_template(default_archetype=detected['archetype'] or 'melee')
-  return {'pair':pair,'source':'manual','confidence':'explicit'} if pair else None
+  return detected
 
  def choose_official_template(self, default_archetype="melee"):
   """Permite elegir plantilla y preselecciona la adecuada al arquetipo."""
@@ -633,8 +579,6 @@ class App:
    output=OUT_DIR/f'{spr.stem}.spr'
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
-  elif mode=='graphics':
-   self.start(f'Comparando filtros de {spr.stem}...',lambda:{**compare_filters(spr,act),'spr':str(spr),'act':str(act)})
   elif mode in ('real','template'):
    is_template=mode=='template'
    selection=self.choose_template_for_mob(spr.stem) if is_template else None
@@ -683,23 +627,6 @@ class App:
     result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
-  if mode=='graphics':
-   names=[spr.stem for spr,act in valid if original_graphics_allowed(spr.stem,ROOT)]
-   method=GRAPHIC_DEFAULT
-   if names:
-    method=self.choose_graphic_method()
-    if not method:return
-    if not messagebox.askyesno('Mejora gráfica de diseños propios',f'¿Confirmas que los {len(names)} diseños elegibles son originales propios? Los personajes de juegos conocidos quedan pendientes.'):return
-    settings=self.real_size_settings(names,offline=True)
-    if not settings:return
-    collisions=[name for name in names if any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))]
-    if collisions and not messagebox.askyesno('Salidas existentes',f'¿Reemplazar las {len(collisions)} salidas que se validen correctamente?'):return
-   else:
-    settings={'sizes':{},'calibration':load_real_size_calibration(ROOT)}
-   self.start(f'Mejora gráfica: {len(names)} diseños elegibles de {len(mobs)}...',lambda:enhance_original_batch(
-    mobs,ROOT,settings,method=method,original_confirmed=bool(names),overwrite=True,
-    progress=lambda m:self.q.put(('progress',m))))
-   return
   if mode not in ('real','template','template_reference'):return
   is_template=mode!='real'
   generation_mode='illustrated' if mode=='template' else 'references'
@@ -786,9 +713,7 @@ class App:
     messagebox.showerror('Error',res)
    elif typ=='ok':
     self.busy=False; self.progress.stop()
-    if isinstance(res,dict) and res.get('graphic_preview'):
-     self.status.configure(text=f"Comparación de filtros: {res['mob']}.");self._show_graphic_comparison(res)
-    elif isinstance(res,dict) and res.get('mob_preview'):
+    if isinstance(res,dict) and res.get('mob_preview'):
      self._show_preview(res)
      self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
     elif isinstance(res,dict) and res.get('reference_import'):
@@ -807,7 +732,6 @@ class App:
      if details:animation_msg+='\n'+details
      template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Revisar movimiento en el cliente." if template else '')
      design=res.get('procedural_design') or {}
-     graphics=res.get('graphics') or {}
      rig=res.get('illustration_rig') or {}
      design_msg=(f"Diseño original: {design['family']} · {design['palette_name']} · variante {design['variant']}.\nVistas: {res.get('preview_path','—')}" if design else f"Referencias: {res.get('reference_folder','—')}")
      if design:
@@ -820,7 +744,9 @@ class App:
      search=res.get('illustration_search') or {}
      if search.get('used') and search.get('generic_reference'):design_msg+="\nConcepto independiente: "+str(search.get('query',''))
      if search and not search.get('used'):design_msg+="\nIlustración no aplicada: "+str(search.get('reason') or search.get('status'))
-     if graphics:design_msg=f"Mejora gráfica: {graphics['label']} · {graphics['cells']} celdas, {graphics['changed_pixels_vs_nearest']} píxeles distintos del 2x · paleta y alfa conservadas.\nInforme: {res.get('generation_report_path','—')}"
+     preparation=res.get('graphic_preparation') or {}
+     if preparation:design_msg+="\nPreparación gráfica automática: "+preparation.get('label','—')
+     if res.get('animation_plan'):design_msg+="\nCeldas PNG y plan ACT: "+res['animation_plan']
      msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('act_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\n{design_msg}"
      self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
      messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')

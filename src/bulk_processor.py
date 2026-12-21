@@ -20,13 +20,14 @@ from hikariro_toolkit import read_spr, parse_act, indexed_image
 from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from mob_profiles import ARCHETYPES, load_profiles, select_mob_template
-from template_builder import build_template_pair
+from template_builder import build_template_pair, export_animation_sources
 from processing_report import summarize_results
 from visual_references import search_visual_references, import_visual_reference, MissingVisualReference, _catalogue_identity, own_reference_by_name, name_variants
 from procedural_creatures import make_design, infer_archetype, ProceduralFrames
 from visual_profile import VisualProfile, TONES, analyze_visual_pair, analyze_isolated_image
 from illustration_rig import IllustrationFrames, IllustrationUnavailable
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
+from graphic_enhancer import prepare_illustration
 
 
 def _safe_folder(value):
@@ -787,16 +788,16 @@ def _prepare_visual_pose(refs, destination, progress=None):
         raise RuntimeError("No hay una figura aislada utilizable. Importa una imagen del personaje con fondo transparente o plano y permiso de adaptación.")
     _,image,record=max(candidates,key=lambda item:item[0])
     original_dimensions=list(image.size)
-    if max(image.size)<=64:
-        image=image.resize((image.width*2,image.height*2),Image.Resampling.NEAREST)
+    image,graphic_preparation=prepare_illustration(image)
     image.thumbnail((112,112),Image.Resampling.LANCZOS)
+    graphic_preparation["final_reference_dimensions"]=list(image.size)
     folder=Path(destination)/"idle"/str(record.get("direction",0))
     folder.mkdir(parents=True,exist_ok=True)
     image.save(folder/"base.png")
     if progress:
         progress(f"Referencia gráfica elegida: {record['title']} ({original_dimensions[0]}x{original_dimensions[1]} px; {record.get('license','')}).")
     return {"selected_reference":record,"source_image_dimensions":original_dimensions,
-            "prepared_dimensions":list(image.size),"native_direction_slots":[record.get("direction",0)],
+            "prepared_dimensions":list(image.size),"graphic_preparation":graphic_preparation,"native_direction_slots":[record.get("direction",0)],
             "direction_policy":"Una vista real; las direcciones sin material propio se registran como aproximadas."}
 
 
@@ -855,7 +856,8 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
     if not overwrite and output_name is None and output_dir is None:
         out=_unique_output_name(root,out)
     result=build_template_pair(None,selected_pair,root,out,overwrite=overwrite,
-                               progress=progress,output_dir=output_dir,frame_provider=frames)
+                               progress=progress,output_dir=output_dir,frame_provider=frames,
+                               preparation_dir=project/"ANIMACIONES")
     _,act_info=parse_act(selected_pair[1])
     rig.update({"unique_rasterized_poses":len(frames.cache),"preview":str(rig_preview)})
     (project/"RIG.json").write_text(json.dumps(rig,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -866,7 +868,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
         "reference_source_type":refs["source_type"],"reference_count":refs["reference_count"],
         "search_providers":refs.get("search_providers",{}),
         "reference_folder":refs["reference_folder"],"reference_manifest":refs["manifest"],
-        "reference_preparation":prepared,"prepared_png_folder":str(source),
+        "reference_preparation":prepared,"graphic_preparation":prepared["graphic_preparation"],"prepared_png_folder":str(source),
         "selected_reference":prepared["selected_reference"],
         "reference_search_queries":refs.get("search_variants",[]),
         "generation_report_path":str(report_path),
@@ -1001,7 +1003,8 @@ def _process_procedural(name,root,output_suffix,project_folder,progress=None,ove
     if not overwrite and output_name is None and output_dir is None:
         out=_unique_output_name(root,out)
     result=build_template_pair(None,selected_pair,root,out,overwrite=overwrite,
-                               progress=progress,output_dir=output_dir,frame_provider=frames)
+                               progress=progress,output_dir=output_dir,frame_provider=frames,
+                               preparation_dir=project/"ANIMACIONES")
     report_path=project/"PROCESAMIENTO_PROCEDURAL.json"
     metadata.update({"rasterized_unique_poses":len(frames.cache),"preview":str(preview)})
     manifest.write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -1033,8 +1036,11 @@ class AutomaticIllustrations:
 
     def references(self,name,root,kind,progress=None,force_refresh=False):
         key=(str(Path(root).resolve()),name.casefold())
-        known=bool(_catalogue_identity(name,root))
+        identity=_catalogue_identity(name,root)
+        known=bool(identity)
         variants=name_variants(name,root)
+        if identity and progress:
+            progress(f"Identidad de catálogo: {identity[1]} (#{identity[0]}). Se consultan fichas por nombre y alias.")
         if key not in self.cache:
             try:
                 if self.online:
@@ -1056,7 +1062,7 @@ class AutomaticIllustrations:
         report=dict(report)
         if known:
             report.update(status="requires_original_design",
-                          reason="Identificador de juego conocido; fichas de catálogo únicamente, sin sustitución.")
+                          reason=f"Identificado como {identity[1]} (#{identity[0]}); fichas de catálogo únicamente, sin sustitución.")
             return None,report
         if refs and refs.get("reference_count"):
             records=[]
@@ -1266,19 +1272,41 @@ def _visual_at_real_size(generate, name, root, size_info, calibration, progress=
         raise FileExistsError(f"Ya existe {name} en RESULTADOS.")
     projects=root/"PROYECTOS"; projects.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="plantilla_real_",dir=projects) as tmp:
-        generated=generate(Path(tmp))
-        scaled=scale_pair_to_real_height(generated["output_spr"],generated["output_act"],root,
+        stage=Path(tmp)
+        generated=generate(stage)
+        # Los recursos finales permanecen en la etapa temporal hasta superar
+        # tamaño, referencias y coherencia de los PNG/plan de animación.
+        scaled=scale_pair_to_real_height(generated["output_spr"],generated["output_act"],stage/"CALIBRADO",
                 height,size_info=size_info,calibration=calibration,progress=progress,output_name=name,
-                overwrite=overwrite,allow_raster_2x=False)
-    scaling=scaled["scaling"]
-    validation=analyze_pair(scaled["output_spr"],scaled["output_act"])
-    valid=(not validation.get("invalid_sprite_references")
-           and validation["action_count"]==generated["act_actions"]
-           and sum(a["frames"] for a in validation["actions"])==generated["act_frames"])
+                overwrite=False,allow_raster_2x=False)
+        scaling=scaled["scaling"]
+        validation=analyze_pair(scaled["output_spr"],scaled["output_act"])
+        valid=(not validation.get("invalid_sprite_references")
+               and validation["action_count"]==generated["act_actions"]
+               and sum(a["frames"] for a in validation["actions"])==generated["act_frames"])
+        if not valid:
+            raise RuntimeError("La salida escalada no conserva la estructura de plantilla.")
+        if abs(scaling["actual_visible_height_px"]-scaling["target_visible_height_px"])>2:
+            raise RuntimeError("La salida no conserva la altura visual dentro de 2 px.")
+        if generated.get("animation_plan"):
+            # El tamaño real solo modifica el ACT. Reutiliza exactamente las
+            # PNG creadas en la preparación y actualiza la geometría final.
+            export_animation_sources(scaled["output_spr"],scaled["output_act"],
+                                     Path(generated["animation_plan"]).parent,write_cells=False)
+        output.mkdir(parents=True,exist_ok=True)
+        final_spr,final_act=output/f"{name}.spr",output/f"{name}.act"
+        if not overwrite and (final_spr.exists() or final_act.exists()):
+            raise FileExistsError(f"Ya existe {name} en RESULTADOS.")
+        Path(scaled["output_spr"]).replace(final_spr)
+        Path(scaled["output_act"]).replace(final_act)
+        scaled.update(output_spr=str(final_spr),output_act=str(final_act))
+        scale_report=projects/Path(generated["output_spr"]).stem/"ESCALADO_TAMANO_REAL.json"
+        scale_report.parent.mkdir(parents=True,exist_ok=True)
+        scale_report.write_text(json.dumps(scaled,ensure_ascii=False,indent=2),encoding="utf-8")
     result={**generated,**scaled,"mob":name,"factor":scaling["factor"],
             "spr_dimensions_before":scaling["spr_dimensions_before"],
             "spr_dimensions_after":scaling["spr_dimensions_after"],"animation_validation":validation,
-            "output_integrity":{"valid":valid,"issues":[] if valid else ["La salida escalada no conserva la estructura de plantilla."]},
+            "output_integrity":{"valid":True,"issues":[]},
             "animation_complete":False}
     report_path=generated.get("generation_report_path")
     if report_path:
@@ -1361,6 +1389,8 @@ def process_new_mob(name, root, progress=None, overwrite=False, output_name=None
 def process_image_mob(name,root,source,source_type,authorized,size_info,calibration,
                      official_template_pair,classification=None,output_name=None,overwrite=False,progress=None):
     """Importa material de uso autorizado y genera por el mismo motor visual."""
+    if _catalogue_identity(name,root):
+        raise MissingVisualReference(name,{"search_status":"requires_original_design","reference_count":0})
     refs=import_visual_reference(name,root,source,source_type,authorized)
     out=_safe_folder(output_name) if output_name else _safe_folder(name)+"_NEW"
     return _visual_at_real_size(lambda stage:_process_from_references(

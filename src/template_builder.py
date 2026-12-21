@@ -6,6 +6,7 @@ la plantilla. Recortar y reutilizar las celdas no cambia el centro de cada frame
 from __future__ import annotations
 
 import hashlib
+import json
 import struct
 import tempfile
 from pathlib import Path
@@ -131,7 +132,54 @@ def _spr_encoding(indexed):
     return 0x0200
 
 
-def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None, output_dir=None, frame_provider=None):
+
+def export_animation_sources(spr_path, act_path, directory, *, write_cells=True):
+    """Material intermedio compacto: una PNG por celda y un plan ACT exacto.
+
+    No replica PNG para cada frame ACT. El plan conserva los tiempos y la
+    referencia de cada capa, incluso los frames vacíos, y los datos exactos
+    de ACT para reconstruir el par sin cuantización adicional.
+    """
+    folder=Path(directory)
+    cells_folder=folder/"CELDAS"
+    cells_folder.mkdir(parents=True,exist_ok=True)
+    version,indexed,rgba,palette=read_spr(spr_path)
+    act,info=parse_act(act_path)
+    cells=[]
+    for typ,bank in enumerate((indexed,rgba)):
+        for i,(w,h,pix) in enumerate(bank):
+            filename=f"{'indexed' if typ==0 else 'rgba'}_{i:04d}.png"
+            path=cells_folder/filename
+            if write_cells:
+                im=Image.frombytes("P" if typ==0 else "RGBA",(w,h),pix)
+                if typ==0:
+                    im.putpalette(bytes(c for j,c in enumerate(palette) if j%4!=3))
+                    im.info["transparency"]=bytes([0]+[palette[k*4+3] or 255 for k in range(1,256)])
+                im.save(path)
+            else:
+                with Image.open(path) as im:
+                    if im.size!=(w,h) or im.tobytes()!=pix:
+                        raise RuntimeError("Las celdas PNG no coinciden con el SPR final.")
+            cells.append({"bank":typ,"index":i,"png":"CELDAS/"+filename,
+                          "width":w,"height":h,"pixels_sha256":hashlib.sha256(pix).hexdigest()})
+    actions=[{"index":i,"interval":struct.unpack_from("<f",act,info["intervals_off"]+4*i)[0],"frames":[]}
+             for i in range(info["actions"])]
+    for frame in info["frames"]:
+        layers=[]
+        for off in frame["layers"]:
+            x,y,index=struct.unpack_from("<iii",act,off)
+            flags=struct.unpack_from("<I",act,off+12)[0]
+            typ=struct.unpack_from("<i",act,off+32)[0] if info["layer_size"]>=36 else 0
+            sx,sy=struct.unpack_from("<ff",act,off+20)
+            layers.append({"bank":typ,"index":index,"offset":[x,y],"scale":[sx,sy],"flags":flags})
+        actions[frame["action"]]["frames"].append({"index":frame["frame"],"layers":layers})
+    plan={"spr_version":version,"act_version":info["version"],"palette_rgba_hex":palette.hex(),
+          "cells":cells,"actions":actions,"act_hex":act.hex()}
+    path=folder/"ACT_PLAN.json"
+    path.write_text(json.dumps(plan,ensure_ascii=False,indent=2),encoding="utf-8")
+    return str(path)
+
+def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=False, progress=None, output_dir=None, frame_provider=None, preparation_dir=None):
     """Limita ambos bancos SPR y conserva acciones, frames (incluidos vacíos) y tiempos.
 
     La salida ACT 2.5 usa una capa compuesta por frame; no se atribuyen al nuevo
@@ -291,6 +339,7 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
             raise RuntimeError("La validación encontró referencias ACT/SPR inválidas.")
         if not overwrite and (spr_path.exists() or act_path.exists()):
             raise FileExistsError(f"Ya existe {name} en RESULTADOS.")
+        plan_path=export_animation_sources(temp_spr,temp_act,preparation_dir) if preparation_dir is not None else None
         spr_bytes = temp_spr.stat().st_size
         temp_spr.replace(spr_path)
         temp_act.replace(act_path)
@@ -320,6 +369,10 @@ def build_template_pair(frames_dir, template_pair, root, output_name, overwrite=
               "visual_review_pending":True,
               "output_integrity":{"valid":True,"issues":[]},
               "note":"Cupos SPR y tiempos ACT verificados; la calidad de movimiento requiere prueba visual."}
+    if plan_path:
+        report["animation_plan"]=plan_path
+        report["sprite_cells_folder"]=str(Path(plan_path).parent/"CELDAS")
+        if progress:progress(f"Preparación: {actual_cells} PNG únicas y plan ACT.")
     if progress:
         progress(f"SPR: {actual_cells}/{sprite_budget} imágenes, {spr_bytes/1024:.1f} KiB "
                  f"({'RLE' if version==0x0201 else 'sin RLE'}); ACT: {check['actions']} acciones y {len(check['frames'])} frames intactos.")

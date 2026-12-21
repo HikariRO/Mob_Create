@@ -76,6 +76,15 @@ class IllustrationTests(unittest.TestCase):
                     self.assertTrue(Path(result["rig_preview_path"]).is_file())
                     self.assertTrue(Path(result["preview_path"]).is_file())
                     self.assertTrue(result["template_structure"]["intervals_preserved"])
+                    import json
+                    plan_path=Path(result["animation_plan"])
+                    plan=json.loads(plan_path.read_text(encoding="utf-8"))
+                    self.assertEqual(bytes.fromhex(plan["act_hex"]),Path(result["output_act"]).read_bytes())
+                    self.assertEqual(len(plan["cells"]),result["indexed_sprites"]+result["rgba_sprites"])
+                    self.assertEqual(sum(len(a["frames"]) for a in plan["actions"]),result["act_frames"])
+                    for cell in plan["cells"]:
+                        self.assertTrue((plan_path.parent/cell["png"]).is_file())
+                    self.assertIn("graphic_preparation",result)
                     self.assertTrue(result["template_structure"]["within_sprite_budget"])
                     self.assertEqual(result["template_structure"]["unreferenced_sprite_slots"],0)
                     self.assertEqual(result["scaling"]["spr_raster_factor"],1)

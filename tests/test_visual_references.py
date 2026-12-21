@@ -387,6 +387,8 @@ class VisualReferenceTests(unittest.TestCase):
                 self.assertFalse(r["source_original_pixels_used"])
                 self.assertEqual(r["act_frames"],600)
                 self.assertEqual(r["generation_method"],"illustration_articulated_local_rig")
+                self.assertIn("graphic_preparation",r)
+                self.assertTrue(Path(r["animation_plan"]).is_file())
                 self.assertEqual(len(r["direction_fallbacks"]),7)
                 self.assertEqual(r["selected_reference"]["sha256"],first["selected_reference"]["sha256"])
 

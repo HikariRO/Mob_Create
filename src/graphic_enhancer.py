@@ -109,6 +109,31 @@ def filter_frame(kind,w,h,raw,palette,method=DEFAULT_METHOD):
     return w*2,h*2,result.tobytes()
 
 
+
+def prepare_illustration(image):
+    """Mejora automática antes del rig, solo para una referencia ya validada.
+
+    Amplía únicamente una figura pequeña. Se compara con nearest; si no hay
+    diferencias el resultado es equivalente a una ampliación normal.
+    Las referencias de resolución suficiente no precisan otro escalado.
+    """
+    image=image.convert("RGBA")
+    before=list(image.size)
+    report={"method":"native_resolution","label":"Resolución nativa; sin ampliación innecesaria",
+            "source_dimensions":before,"changed_pixels_vs_nearest":0,"alpha_preserved":True}
+    if max(image.size)<=64:
+        w,h=image.size
+        raw=image.tobytes()
+        nw,nh,pix=filter_frame("rgba",w,h,raw,b"",DEFAULT_METHOD)
+        near=filter_frame("rgba",w,h,raw,b"","nearest")[2]
+        changed=int(np.any(np.frombuffer(pix,np.uint8).reshape(-1,4)!=
+                           np.frombuffer(near,np.uint8).reshape(-1,4),axis=1).sum())
+        image=Image.frombytes("RGBA",(nw,nh),pix)
+        report.update(method=DEFAULT_METHOD,label="Bordes adaptativos 2x antes del rig",
+                      changed_pixels_vs_nearest=changed)
+    report["prepared_dimensions"]=list(image.size)
+    return image,report
+
 def original_graphics_allowed(name,root):
     """La exportación es para diseños originales, no para personajes registrados."""
     if _catalogue_identity(name,root):return False
