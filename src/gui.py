@@ -1,22 +1,19 @@
 # -*- coding: utf-8 -*-
 """Dead Branch Forge - Generador de mobs y NPCs"""
 from __future__ import annotations
-import sys, threading, queue, subprocess, re, tempfile, shutil, urllib.request, json
+import threading, queue, tempfile, shutil
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog, simpledialog
+from tkinter import ttk, messagebox, simpledialog
 from PIL import Image, ImageTk
 from hikariro_toolkit import process_pair
-from creator import search_web_references, search_all_mob_references
-from mob_builder import create_from_pngs
 from animation_validator import analyze_pair
 from processing_report import (summarize_results, format_batch_summary, format_batch_report,
-                               item_summary, result_status, LABELS as STATUS_LABELS, animation_details)
-from bulk_processor import process_all_mobs, process_new_mob, process_image_mob, process_template_at_real_size, process_template_batch, _extract_act_sequences, discover_official_templates, default_official_template
+                               item_summary)
+from bulk_processor import process_all_mobs, _extract_act_sequences
 from size_scaler import scale_pair_to_real_height, load_real_size_calibration, CALIBRATION_FILE
 from creator import lookup_character_height, cache_character_height
-from mob_profiles import load_profiles, select_mob_template, LABELS
-from visual_references import import_reference_folder, MissingVisualReference
+from graphic_enhancer import enhance_original_pair, enhance_original_batch, original_graphics_allowed, AUTO_METHOD
 ROOT=Path(__file__).resolve().parent.parent
 VERSION_FILE=ROOT/'VERSION.txt'
 try:
@@ -28,7 +25,7 @@ BG='#0c1520'; PANEL='#152536'; PANEL2='#1c3043'; TEAL='#168b91'; TEXT='#edf5fa';
 class App:
  def __init__(self,root):
   self.root=root; root.title("Dead Branch Forge - Generador de mobs y NPC's | " + VERSION); root.geometry('1180x820'); root.minsize(1000,700); root.configure(bg=BG)
-  self.q=queue.Queue(); self.items=[]; self.frames_dir=None; self.last_reference_folder=None; self.last_report_text=''; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
+  self.q=queue.Queue(); self.items=[]; self.last_report_text=''; self.busy=False; self.style(); self.ui(); self.refresh(); root.after(120,self.poll)
  def style(self):
   s=ttk.Style(); s.theme_use('clam'); s.configure('Treeview',background=PANEL,foreground=TEXT,fieldbackground=PANEL,rowheight=25,borderwidth=0,font=('Segoe UI',10)); s.configure('Treeview.Heading',background=PANEL2,foreground=TEXT,font=('Segoe UI',9,'bold'),relief='flat'); s.map('Treeview',background=[('selected',TEAL)],foreground=[('selected','white')]); s.configure('Horizontal.TProgressbar',troughcolor=PANEL2,background=TEAL,bordercolor=PANEL2)
  def btn(self,p,t,fn,color=TEAL): return tk.Button(p,text=t,command=fn,bg=color,fg='white',activebackground='#249da2',activeforeground='white',relief='flat',bd=0,cursor='hand2',font=('Segoe UI',10,'bold'),padx=14,pady=7)
@@ -50,16 +47,11 @@ class App:
   activity=tk.Frame(split,bg=BG)
   split.add(body,weight=4); split.add(activity,weight=2)
   self.root.after(180,lambda:split.sashpos(0,max(420,int(self.root.winfo_height()*0.66))))
-  tabs=ttk.Notebook(body); tabs.pack(fill='both',expand=True)
-  self.tab_existing=tk.Frame(tabs,bg=BG); self.tab_new=tk.Frame(tabs,bg=BG); self.tab_image=tk.Frame(tabs,bg=BG)
-  tabs.add(self.tab_existing,text='  MOB / NPC EXISTENTE  ')
-  tabs.add(self.tab_new,text='  CREAR DESDE CERO  ')
-  tabs.add(self.tab_image,text='  CREAR DESDE IMAGEN  ')
-  self.existing_ui(); self.new_ui(); self.image_ui()
+  self.existing_ui(body)
   activity.configure(bg='#0c1520')
   activity_header=tk.Frame(activity,bg='#152536'); activity_header.pack(fill='x')
   self.lab(activity_header,'ACTIVIDAD DEL PROCESO',10,'#75cbd0',True).pack(side='left',padx=12,pady=7)
-  self.status=self.lab(activity_header,'Preparado. Selecciona un SPR/ACT o crea un mob/NPC.',9,'#b9dce4')
+  self.status=self.lab(activity_header,'Preparado. Selecciona un SPR/ACT para procesarlo.',9,'#b9dce4')
   self.status.pack(side='left',fill='x',expand=True,padx=12)
   self.copy_report_btn=self.btn(activity_header,'COPIAR INFORME',self.copy_report,'#34566b')
   self.copy_report_btn.pack(side='right',padx=8,pady=4); self.copy_report_btn.configure(state='disabled')
@@ -71,7 +63,7 @@ class App:
   log_scroll=ttk.Scrollbar(log_frame,orient='vertical',command=self.log.yview)
   self.log.configure(yscrollcommand=log_scroll.set)
   self.log.pack(side='left',fill='both',expand=True); log_scroll.pack(side='right',fill='y')
-  self.log.insert('end','Listo. Las búsquedas online requieren conexión a Internet. Los archivos originales nunca se modifican.\n')
+  self.log.insert('end','Listo. Los archivos originales de ENTRADA nunca se modifican.\n')
   self.log.configure(state='disabled')
 
  def _load_brand_logo_async(self):
@@ -99,8 +91,7 @@ class App:
   except Exception:
    pass
 
- def existing_ui(self):
-  p=self.tab_existing
+ def existing_ui(self,p):
   top=tk.Frame(p,bg=BG); top.pack(fill='x',pady=(6,5))
   self.lab(top,'Sprites SPR + ACT detectados en ENTRADA',16,'white',True).pack(side='left')
   box=tk.Frame(p,bg=PANEL); box.pack(fill='both',expand=True)
@@ -112,159 +103,7 @@ class App:
   self.btn(row,'PROCESAR SPR/ACT SELECCIONADO',self.one).pack(side='left',padx=(0,10))
   self.btn(row,'VER MINIATURA',self.preview_selected,'#456078').pack(side='left',padx=(0,10))
   self.btn(row,'PROCESAR TODOS LOS SPR/ACT',self.all,GREEN).pack(side='left')
-  self.lab(p,'El escalado conserva los originales; Nuevo desde plantilla busca por nombre y genera a tamaño real solo con una referencia válida.',9,MUTED).pack(anchor='w')
-
- def new_ui(self):
-  p=self.tab_new
-  self.lab(p,'Crear mob o NPC automáticamente',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Busca por nombre y articula ilustraciones originales localmente, sin IA de pago.',10,MUTED).pack(anchor='w',padx=28,pady=(0,10))
-  panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
-  self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(10,5))
-  row=tk.Frame(panel,bg=PANEL); row.pack(fill='x',padx=18,pady=(0,10))
-  self.name=tk.Entry(row,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',12),width=36)
-  self.name.pack(side='left',ipady=10,padx=(0,12)); self.name.insert(0,'Centinela melee')
-  self.btn(row,'CREAR MOB / NPC',self.create_new,GREEN).pack(side='left')
-  self.new_mode=tk.StringVar(value='illustrated')
-  options=tk.Frame(panel,bg=PANEL); options.pack(fill='x',padx=18,pady=(0,8))
-  tk.Radiobutton(options,text='Buscar ilustración por nombre',variable=self.new_mode,value='illustrated',
-   bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left',padx=(0,18))
-  tk.Radiobutton(options,text='Diseño original procedural',variable=self.new_mode,value='procedural',
-   bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,activeforeground=TEXT).pack(side='left')
-  self.new_refresh=tk.BooleanVar(value=False)
-  tk.Checkbutton(panel,text='Actualizar referencias online',variable=self.new_refresh,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,8))
-  self.lab(p,'Se conservan los tamaños y la estructura ACT. La búsqueda por nombre deja pendientes los mobs sin referencia válida.',9,MUTED).pack(anchor='w',padx=28,pady=8)
-
-
- def image_ui(self):
-  """Importación visual explícita y generación con el motor compartido."""
-  p=self.tab_image
-  self.lab(p,'Crear personaje desde una imagen',20,'white',True).pack(anchor='w',padx=28,pady=(14,6))
-  self.lab(p,'Importa una ilustración propia aislada (PNG transparente recomendado). Las vistas no observadas se aproximan.',10,MUTED).pack(anchor='w',padx=28,pady=(0,12))
-  panel=tk.Frame(p,bg=PANEL); panel.pack(fill='x',padx=28,pady=4)
-  self.lab(panel,'NOMBRE DEL MOB / NPC',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(12,5))
-  self.image_name=tk.Entry(panel,bg=BG,fg=TEXT,insertbackground='white',relief='flat',font=('Segoe UI',11))
-  self.image_name.pack(fill='x',padx=18,pady=(0,8),ipady=7)
-  self.lab(panel,'ORIGEN DE LA IMAGEN',10,'#75cbd0',True).pack(anchor='w',padx=18,pady=(12,8))
-  self.image_source=tk.StringVar(value='pc')
-  options=tk.Frame(panel,bg=PANEL); options.pack(fill='x',padx=18,pady=(0,10))
-  tk.Radiobutton(options,text='Importar desde el PC',variable=self.image_source,value='pc',
-   command=self._update_image_source,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,
-   activeforeground=TEXT,font=('Segoe UI',10)).pack(side='left',padx=(0,24))
-  tk.Radiobutton(options,text='Importar mediante URL',variable=self.image_source,value='url',
-   command=self._update_image_source,bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL,
-   activeforeground=TEXT,font=('Segoe UI',10)).pack(side='left')
-  self.image_input=tk.Entry(panel,bg='#0c1520',fg=TEXT,insertbackground='white',relief='flat',
-   font=('Segoe UI',11))
-  self.image_input.pack(fill='x',padx=18,pady=(0,10),ipady=9)
-  self.image_browse=self.btn(panel,'SELECCIONAR IMAGEN',self.select_image_file,'#456078')
-  self.image_browse.pack(anchor='w',padx=18,pady=(0,14))
-  self.image_authorized=tk.BooleanVar(value=False)
-  tk.Checkbutton(panel,text='Confirmo que puedo utilizar y adaptar esta imagen',variable=self.image_authorized,
-   bg=PANEL,fg=TEXT,selectcolor=PANEL2,activebackground=PANEL).pack(anchor='w',padx=18,pady=(0,10))
-  actions=tk.Frame(p,bg=BG); actions.pack(anchor='w',padx=28,pady=(8,0))
-  self.image_generate_btn=self.btn(actions,'GENERAR SPR/ACT A TAMAÑO REAL',self.create_image,GREEN)
-  self.image_generate_btn.pack(side='left',padx=(0,10))
-  self.btn(actions,'IMPORTAR CARPETA DE REFERENCIAS',self.import_image_folder,'#456078').pack(side='left',padx=(0,10))
-  self.btn(actions,'GENERAR LOTE DESDE REFERENCIAS',self.generate_reference_batch,TEAL).pack(side='left')
-  self.lab(p,'La imagen autorizada se guarda para reutilizarla en el modo referencia gráfica. Una sola vista no produce perspectivas nuevas reales.',9,MUTED).pack(anchor='w',padx=28,pady=(8,0))
-  self._update_image_source()
-
- def import_image_folder(self):
-  if self.busy:return
-  names=[spr.stem for _,spr,act in self.items if act]
-  if not names:
-   messagebox.showinfo('Sin parejas SPR/ACT','Añade las parejas a ENTRADA antes de importar sus referencias.');return
-  folder=filedialog.askdirectory(title='Selecciona la carpeta de imágenes propias o autorizadas')
-  if not folder:return
-  if not messagebox.askyesno('Importar referencias',
-   f'Se asociarán imágenes por nombre, alias o ID a los {len(names)} mobs de ENTRADA. '
-   'Confirma que puedes utilizar y adaptar todas las imágenes de la carpeta. '
-   'Las coincidencias reemplazarán la referencia activa anterior; no se modificarán los SPR/ACT. ¿Continuar?'):return
-  self.start('Importando referencias desde la carpeta...',lambda:import_reference_folder(
-    names,ROOT,folder,True,progress=lambda m:self.q.put(('progress',m))))
-
- def _update_image_source(self):
-  source=self.image_source.get()
-  self.image_input.configure(state='normal')
-  self.image_input.delete(0,'end')
-  if source=='pc':
-   self.image_input.configure(state='disabled')
-   self.image_browse.configure(state='normal')
-  else:
-   self.image_input.configure(state='normal')
-   self.image_input.insert(0,'https://')
-   self.image_browse.configure(state='disabled')
-
- def select_image_file(self):
-  path=filedialog.askopenfilename(title='Selecciona una imagen de referencia',
-   filetypes=[('Imágenes','*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tif *.tiff'),('Todos los archivos','*.*')])
-  if path:
-   self.image_source.set('pc')
-   self._update_image_source()
-   self.image_input.configure(state='normal')
-   self.image_input.insert(0,path)
-   self.image_input.configure(state='disabled')
-
- def create_new(self):
-  name=self.name.get().strip()
-  if not name:
-   messagebox.showinfo('Nombre necesario','Escribe el nombre del mob o personaje.')
-   return
-  selection=self.choose_template_for_mob(name)
-  if not selection:return
-  official_template=selection["pair"]
-  base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
-  collision=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act'))
-  overwrite=False; output_name=None
-  if collision:
-   choice=messagebox.askyesnocancel('La salida ya existe',f'Ya existe {base}.spr/.act en RESULTADOS.\n\nSí: sobrescribir los archivos existentes.\nNo: elegir otro nombre.\nCancelar: no generar.')
-   if choice is None: return
-   if choice:
-    overwrite=True
-   else:
-    output_name=simpledialog.askstring('Nuevo nombre','Indica el nombre alternativo para los archivos SPR/ACT:',initialvalue=base+'_2',parent=self.root)
-    if not output_name or not output_name.strip(): return
-    output_name=output_name.strip()
-    if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
-     messagebox.showwarning('Nombre ocupado','Ese nombre también existe en RESULTADOS. Vuelve a intentarlo con otro nombre.')
-     return
-  generation_mode=self.new_mode.get()
-  variant=0
-  if generation_mode=='procedural' and collision:
-   previous=self.previous_design_variant(name,'PREPARACION',base)
-   if previous is not None:
-    variant=self.choose_design_variant(name,previous,replace_output=overwrite)
-    if variant is None:return
-  force_refresh=self.new_refresh.get() if generation_mode in ('illustrated','references') else False
-  settings=self.real_size_settings([name],force_refresh=force_refresh,offline=generation_mode!='references')
-  if not settings:return
-  self.start(f'Generando {name} a tamaño real ({generation_mode})...',
-    lambda:process_new_mob(name,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
-     output_name=output_name,official_template_pair=official_template,force_refresh=force_refresh,
-     size_info=settings['sizes'][name],calibration=settings['calibration'],classification=selection,
-     generation_mode=generation_mode,variant=variant,online_guidance=generation_mode in ('procedural','illustrated')))
-
- def create_image(self):
-  name=self.image_name.get().strip()
-  source=self.image_input.get().strip()
-  source_type=self.image_source.get()
-  authorized=self.image_authorized.get()
-  if not name or not source or source=='https://':
-   messagebox.showwarning('Referencia necesaria','Introduce el nombre y selecciona una imagen.');return
-  if not authorized:
-   messagebox.showwarning('Permiso necesario','Confirma que puedes utilizar y adaptar la imagen.');return
-  selection=self.choose_template_for_mob(name)
-  if not selection:return
-  settings=self.real_size_settings([name])
-  if not settings:return
-  base=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_')+'_NEW'
-  overwrite=any((OUT_DIR/f'{base}.{ext}').exists() for ext in ('spr','act'))
-  if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {base} en RESULTADOS. ¿Reemplazarla?'):return
-  self.start(f'Importando imagen de {name} y generando a tamaño real...',
-    lambda:process_image_mob(name,ROOT,source,source_type,authorized,
-     settings['sizes'][name],settings['calibration'],selection['pair'],classification=selection,
-     overwrite=overwrite,progress=lambda m:self.q.put(('progress',m))))
-
+  self.lab(p,'Escalado y mejora gráfica de SPR/ACT existentes. Se conservan las animaciones de entrada.',9,MUTED).pack(anchor='w')
 
  def refresh(self):
   IN_DIR.mkdir(exist_ok=True); OUT_DIR.mkdir(exist_ok=True); PROJECT_DIR.mkdir(exist_ok=True)
@@ -278,29 +117,6 @@ class App:
    if spr.suffix.lower()!='.spr': continue
    act=acts.get(spr.stem.casefold()); iid=self.tree.insert('','end',values=(spr.stem,spr.name,act.name if act else '—','LISTO' if act else 'FALTA ACT')); self.items.append((iid,spr,act))
   self._log(f'Escaneo: {len(self.items)} SPR detectados.')
- def rebuild_existing_from_png(self):
-  sel=self.tree.selection()
-  if not sel: messagebox.showinfo('Selecciona un mob','Selecciona el mob que quieres rehacer desde secuencias PNG.'); return
-  item=next((x for x in self.items if x[0]==sel[0]),None)
-  if not item: return
-  folder=filedialog.askdirectory(title='Selecciona las secuencias PNG organizadas por acción y dirección')
-  if not folder: return
-  output_name=re.sub(r'[^A-Za-z0-9_-]+','_',item[1].stem).strip('_')+'_ANIMADO'
-  output_collision=any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act'))
-  overwrite=False
-  if output_collision:
-   choice=messagebox.askyesnocancel('La salida ya existe',f'Ya existe {output_name}. ¿Sobrescribirla?\nSí: sobrescribir. No: elegir otro nombre. Cancelar: detener.')
-   if choice is None: return
-   if choice: overwrite=True
-   else:
-    alternate=simpledialog.askstring('Nuevo nombre','Nombre alternativo para SPR/ACT:',initialvalue=output_name+'_2',parent=self.root)
-    if not alternate or not alternate.strip(): return
-    output_name=alternate.strip()
-    if any((OUT_DIR/f'{output_name}.{ext}').exists() for ext in ('spr','act')):
-     messagebox.showwarning('Nombre ocupado','Ese nombre ya existe en RESULTADOS. Elige otro nombre.')
-     return
-  self.start(f'Generando {output_name} desde secuencias PNG, sin usar el SPR/ACT como plantilla...',
-    lambda:create_from_pngs(folder,ROOT,output_name,progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite))
  def copy_report(self):
   content=self.last_report_text or self.log.get('1.0','end-1c')
   if not content.strip():
@@ -378,75 +194,17 @@ class App:
   output_act=OUT_DIR/Path(act).name
   result['animation_validation']=analyze_pair(output_spr,output_act)
   return result
- def search_selected_refs(self):
-  sel=self.tree.selection()
-  if not sel:
-   messagebox.showinfo('Selecciona un mob','Selecciona un mob para buscar referencias por su nombre.')
-   return
-  item=next((x for x in self.items if x[0]==sel[0]),None)
-  if not item:
-   messagebox.showerror('Selección no válida','Actualiza la lista e inténtalo de nuevo.')
-   return
-  name=item[1].stem
-  self.start(f'Buscando referencias online de {name}...',lambda:search_web_references(name,ROOT,progress=lambda m:self.q.put(('progress',m))))
- def search_all_refs(self):
-  names=[spr.stem for _,spr,_ in self.items]
-  if not names:
-   messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.')
-   return
-  if not messagebox.askyesno('Buscar todos los mobs',f'¿Buscar referencias online para los {len(names)} mobs detectados? El proceso puede tardar y guardará cada resultado en su propia carpeta.'):
-   return
-  self.start(f'Buscando referencias online para {len(names)} mobs...',lambda:search_all_mob_references(names,ROOT,progress=lambda m:self.q.put(('progress',m))))
- def previous_design_variant(self,name,project_folder,output_name):
-  """Variante de la última generación procedural válida de esta salida."""
-  folder=re.sub(r'[^A-Za-z0-9_-]+','_',name).strip('_') or 'mob'
-  try:
-   reports=sorted((ROOT/'PROYECTOS'/folder/project_folder/'EJECUCIONES').glob('*/PROCESAMIENTO_PROCEDURAL.json'),
-                  key=lambda p:p.stat().st_mtime_ns,reverse=True)
-  except OSError:
-   return None
-  for path in reports:
-   try:
-    report=json.loads(path.read_text(encoding='utf-8'))
-    if not report.get('output_integrity',{}).get('valid'):continue
-    if Path(report.get('output_spr','')).stem!=output_name:continue
-    variant=report.get('procedural_design',{}).get('variant')
-    if type(variant) is int and 0<=variant<=999999:return variant
-   except (OSError,ValueError,TypeError,AttributeError):
-    continue
-  return None
-
- def choose_design_variant(self,name,previous,replace_output=True):
-  """Decisión explícita al regenerar: no expone la semilla al usuario."""
-  win=tk.Toplevel(self.root); win.title('Diseño existente'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
-  choice=tk.StringVar(value='')
-  self.lab(win,'¿Qué diseño quieres generar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,8))
-  self.lab(win,f'{name} ya tiene un diseño original.',10,MUTED).pack(anchor='w',padx=18,pady=(0,4))
-  self.lab(win,'Esta elección solo afecta al generador de diseños originales.',9,MUTED).pack(anchor='w',padx=18,pady=(0,4))
-  if replace_output:
-   self.lab(win,'Se reemplazará la salida en RESULTADOS, no los originales de ENTRADA.',9,MUTED).pack(anchor='w',padx=18,pady=(0,8))
-  row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
-  def finish(value):
-   choice.set(value); win.destroy()
-  self.btn(row,'GENERAR DISEÑO ALTERNATIVO',lambda:finish('alternative'),TEAL).pack(fill='x',padx=6,pady=4)
-  self.btn(row,'REPETIR DISEÑO',lambda:finish('repeat'),'#456078').pack(fill='x',padx=6,pady=4)
-  tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
-  win.wait_window()
-  if choice.get()=='alternative':return (previous+1)%1000000
-  if choice.get()=='repeat':return previous
-  return None
-
  def choose_operation(self):
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Nuevo desde plantilla busca referencias por nombre, prepara las imágenes y genera SPR/ACT a tamaño real.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Mejora gráfica local para diseños propios, sin generar nuevas animaciones.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
   self.btn(row,'ESCALADO 2X',lambda:finish('2x'),'#456078').pack(fill='x',padx=6,pady=4)
   self.btn(row,'TAMAÑO REAL',lambda:finish('real'),GREEN).pack(fill='x',padx=6,pady=4)
-  self.btn(row,'NUEVO DESDE PLANTILLA',lambda:finish('template'),TEAL).pack(fill='x',padx=6,pady=4)
+  self.btn(row,'MEJORA GRÁFICA A TAMAÑO REAL',lambda:finish('enhance'),TEAL).pack(fill='x',padx=6,pady=4)
   tk.Button(win,text='Cancelar',command=lambda:finish(''),bg=PANEL2,fg=TEXT,relief='flat').pack(fill='x',padx=18,pady=(0,14))
   win.wait_window()
   return choice.get()
@@ -484,86 +242,8 @@ class App:
    return None
   return {'sizes':sizes,'calibration':calibration}
 
- def choose_template_for_mob(self,name):
-  try:
-   detected=select_mob_template(name,discover_official_templates(ROOT),load_profiles(ROOT))
-  except (ValueError,OSError,KeyError,TypeError) as exc:
-   self._log(str(exc))
-   pair=self.choose_official_template()
-   return {'pair':pair,'source':'manual','confidence':'explicit'} if pair else None
-  self._log(f"{name}: {LABELS.get(detected['archetype'],detected['archetype'] or 'Perfil personalizado')} → {detected['template']} ({detected['confidence']}).")
-  return detected
-
- def choose_official_template(self, default_archetype="melee"):
-  """Permite elegir plantilla y preselecciona la adecuada al arquetipo."""
-  templates=[item for item in discover_official_templates(ROOT) if not item.get('error')]
-  if not templates:
-   messagebox.showerror('Sin plantillas oficiales','No se han encontrado parejas SPR/ACT válidas en PLANTILLAS_MOB o PLANTILLAS_NPC.')
-   return None
-  win=tk.Toplevel(self.root); win.title('Plantilla oficial de animación'); win.configure(bg=PANEL)
-  win.geometry('590x490'); win.resizable(False,False); win.transient(self.root); win.grab_set()
-  selected={'pair':None}
-  self.lab(win,'Selecciona el patrón de movimiento del mob',12,'white',True).pack(anchor='w',padx=16,pady=(14,6))
-  self.lab(win,'La selección predeterminada cambia según el tipo de locomoción/ataque. Puedes sustituirla manualmente.',9,MUTED).pack(anchor='w',padx=16,pady=(0,10))
-  archetypes={
-   'Cuerpo a cuerpo — Raydric':'melee',
-   'Ataque a distancia — Raydric Archer':'ranged',
-   'Saltos / slime — Poporing':'jumping',
-   'Terrestre / cuadrúpedo — Cramp':'quadruped',
-   'Volador — Creamy':'flying',
-   'Flotante — Crystal':'floating',
-   'Elegir plantilla manualmente':'manual',
-  }
-  reverse={value:key for key,value in archetypes.items()}
-  archetype_var=tk.StringVar(value=reverse.get(default_archetype,reverse['melee']))
-  selector=tk.Frame(win,bg=PANEL); selector.pack(fill='x',padx=16,pady=(0,8))
-  self.lab(selector,'Arquetipo:',9,MUTED,True).pack(side='left',padx=(0,8))
-  combo=ttk.Combobox(selector,textvariable=archetype_var,values=list(archetypes),state='readonly',width=39)
-  combo.pack(side='left',fill='x',expand=True)
-  default_label=tk.Label(win,text='',bg=PANEL,fg='#a9d8d8',font=('Segoe UI',9,'bold'),anchor='w')
-  default_label.pack(fill='x',padx=16,pady=(0,6))
-  rows=sorted(templates,key=lambda value:(value.get('type')!='MOB',value['name'].casefold()))
-  listing=tk.Listbox(win,bg='#0c1520',fg=TEXT,selectbackground=TEAL,selectforeground='white',
-   relief='flat',bd=0,font=('Segoe UI',10),height=12,exportselection=False)
-  for item in rows:
-   label=f"[{item.get('type','MOB')}] {item['name']} — {item.get('spr_frames','?')} SPR · {item['actions']} acciones · {item['total_frames']} frames ACT"
-   listing.insert('end',label)
-  listing.pack(fill='both',expand=True,padx=16,pady=8)
-  note=tk.Label(win,text='La plantilla aporta cupos SPR, acciones, fotogramas e intervalos ACT. El motor articula la ilustración o un diseño original local. Las vistas no observadas son aproximadas; no copia las imágenes de la plantilla.',wraplength=550,justify='left',bg=PANEL,fg=MUTED,font=('Segoe UI',9))
-  note.pack(fill='x',padx=16,pady=6)
-  def apply_default(*_):
-   archetype=archetypes[archetype_var.get()]
-   if archetype=='manual':
-    listing.selection_clear(0,'end')
-    default_label.configure(text='Selección manual: elige una plantilla de la lista.')
-    return
-   item=default_official_template(templates,archetype)
-   listing.selection_clear(0,'end')
-   if item is None:
-    default_label.configure(text='No se encontró la plantilla predeterminada requerida. Elige otra manualmente.',fg='#e0b46a')
-    return
-   index=next((i for i,row in enumerate(rows) if row['spr']==item['spr'] and row['act']==item['act']),None)
-   if index is None:
-    default_label.configure(text='No se pudo localizar la plantilla predeterminada. Elige otra manualmente.',fg='#e0b46a')
-    return
-   listing.selection_set(index); listing.activate(index); listing.see(index)
-   default_label.configure(text=f"Predeterminada: {item['name']} ({item['actions']} acciones · {item['total_frames']} frames). Puedes cambiarla en la lista.")
-  combo.bind('<<ComboboxSelected>>',apply_default)
-  apply_default()
-  buttons=tk.Frame(win,bg=PANEL); buttons.pack(fill='x',padx=16,pady=(4,14))
-  def accept():
-   selection=listing.curselection()
-   if not selection:
-    messagebox.showwarning('Plantilla necesaria','Selecciona una plantilla válida antes de continuar.',parent=win)
-    return
-   item=rows[selection[0]]
-   selected['pair']=(item['spr'],item['act'])
-   win.destroy()
-  self.btn(buttons,'Usar esta plantilla',accept,TEAL).pack(side='left')
-  tk.Button(buttons,text='Cancelar',command=win.destroy,bg=PANEL2,fg=TEXT,relief='flat').pack(side='right',ipadx=12,ipady=7)
-  win.wait_window()
-  return selected['pair']
  def one(self):
+  if self.busy:return
   sel=self.tree.selection()
   if not sel:
    messagebox.showinfo('Selecciona un mob','Selecciona un mob de la lista.'); return
@@ -579,37 +259,33 @@ class App:
    output=OUT_DIR/f'{spr.stem}.spr'
    if (output.exists() or (OUT_DIR/f'{spr.stem}.act').exists()) and not messagebox.askyesno('Sobrescribir salida',f'Ya existe una salida para {spr.stem}. ¿Quieres reemplazarla? El original no se modifica.'):return
    self.start(f'Procesando {spr.stem}: escalado 2x...',lambda:self.process_with_diagnostics(spr,act))
-  elif mode in ('real','template'):
-   is_template=mode=='template'
-   selection=self.choose_template_for_mob(spr.stem) if is_template else None
-   if is_template and not selection:return
-   settings=self.real_size_settings([spr.stem],force_refresh=False,offline=is_template)
+  elif mode in ('real','enhance'):
+   if mode=='enhance':
+    if not original_graphics_allowed(spr.stem,ROOT):
+     messagebox.showwarning('Diseño no elegible','La mejora gráfica exportable se limita a diseños originales propios. El SPR/ACT anterior se conserva.')
+     return
+    if not messagebox.askyesno('Mejora gráfica','Confirma que este SPR/ACT contiene un diseño original propio. Se mejorarán sus celdas localmente y se conservarán las animaciones.'):return
+   settings=self.real_size_settings([spr.stem],force_refresh=False,offline=(mode=='enhance'))
    if not settings:return
    name=spr.stem
    overwrite=any((OUT_DIR/f'{name}.{ext}').exists() for ext in ('spr','act'))
-   variant=0
-   if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla si se encuentra una referencia válida? Los archivos previos se conservan si queda pendiente.'):return
+   if overwrite and not messagebox.askyesno('Sobrescribir salida',f'Ya existe {name} en RESULTADOS. ¿Reemplazarla si el resultado es válido? El original no se modifica.'):return
    if mode=='real':
     self.start(f'Escalando {spr.stem} según su altura física...',lambda:scale_pair_to_real_height(
-     spr,act,ROOT,settings['sizes'][spr.stem]['height_cm'],
-     size_info=settings['sizes'][spr.stem],calibration=settings['calibration'],
+     spr,act,ROOT,settings['sizes'][name]['height_cm'],
+     size_info=settings['sizes'][name],calibration=settings['calibration'],
      progress=lambda m:self.q.put(('progress',m)),output_name=name,overwrite=overwrite))
    else:
-    self.start(f'Generando {spr.stem} desde plantilla a tamaño real...',lambda:process_template_at_real_size(
+    self.start(f'Mejorando {name} a tamaño real...',lambda:enhance_original_pair(
      spr,act,ROOT,settings['sizes'][name],settings['calibration'],
-     progress=lambda m:self.q.put(('progress',m)),overwrite=overwrite,
-     official_template_pair=selection['pair'],classification=selection,force_refresh=False,
-     generation_mode='illustrated',variant=variant,online_guidance=True))
+     method=AUTO_METHOD,original_confirmed=True,overwrite=overwrite,progress=lambda m:self.q.put(('progress',m))))
 
  def all(self):
+  if self.busy:return
   if not self.items:
    messagebox.showinfo('Sin mobs','No se han detectado archivos SPR en ENTRADA.');return
   mode=self.choose_operation()
   if mode:self.process_batch(mode)
-
- def generate_reference_batch(self):
-  # El modo de referencias se ofrece solo en las pestañas de creación.
-  self.process_batch('template_reference')
 
  def process_batch(self,mode):
   mobs=[(spr,act) for _,spr,act in self.items]
@@ -627,38 +303,25 @@ class App:
     result=process_all_mobs(valid,ROOT,progress=lambda m:self.q.put(('progress',m)))
     result['errors']=errors+result.get('errors',[]);result['total']=len(mobs);return result
    self.start(f'Procesando {len(mobs)} mobs con escalado 2x...',job);return
-  if mode not in ('real','template','template_reference'):return
-  is_template=mode!='real'
-  generation_mode='illustrated' if mode=='template' else 'references'
-  # Para el lote de plantilla no preguntar por alturas de criaturas que no
-  # puedan clasificarse. Se informan como error al procesar cada pareja.
-  if is_template:
-   try:
-    templates=discover_official_templates(ROOT)
-    profiles=load_profiles(ROOT)
-   except (OSError,ValueError,TypeError,KeyError) as exc:
-    messagebox.showerror('Perfiles de mobs',str(exc));return
-   names=[]
-   for spr,act in valid:
-    try:
-     select_mob_template(spr.stem,templates,profiles)
-     names.append(spr.stem)
-    except ValueError as exc:
-     self._log(str(exc))
-   detail=('Se buscarán ilustraciones originales por nombre y alias. Los mobs sin coincidencia apta quedarán pendientes; no se generarán sustitutos.' if mode=='template' else
-           'Se buscarán imágenes reutilizables o importadas; los mobs sin referencia quedarán pendientes.')
-   if not messagebox.askyesno('Generación automática desde plantilla',
-    f'Se procesarán {len(names)} mobs con su plantilla individual y la escala común de tamaño real. {detail} ¿Continuar?'):return
-  else:
-   names=[spr.stem for spr,act in valid]
-  settings=self.real_size_settings(names,force_refresh=False,offline=mode=='template')
+  if mode not in ('real','enhance'):return
+  eligible=valid
+  if mode=='enhance':
+   eligible=[(spr,act) for spr,act in valid if original_graphics_allowed(spr.stem,ROOT)]
+   skipped=len(valid)-len(eligible)
+   if eligible and not messagebox.askyesno('Mejora gráfica masiva',
+    f'Confirma que los {len(eligible)} diseños elegibles son originales propios. '
+    f'{skipped} diseños no elegibles no se modificarán; {len(missing)} sin ACT se registrarán como error. '
+    'Se conservarán animaciones y tamaño real. ¿Continuar?'):return
+  names=[spr.stem for spr,act in eligible]
+  # No pedir medidas de los recursos que no se van a procesar.
+  settings=self.real_size_settings(names,force_refresh=False,offline=(mode=='enhance')) if names else {'sizes':{},'calibration':{}}
   if not settings:return
-  collisions=[spr.stem for spr,act in valid if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
+  collisions=[spr.stem for spr,act in eligible if any((OUT_DIR/f'{spr.stem}.{ext}').exists() for ext in ('spr','act'))]
   if collisions and not messagebox.askyesno('Salidas existentes',f'Hay {len(collisions)} salidas existentes. Solo se reemplazarán las que se generen correctamente. ¿Continuar?'):return
-  if is_template:
-   self.start(f'Generando {len(names)} mobs desde plantilla a tamaño real...',
-    lambda:process_template_batch(mobs,ROOT,progress=lambda m:self.q.put(('progress',m)),overwrite=True,
-     size_settings=settings,force_refresh=False,generation_mode=generation_mode,variant=0,online_guidance=mode=='template'))
+  if mode=='enhance':
+   self.start(f'Mejorando {len(names)} diseños a tamaño real...',
+    lambda:enhance_original_batch(mobs,ROOT,settings,method=AUTO_METHOD,
+     original_confirmed=bool(eligible),overwrite=bool(collisions),progress=lambda m:self.q.put(('progress',m))))
    return
   def job():
    results=[];errors=[{'mob':spr.stem,'error':'Falta ACT correspondiente en ENTRADA.'} for spr,act in mobs if not act]
@@ -688,7 +351,6 @@ class App:
   self.busy=True; self.status.configure(text=msg); self.progress.start(12); self._log(msg)
   def work():
    try:self.q.put(('ok',fn()))
-   except MissingVisualReference as e:self.q.put(('reference_pending',{'name':e.name,'message':str(e),'queries':e.queries,'manifest':e.manifest,'reason':e.reason}))
    except Exception as e:self.q.put(('error',str(e)))
   threading.Thread(target=work,daemon=True).start()
  def poll(self):
@@ -696,16 +358,6 @@ class App:
    typ,res=self.q.get_nowait()
    if typ=='progress':
     self.status.configure(text=res); self._log(res)
-   elif typ=='reference_pending':
-    self.busy=False; self.progress.stop(); self.status.configure(text='Pendiente de referencia; sin sustituir el mob.')
-    msg=res['message']+'\nLas salidas anteriores permanecen intactas.'
-    if res.get('queries'):msg+='\nBúsquedas: '+', '.join(res['queries'])
-    if res.get('manifest'):msg+='\nInforme: '+res['manifest']
-    if res.get('reason'):msg+='\nMotivo: '+str(res['reason'])
-    self._log(msg);self.last_report_text=msg;self.copy_report_btn.configure(state='normal')
-    for iid,spr,_ in self.items:
-     if spr.stem==res.get('name'):self.tree.set(iid,'state','PENDIENTE REF.')
-    messagebox.showwarning('Referencia pendiente',msg)
    elif typ=='error':
     self.busy=False; self.progress.stop(); self.status.configure(text='Proceso finalizado con error.'); self._log('ERROR: '+res)
     self.last_report_text=self.log.get('1.0','end-1c')
@@ -716,40 +368,19 @@ class App:
     if isinstance(res,dict) and res.get('mob_preview'):
      self._show_preview(res)
      self.status.configure(text=f"Miniatura preparada: {res['mob']}.")
-    elif isinstance(res,dict) and res.get('reference_import'):
-     msg=f"Referencias importadas: {len(res['imported'])}/{res['total_mobs']}. Pendientes: {len(res['pending'])}."
-     self.status.configure(text=msg); self._log(msg)
-     for item in res['pending']:
-      self._log(f"  PENDIENTE {item['mob']}: {item['error']}")
-     messagebox.showinfo('Importación de referencias',msg+'\n\nEn CREAR DESDE IMAGEN pulsa GENERAR LOTE DESDE REFERENCIAS para generar con las imágenes importadas. Pulsa COPIAR INFORME para revisar los pendientes.')
-    elif isinstance(res,dict) and res.get('new_mob'):
-     scale=res.get('scaling',{})
-     lookup=scale.get('size_lookup',{})
-     scale_msg=(f"Altura encontrada: {scale.get('target_height_cm')} cm · factor aplicado: {scale.get('factor')}x · fuente: {lookup.get('source','—')} · figura visible: {scale.get('actual_visible_height_px')} px (objetivo {scale.get('target_visible_height_px')} px)." if scale else '')
-     template=res.get('template_structure') or {}
-     animation_msg=STATUS_LABELS[result_status(res)]
-     details=animation_details(res)
-     if details:animation_msg+='\n'+details
-     template_msg=(f"Plantilla: {Path(template.get('source_spr','')).stem} · {template.get('output_indexed_sprites','?')} SPR indexadas + {template.get('output_rgba_sprites','?')} RGBA · {template.get('output_act_actions')} acciones · {template.get('output_act_frames','?')} frames ACT. Límite SPR: {template.get('source_indexed_sprites',0)+template.get('source_rgba_sprites',0)}. Tiempos ACT exactos: {'sí' if template.get('exact_act_counts') else 'sin verificar'}. SPR: {template.get('spr_bytes',0)/1024:.1f} KiB. Revisar movimiento en el cliente." if template else '')
-     design=res.get('procedural_design') or {}
-     rig=res.get('illustration_rig') or {}
-     design_msg=(f"Diseño original: {design['family']} · {design['palette_name']} · variante {design['variant']}.\nVistas: {res.get('preview_path','—')}" if design else f"Referencias: {res.get('reference_folder','—')}")
-     if design:
-      profile=design.get('visual_profile') or {}
-      web=res.get('web_guidance') or {}
-      if profile:design_msg+=f"\nPerfil: {profile.get('tone')} · {profile.get('shape')} · masa {profile.get('mass')}."
-      design_msg+="\nInspiración web: "+("aplicada" if web.get('status')=='used' else "no disponible; generación local")
-     if rig:
-      design_msg=f"Ilustración articulada: {len(rig['parts'])} zonas · 1 vista observada, 7 aproximadas.\nVistas: {res.get('preview_path','—')}\nRig: {res.get('rig_preview_path','—')}"
-     search=res.get('illustration_search') or {}
-     if search.get('used') and search.get('generic_reference'):design_msg+="\nConcepto independiente: "+str(search.get('query',''))
-     if search and not search.get('used'):design_msg+="\nIlustración no aplicada: "+str(search.get('reason') or search.get('status'))
-     preparation=res.get('graphic_preparation') or {}
-     if preparation:design_msg+="\nPreparación gráfica automática: "+preparation.get('label','—')
-     if res.get('animation_plan'):design_msg+="\nCeldas PNG y plan ACT: "+res['animation_plan']
-     msg=f"Personaje {res['new_mob']} creado. Frames: {res.get('act_frames', res.get('source_pngs', 0))}.\n{scale_msg}\n{template_msg}\n{animation_msg}\nSPR: {res['output_spr']}\nACT: {res['output_act']}\n{design_msg}"
-     self.status.configure(text='SPR + ACT generados; revisa el estado de animación indicado.'); self._log(msg)
-     messagebox.showinfo('Mob / NPC creado',msg+'\n\nEl SPR contiene frames indexados con imágenes y transparencia. La validación es estructural; comprueba el resultado en el cliente Ragnarok Online antes de distribuirlo.')
+    elif isinstance(res,dict) and res.get('scaling') and res.get('output_spr'):
+     scale=res['scaling'];name=res.get('mob') or res.get('new_mob') or Path(res['output_spr']).stem
+     graphic=res.get('graphics') or {}
+     msg=(f"{name}: {scale['actual_visible_height_px']:g} px visibles (objetivo {scale['target_visible_height_px']:g}).\n"
+          f"{scale['act_actions_after']} acciones · {scale['act_frames_after']} fotogramas ACT conservados.\n"
+          f"SPR: {res['output_spr']}\nACT: {res['output_act']}")
+     if graphic:
+      msg+=f"\nFiltro: {graphic['label']}\n{graphic['changed_pixels_vs_nearest']} píxeles distintos del escalado simple.\nRevisión visual pendiente."
+     self.status.configure(text='Procesamiento terminado a tamaño real.');self._log(msg)
+     messagebox.showinfo('Mejora gráfica' if graphic else 'Tamaño real',msg)
+     self.refresh()
+     for iid,spr,_ in self.items:
+      if spr.stem==name:self.tree.set(iid,'state','VALIDADO')
     elif isinstance(res,dict) and res.get('animation_analysis'):
      report=res['report']
      msg=f"Estado: {report['animation_status']}\nAcciones: {report['action_count']} · estáticas: {len(report['static_actions'])} · vacías: {len(report['empty_actions'])} · referencias SPR inválidas: {len(report['invalid_sprite_references'])}."
@@ -763,7 +394,8 @@ class App:
      for item in res.get('results',[]):
       self._log("  "+item_summary(item))
      for pending in res.get('pending_references',[]):
-      self._log(f"  PENDIENTE {pending['mob']}: {pending['error']}")
+      label="NO ELEGIBLE" if pending.get("operation")=="graphic_enhancement" else "PENDIENTE"
+      self._log(f"  {label} {pending['mob']}: {pending['error']}")
      for err in res.get('errors',[]):
       label=err.get('mob',err.get('file','?'))
       self._log(f"  ERROR {label}: {err['error']}")
@@ -772,23 +404,10 @@ class App:
      messagebox.showinfo('Procesamiento masivo',msg+'\n\nPulsa COPIAR INFORME para copiar el resumen y el detalle de cada mob.')
      self.refresh()
      states={item.get('mob'):('VALIDADO' if item.get('output_integrity',{}).get('valid') else 'GENERADO') for item in res.get('results',[])}
-     states.update({item['mob']:'PENDIENTE REF.' for item in res.get('pending_references',[])})
+     states.update({item['mob']:'NO ELEGIBLE' if item.get('status')=='requires_original_design' else 'PENDIENTE' for item in res.get('pending_references',[])})
      states.update({item.get('mob'):'ERROR' for item in res.get('errors',[])})
      for iid,spr,_ in self.items:
       if spr.stem in states:self.tree.set(iid,'state',states[spr.stem])
-    elif isinstance(res,dict) and res.get('searched') is not None:
-     msg=(f"Lote terminado: {res['searched']} mobs revisados; {res['successful']} con referencias; "
-          f"{res['empty']} sin resultados; {res['references']} imágenes descargadas; "
-          f"{len(res['errors'])} errores.")
-     self.status.configure(text=msg); self._log(msg)
-     for error in res.get('errors',[]): self._log(f"  {error['name']}: {error['error']}")
-     messagebox.showinfo('Búsqueda de todos los mobs',msg)
-    elif isinstance(res,dict) and res.get('reference_count') is not None:
-     msg=f"Referencias encontradas para {res['name']}: {res['reference_count']} imagen(es).\nCarpeta: {res['reference_folder']}\nÍndice: {res['manifest']}\n\nSon referencias visuales; no se han sustituido los sprites ni modificado los archivos originales."
-     self.status.configure(text=f"Referencias online descargadas: {res['reference_count']}."); self._log(msg)
-     for ref in res.get('references',[]):
-      self._log(f"  {ref['file']} · {ref.get('license') or 'licencia no indicada'} · {ref.get('source_url') or ''}")
-     messagebox.showinfo('Búsqueda completada',msg)
     else:
      msg=f"Lote: {res['processed']} procesados, {len(res['errors'])} errores." if isinstance(res,dict) and 'processed' in res else 'Mob procesado.'
      self.status.configure(text=msg); self._log(msg)

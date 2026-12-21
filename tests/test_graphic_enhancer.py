@@ -15,7 +15,7 @@ from graphic_enhancer import (filter_frame, compare_filters, enhance_original_pa
 from hikariro_toolkit import write_spr, read_spr, parse_act, scale_act
 from mob_builder import _build_act
 from size_scaler import load_real_size_calibration
-from processing_report import result_status
+from processing_report import result_status,format_batch_summary,format_batch_report
 
 def art():
     # Criatura geométrica de prueba: contornos, reflejos, gradiente y un hueco.
@@ -118,6 +118,35 @@ class GraphicEnhancerTests(unittest.TestCase):
                 self.assertEqual(len(output_info["frames"]),56)
                 self.assertTrue(Path(result["generation_report_path"]).is_file())
 
+    def test_automatic_bank_selection_and_exact_act23_compatibility(self):
+        from test_act_23 import make_pair
+        from graphic_enhancer import AUTO_BANK_METHODS
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);spr,act=pair(root)
+            ix,rgba,palette=art()
+            result=enhance_original_pair(spr,act,root,{"height_cm":30},
+                load_real_size_calibration(root),original_confirmed=True)
+            self.assertEqual(result["graphics"]["method"],"auto")
+            self.assertEqual(result["graphics"]["methods_by_bank"],AUTO_BANK_METHODS)
+            self.assertEqual(result["graphics"]["method_counts"],{"scale2x":1,"soft":1})
+            _,outix,outrgba,outpal=read_spr(result["output_spr"])
+            self.assertEqual(outpal,palette)
+            self.assertEqual(outix[0],filter_frame("indexed",24,24,ix,palette,"scale2x"))
+            self.assertEqual(outrgba[0],filter_frame("rgba",24,24,rgba,palette,"soft"))
+            for anchored,rgba_bank in ((False,False),(True,True)):
+                spr,act,_,_=make_pair(root,anchored=anchored,raw_type=int(rgba_bank),rgba=rgba_bank)
+                before=(spr.read_bytes(),act.read_bytes())
+                data,info=parse_act(act)
+                result=enhance_original_pair(spr,act,root,{"height_cm":30},
+                    load_real_size_calibration(root),original_confirmed=True,overwrite=True)
+                output,output_info=parse_act(result["output_act"])
+                self.assertEqual(output_info["version"],0x0203)
+                self.assertEqual(output_info["anchors_present"],anchored)
+                self.assertEqual(output,scale_act(data,info,22/12,raster_factor=2,
+                    bank_sizes=(int(not rgba_bank),int(rgba_bank))))
+                self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],22,delta=2)
+                self.assertEqual(before,(spr.read_bytes(),act.read_bytes()))
+
     def test_protected_source_and_confirmation_cannot_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);spr,act=pair(root,"Poke_001_Bulbizarre")
@@ -157,6 +186,9 @@ class GraphicEnhancerTests(unittest.TestCase):
             self.assertEqual(report["graphics_enhanced"],1)
             self.assertEqual(report["visual_review_pending"],1)
             self.assertEqual(report["reference_authorization_required"],1)
+            self.assertIn("1 no elegibles para mejora gráfica",format_batch_summary(report))
+            self.assertNotIn("pendientes de referencia",format_batch_summary(report))
+            self.assertIn("NO ELEGIBLE",format_batch_report(report))
             self.assertEqual(len(report["errors"]),1)
             self.assertFalse((root/"RESULTADOS"/known.name).exists())
 

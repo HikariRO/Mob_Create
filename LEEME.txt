@@ -1,69 +1,40 @@
-HIKARIRO AUTOMATIC MOB CREATOR 6.16.0
-======================================
+DEAD BRANCH FORGE 6.32.0
+========================
 
-OBJETIVO
---------
-Aplicación de escritorio para crear y reconstruir sprites de mobs de
-Ragnarok Online (rAthena), generando parejas SPR + ACT.
+Coloca las parejas SPR + ACT existentes en ENTRADA.
+La ventana única permite procesar una pareja o todas, y ver su miniatura.
 
-DOS MODOS
----------
-1. MOB EXISTENTE
-   - Detecta parejas SPR + ACT en ENTRADA.
-   - Reconstruye el mob a partir de sus propios fotogramas y capas ACT.
-   - Conserva todos los índices de acción del ACT: no limita el archivo a
-     40 acciones ni presupone que solo existan cinco grupos.
-   - Mantiene los intervalos de animación de cada acción.
-   - Compone los fotogramas sobre un lienzo común para evitar que el punto
-     de apoyo cambie de posición entre poses.
-   - Respeta espejo, tinte, escala y rotación de las capas ACT.
-   - No modifica los archivos originales de ENTRADA.
-   - Guarda en RESULTADOS el nuevo SPR y ACT con el mismo nombre base.
+OPERACIONES
+-----------
+ESCALADO 2X: escalado original.
+TAMAÑO REAL: altura visible proporcional según ESCALA_TAMANO_REAL.json.
+MEJORA GRÁFICA A TAMAÑO REAL: para diseños originales propios confirmados.
+Se aplican filtros automáticamente sobre las celdas, sin buscar imágenes
+ni crear otras animaciones. Scale2x para indexadas, suavizado para RGBA.
 
-2. CREAR DESDE CERO
-   - Escribe el nombre del mob/personaje.
-   - El programa busca referencias visuales y prepara los PNG disponibles.
-   - Construye un SPR + ACT sin exigir una plantilla.
-   - Una imagen estática no permite deducir movimientos reales, direcciones
-     ni poses de ataque, daño o muerte. El programa no simula esas acciones
-     deformando una única imagen: las partes que falten se marcan como
-     incompletas.
-
-ACCIONES ACT
-------------
-En MOB EXISTENTE cada índice de acción del ACT original se conserva como una
-secuencia independiente. Esto permite manejar plantillas de 40, 72 o cualquier
-otro número de acciones soportado por el formato ACT. Las acciones sin capas
-visibles se mantienen como slots vacíos y se informan en la validación; nunca
-se sustituyen silenciosamente por la animación de reposo.
-
-Los intervalos por acción se copian desde el ACT original. Los frames se
-componen sobre un lienzo de tamaño común para conservar los desplazamientos
-relativos y reducir saltos de anclaje al caminar, atacar o morir.
+La mejora preserva la paleta, máscara alfa 2x, bancos y cantidad de celdas,
+acciones, fotogramas, capas, referencias, tiempos, eventos y anclajes ACT,
+con el ajuste geométrico proporcional necesario. ACT 2.3 es compatible.
+Una textura de mayor resolución puede aumentar el peso del SPR.
+Los recursos no elegibles se omiten y se informa el motivo.
 
 CARPETAS
 --------
-ENTRADA       SPR + ACT originales que se van a reconstruir.
-RESULTADOS    Exclusivamente los SPR + ACT finales.
-PROYECTOS     PNG extraídos, informes y datos auxiliares de cada proceso.
-PLANTILLAS    SPR + ACT de referencia y pruebas del formato.
+ENTRADA       SPR + ACT originales; nunca se modifican.
+RESULTADOS    SPR + ACT finales.
+PROYECTOS     Informes y datos auxiliares.
+PLANTILLAS_MOB / PLANTILLAS_NPC: referencias de formato conservadas.
 
 INICIO
 ------
 Windows 10/11, Python 3.10+.
-Ejecuta INICIAR.bat. La aplicación instala las dependencias necesarias.
+Ejecuta INICIAR.bat.
 
 PRUEBAS
 -------
-Desde la carpeta del proyecto:
-    python -m pip install -r requirements.txt
-    python -m unittest discover -s tests -v
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python tests/benchmark_graphics.py
 
-La validación automática comprueba estructura, referencias SPR y variedad de
-fotogramas. Antes de distribuir un sprite, hay que probarlo también dentro del
-cliente Ragnarok Online utilizado por el servidor: la validación estructural
-no sustituye la comprobación visual en el juego.
-
-RESULTADOS
-----------
-Copia únicamente los archivos .spr y .act de RESULTADOS al servidor.
+Comprueba la apariencia final en el cliente utilizado por el servidor.
+La validación de estructura no sustituye la revisión visual.

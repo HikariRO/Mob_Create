@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.32.0
+
+- Una sola ventana de SPR/ACT existentes, con procesamiento individual, masivo y miniatura. Se retiran las pestañas de creación y la búsqueda gráfica del flujo de escritorio; sus motores internos y archivos de proyecto permanecen.
+- Tres operaciones: **ESCALADO 2X**, **TAMAÑO REAL**, **MEJORA GRÁFICA A TAMAÑO REAL**. Esta última procesa las celdas de diseños originales propios confirmados, sin generar otro personaje ni sustituir sus animaciones.
+- Comparación reproducible de tres filtros en cuatro figuras sintéticas originales. Selección automática: Scale2x para indexadas, suavizado conservador para RGBA. No se modifica la paleta ni la máscara alfa 2x; no se añaden celdas.
+- Se conserva la calibración real, las acciones, fotogramas, tiempos y versiones de entrada ACT (incluido 2.3). Los no elegibles se informan sin pedir referencias ni medidas. [Detalles y resultados de pruebas](docs/MEJORA_GRAFICA.md).
+
 ### 6.31.0
 
 - Recuperación selectiva de la preparación gráfica clásica (motor anterior a 6.21): muestreo por vecino más próximo en pixel art original y límite de textura de 128 px, combinado con el rig actual y el remuestreo premultiplicado cúbico en interiores opacos de ilustraciones detalladas. Elección automática, sin nueva opción de menú.
@@ -290,69 +297,36 @@ La referencia principal sobre cómo se relacionan los dos formatos, sus estructu
 
 En Windows 10/11, instala Python 3.10 o superior y ejecuta `INICIAR.bat`.
 
-## Interfaz y procesamiento
+## Interfaz y procesamiento (6.32.0)
 
-### MOB EXISTENTE
-La pestaña muestra la lista de SPR/ACT de `ENTRADA` y solo dos botones:
-- **PROCESAR MOB SELECCIONADO**
-- **PROCESAR TODOS LOS MOBS**
+La única vista muestra las parejas SPR/ACT de `ENTRADA`. Permite **PROCESAR SPR/ACT SELECCIONADO**, **VER MINIATURA** y **PROCESAR TODOS LOS SPR/ACT**.
 
-Este modo utiliza el SPR/ACT original como fuente de animación. Extrae todas las acciones y fotogramas definidos por el ACT, sin limitarse a 40 acciones o cinco grupos, y reconstruye el par manteniendo un lienzo común y los intervalos de cada acción. El SPR/ACT original nunca se sobrescribe; el nuevo par se guarda en `RESULTADOS` con el mismo nombre base. Las acciones sin fotogramas visibles se informan como incompletas.
-
-#### Tamaño real adaptado al juego (6.20.2)
-
-El modo **TAMAÑO REAL** usa dos referencias globales: 30 cm físicos (Rattata) = silueta medida de Tarou (22 px visibles) y 880 cm físicos = silueta de C. Raydric (164,125 px visibles); de esa recta se deduce el extremo inferior de 20 cm = 20,327941 px visibles. La altura visual se interpola linealmente entre ambos extremos, manteniendo las diferencias de altura proporcionales, sin bonificaciones individuales. Se mide la figura visible a partir de los SPR/ACT, no su lienzo completo.
-
-Para evitar texturas sobredimensionadas, se mantiene el SPR original o se amplía únicamente 2x cuando el formato lo permite y ninguna celda nueva supera 256 px. El ACT aplica el resto de la escala visual sin reconstruir las animaciones. El modo **ESCALADO 2X** sigue funcionando igual.
-
-La configuración compartida se encuentra en `ESCALA_TAMANO_REAL.json`. Si se modifica el intervalo o se incorpora una criatura fuera de sus extremos, hay que regenerar todos los resultados de tamaño real para no mezclar escalas. Se debe validar el resultado en el cliente.
-
-Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real).
-
-#### Nuevo desde plantilla (6.27.0)
-
-El botón **NUEVO DESDE PLANTILLA** crea una criatura original y ajusta automáticamente la altura de diseño a tamaño real, usando la misma calibración global que **TAMAÑO REAL**. El catálogo inicial de 151 identificadores dispone de alturas locales; se conservan como dimensiones de diseño, sin recrear su apariencia. Si falta la altura de otra criatura, se reutiliza la caché o se solicita una altura manual, sin conexión.
-
-En el procesamiento masivo no se solicita un arquetipo común: cada mob selecciona su plantilla compatible. En el procesamiento individual se propone la selección automática y se permite cambiarla manualmente. Si falta una ilustración elegible, el mob queda pendiente y conserva cualquier resultado previo.
-
-| Perfil | Plantilla predeterminada |
+| Operación | Resultado |
 |---|---|
-| Cuerpo a cuerpo | Raydric |
-| A distancia | C. Raydric Archer |
-| Saltarín | Poporing |
-| Terrestre / cuadrúpedo | Cramp |
-| Volador | Creamy |
-| Flotante / acuático (aproximación) | Crystal 1 o 2 |
+| ESCALADO 2X | Escalado original. |
+| TAMAÑO REAL | Aplica la calibración global de altura visible. |
+| MEJORA GRÁFICA A TAMAÑO REAL | Mejora la textura de cada celda de un diseño original propio confirmado y aplica la misma calibración global. |
 
-La clasificación utiliza `PERFILES_MOBS.json`, el identificador de catálogo o reglas de nombre conservadoras; no deduce el tipo de ataque del servidor ni comprende anatomía. Se pueden definir excepciones por nombre y ampliar las plantillas. El motor busca una ilustración original reutilizable por nombre completo y alias. Se comprueba la coincidencia del título, la procedencia y la figura aislada. Para identificadores de personajes de juegos conocidos, consulta solo fichas informativas por nombre, sin reconstruir el personaje. Si no existe material apto o falla el proveedor, queda pendiente en el informe; no se cambia su apariencia por un diseño genérico.
+En la mejora gráfica no hay búsqueda de ilustraciones, selección de plantilla nueva ni reconstrucción de animaciones. Se utiliza el ACT de ENTRADA, preservando la estructura, los bancos, capas, índices, valores no geométricos, intervalos y anclajes. Las posiciones y escalas cambian únicamente para el ajuste proporcional. Se genera una pareja con el mismo nombre base en RESULTADOS; ENTRADA permanece intacta. Las texturas pueden ocupar más bytes por celda al ampliarse, pero el número de celdas no crece. Se rechazan dimensiones incompatibles y referencias inválidas antes de publicar.
 
-Se conserva como máximo el presupuesto SPR por banco y toda la secuencia temporal ACT de la plantilla. Se recorta la transparencia, se reutilizan poses idénticas con sus offsets ACT y se emplea RLE si reduce el peso. Las capas se sustituyen por poses del rig 2D de la ilustración; nunca se reutilizan píxeles de ENTRADA. La ilustración aporta una única vista observada; el resto son aproximaciones. Las animaciones quedan pendientes de revisión visual. Consulta [la documentación de perfiles y plantillas](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#nuevo-desde-plantilla-animaciones).
+La confirmación de diseño original y la consulta de elegibilidad se aplican antes de pedir la altura o procesar el archivo. No se generan reproducciones de personajes de juegos de terceros. Los recursos no elegibles quedan explícitamente omitidos; no se cambia su apariencia por otra criatura. La mejora usa las alturas locales/caché o una medida manual, sin conexión. El modo Tamaño real conserva su consulta de altura existente.
 
-### CREAR DESDE IMAGEN
-Introduce el nombre, selecciona una imagen propia o que puedas adaptar (archivo del PC o URL HTTPS pública) y confirma la autorización. La imagen debe tener un fondo transparente o simple. Se valida, recorta y adapta a la plantilla de movimiento y al tamaño real. Se guarda una copia y su procedencia en PROYECTOS para reutilizarla por nombre en las rutas de referencia gráfica. Para procesar todas las parejas de ENTRADA con imágenes, utiliza **GENERAR LOTE DESDE REFERENCIAS** después de importar una carpeta de referencias.
+### Tamaño real adaptado al juego
 
-Una única imagen aporta una única vista real: las demás direcciones y poses son aproximaciones mediante transferencia de movimiento 2D y necesitan revisión. No se generan perspectivas nuevas. Consulta [CREAR DESDE IMAGEN](docs/PLAN_CREAR_DESDE_IMAGEN.md).
+El modo **TAMAÑO REAL** y la mejora gráfica comparten dos referencias: 30 cm = silueta de Tarou (22 px visibles), 880 cm = silueta de C. Raydric (164,125 px visibles). De esta recta se deduce 20 cm = 20,327941 px visibles. El ACT aplica la escala necesaria de forma proporcional. Los archivos utilizan la calibración `ESCALA_TAMANO_REAL.json`.
 
-### Catálogo de The Spriters Resource
-En los flujos de consulta de catálogo (no en el motor procedural), Mob_Create consulta el catálogo de Ragnarok Online para localizar fichas de enemigos y otros recursos por nombre. Los resultados se guardan como metadatos y enlaces en `PROYECTOS/<mob>/REFERENCIAS_WEB/SPRITERS_RESOURCE_CATALOGO.json`; también se incluyen en el informe de procesamiento. Esta integración no descarga ni utiliza los archivos gráficos de la web.
+Más información: [Tamaño físico y animaciones desde plantilla](docs/MEJORAS_ESCALADO_Y_PLANTILLA.md#escalar-a-tamaño-real) y [Mejora gráfica](docs/MEJORA_GRAFICA.md).
 
-**Importante:** The Spriters Resource indica que sus contenidos no pueden utilizarse en proyectos comerciales sin permiso escrito de los titulares. HikariRO tiene monetización, por lo que Mob_Create limita esta fuente a identificación y consulta. Para incorporar un sprite de allí será necesaria autorización de su titular. Consulta [sus condiciones de uso](https://www.spriters-resource.com/page/tou/).
+### Motores internos (funcionalidad histórica)
 
-### CREAR DESDE CERO
-Escribe un nombre o identificador de diseño, elige el perfil/plantilla y proporciona una altura si no existe localmente. Por defecto el programa busca una ilustración original reutilizable por nombre y aplica el rig local. Si no encuentra una apta, informa de una referencia pendiente sin generar un sustituto. La hoja de vistas y el manifiesto están en PROYECTOS.
-
-Opcionalmente selecciona **Diseño original procedural** para crear una criatura independiente, sin necesidad de una ilustración. Al regenerar un resultado procedural anterior puedes repetir o cambiar su variante. Las búsquedas de personajes de juegos de terceros no se usan para recrear sus imágenes. Los alias opcionales de diseños propios se documentan en [MOTOR_ILUSTRACIONES.md](docs/MOTOR_ILUSTRACIONES.md).
-
-Ambos motores comparten el empaquetador SPR/ACT, el presupuesto de imágenes y la calibración real. La calidad visual y la semántica de acciones deben verificarse en el cliente RO. La generación procedural no es un sistema de IA ni reconstruye personajes conocidos.
-
-En RESULTADOS se guardan las parejas SPR/ACT finales. Los informes y las vistas de revisión quedan en PROYECTOS. Consulta [la documentación del motor procedural](docs/MOTOR_PROCEDURAL.md).
-
+Las pestañas CREAR DESDE CERO, CREAR DESDE IMAGEN y la generación NUEVO DESDE PLANTILLA se retiran de la interfaz de escritorio en 6.32.0. El código de los motores internos, las plantillas, los archivos de referencia y la documentación histórica no se eliminan. La mejora gráfica no llama a estos motores de generación.
 
 ## Pruebas
 
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
+python tests/benchmark_graphics.py
 ```
 
 La validación automática comprueba estructura y variedad de referencias, pero la compatibilidad final debe verificarse en el cliente Ragnarok Online utilizado por el servidor.
@@ -360,7 +334,7 @@ La validación automática comprueba estructura y variedad de referencias, pero 
 
 ## Retargeting de movimiento desde plantilla (6.20.0)
 
-En el flujo opcional **Referencia gráfica** de las pestañas de creación (motor de retargeting 2D), el programa extrae las secuencias compuestas de cada índice ACT y conserva el número de acciones, el orden de fotogramas y los intervalos originales. La plantilla no aporta píxeles de color al sprite nuevo: se calcula un campo de flujo óptico denso (OpenCV Farneback) entre la pose neutra de referencia y cada fotograma, y ese campo de desplazamiento se aplica a la imagen del personaje nuevo.
+Históricamente, en el flujo opcional **Referencia gráfica** (retirado de la interfaz), el programa extrae las secuencias compuestas de cada índice ACT y conserva el número de acciones, el orden de fotogramas y los intervalos originales. La plantilla no aporta píxeles de color al sprite nuevo: se calcula un campo de flujo óptico denso (OpenCV Farneback) entre la pose neutra de referencia y cada fotograma, y ese campo de desplazamiento se aplica a la imagen del personaje nuevo.
 
 El lienzo de salida se amplía a 160×160 para dejar margen a los desplazamientos y reducir recortes. Las secuencias se guardan como `action_NNN`, por lo que el constructor conserva los índices ACT originales. Se requiere `opencv-python-headless`.
 

@@ -94,13 +94,19 @@ def format_batch_summary(report):
     if info["unverified"]:
         parts.append(f"{info['unverified']} sin diagnóstico de animación")
     if info["pending_references"]:
-        parts.append(f"{len(info['pending_references'])} pendientes de referencia")
-        if info["reference_authorization_required"]:
-            parts.append(f"{info['reference_authorization_required']} requieren imagen propia/autorizada")
-        if info["reference_duplicate_or_unsuitable"]:
-            parts.append(f"{info['reference_duplicate_or_unsuitable']} con imagen repetida, ambigua o no apta")
-        if info["reference_search_unavailable"]:
-            parts.append(f"{info['reference_search_unavailable']} por fallo temporal de búsqueda")
+        omitted=sum(item.get("operation")=="graphic_enhancement" for item in info["pending_references"])
+        if omitted:
+            parts.append(f"{omitted} no elegibles para mejora gráfica")
+        pending_count=len(info["pending_references"])-omitted
+        if pending_count:
+            parts.append(f"{pending_count} pendientes de referencia")
+            required=info["reference_authorization_required"]-omitted
+            if required:
+                parts.append(f"{required} requieren imagen propia/autorizada")
+            if info["reference_duplicate_or_unsuitable"]:
+                parts.append(f"{info['reference_duplicate_or_unsuitable']} con imagen repetida, ambigua o no apta")
+            if info["reference_search_unavailable"]:
+                parts.append(f"{info['reference_search_unavailable']} por fallo temporal de búsqueda")
     parts.extend([f"{info['incomplete']} incidencias de generación", f"{len(info['errors'])} errores"])
     return "; ".join(parts) + "."
 
@@ -259,7 +265,8 @@ def format_batch_report(report):
         lines.extend(item_report(item))
         lines.append("")
     for pending in report.get("pending_references", []):
-        lines.append(f"PENDIENTE {pending['mob']}: {pending['error']}")
+        label="NO ELEGIBLE" if pending.get("operation")=="graphic_enhancement" else "PENDIENTE"
+        lines.append(f"{label} {pending['mob']}: {pending['error']}")
         if pending.get("queries"):lines.append("  Búsquedas: "+", ".join(pending["queries"]))
         if pending.get("manifest"):lines.append("  Informe de selección: "+str(pending["manifest"]))
         if pending.get("reason"):lines.append("  Motivo: "+str(pending["reason"]))

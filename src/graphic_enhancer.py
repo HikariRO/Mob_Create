@@ -19,6 +19,15 @@ METHODS = {"nearest":"Píxel original (2x)",
            "scale2x":"Bordes adaptativos (recomendado)",
            "soft":"Suavizado conservador"}
 DEFAULT_METHOD = "scale2x"
+AUTO_METHOD = "auto"
+AUTO_BANK_METHODS = {"indexed":"scale2x","rgba":"soft"}
+AUTO_LABEL = "Automático: bordes adaptativos indexados / suavizado RGBA"
+
+
+def enhancement_label(method):
+    if method==AUTO_METHOD:return AUTO_LABEL
+    if method not in METHODS:raise ValueError("Filtro gráfico desconocido.")
+    return METHODS[method]
 
 
 def _double(a):
@@ -174,16 +183,20 @@ def compare_filters(spr,act):
             "action":action,"frame":frame,"source_dimensions":[w,h]}
 
 
-def enhance_original_pair(spr,act,root,size_info,calibration,*,method=DEFAULT_METHOD,
+def enhance_original_pair(spr,act,root,size_info,calibration,*,method=AUTO_METHOD,
                           original_confirmed=False,overwrite=False,progress=None):
     """Exportar únicamente material original confirmado; no tocar ENTRADA."""
     spr,act,root=Path(spr),Path(act),Path(root)
     if not original_confirmed or not original_graphics_allowed(spr.stem,root):
         raise ValueError("La exportación de mejora gráfica está reservada a diseños originales propios.")
-    if method not in METHODS:raise ValueError("Filtro gráfico desconocido.")
-    stats={"cells":0,"changed_pixels_vs_nearest":0,"raster_pixels":0}
+    label=enhancement_label(method)
+    methods={kind:(AUTO_BANK_METHODS[kind] if method==AUTO_METHOD else method)
+             for kind in AUTO_BANK_METHODS}
+    stats={"cells":0,"changed_pixels_vs_nearest":0,"raster_pixels":0,"method_counts":{}}
     def transform(kind,w,h,raw,palette):
-        nw,nh,enhanced=filter_frame(kind,w,h,raw,palette,method)
+        chosen=methods[kind]
+        nw,nh,enhanced=filter_frame(kind,w,h,raw,palette,chosen)
+        stats["method_counts"][chosen]=stats["method_counts"].get(chosen,0)+1
         near=filter_frame(kind,w,h,raw,palette,"nearest")[2]
         channels=1 if kind=="indexed" else 4
         stats["cells"]+=1;stats["raster_pixels"]+=nw*nh
@@ -193,7 +206,7 @@ def enhance_original_pair(spr,act,root,size_info,calibration,*,method=DEFAULT_ME
     before_bytes=spr.stat().st_size
     result=scale_pair_to_real_height(spr,act,root,size_info["height_cm"],size_info=size_info,
         calibration=calibration,overwrite=overwrite,progress=progress,raster_transform=transform)
-    result["graphics"]={"method":method,"label":METHODS[method],"palette_preserved":True,
+    result["graphics"]={"method":method,"label":label,"methods_by_bank":methods,"palette_preserved":True,
                          "opacity_mask_preserved":True,"frames_preserved":True,
                          "input_spr_bytes":before_bytes,"output_spr_bytes":Path(result["output_spr"]).stat().st_size,**stats}
     result["animation_validation"]=analyze_pair(result["output_spr"],result["output_act"])
@@ -207,20 +220,21 @@ def enhance_original_pair(spr,act,root,size_info,calibration,*,method=DEFAULT_ME
     return result
 
 
-def enhance_original_batch(mobs,root,size_settings,*,method=DEFAULT_METHOD,
+def enhance_original_batch(mobs,root,size_settings,*,method=AUTO_METHOD,
                            original_confirmed=False,overwrite=False,progress=None):
+    label=enhancement_label(method)
     results,errors,pending=[],[],[]
     for spr,act in mobs:
         spr=Path(spr)
         if act is None:
             errors.append({"mob":spr.stem,"error":"Falta ACT."});continue
         if not original_confirmed or not original_graphics_allowed(spr.stem,root):
-            pending.append({"mob":spr.stem,"status":"requires_original_design",
+            pending.append({"mob":spr.stem,"status":"requires_original_design","operation":"graphic_enhancement",
                 "error":"Mejora exportable reservada a diseños originales propios.",
                 "previous_output_preserved":any((Path(root)/"RESULTADOS"/f"{spr.stem}.{ext}").exists() for ext in ("spr","act"))})
             continue
         try:
-            if progress:progress(f"{spr.stem}: aplicando {METHODS[method]}.")
+            if progress:progress(f"{spr.stem}: aplicando {label}.")
             item=enhance_original_pair(spr,act,root,size_settings["sizes"][spr.stem],
                 size_settings["calibration"],method=method,original_confirmed=original_confirmed,overwrite=overwrite,progress=progress)
             results.append({"mob":spr.stem,**item})

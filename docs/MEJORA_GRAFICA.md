@@ -1,8 +1,23 @@
-# Preparación gráfica automática (6.31.0)
+# Mejora gráfica a tamaño real (6.32.0)
 
-La opción independiente MEJORA GRÁFICA de 6.28.0 se elimina del menú. El flujo único es **MOB / NPC EXISTENTE → PROCESAR SPR/ACT SELECCIONADO / TODOS → NUEVO DESDE PLANTILLA**. **CREAR DESDE CERO** por nombre y **CREAR DESDE IMAGEN** con material propio elegible usan el mismo motor. Se elige automáticamente la plantilla compatible, se identifica el nombre y sus alias, se busca una referencia original reutilizable o se usa la importada, se prepara la figura, se genera el rig local, se compacta el banco SPR y se calibra el ACT. No se recrean personajes de juegos conocidos: se identifican a efectos de catálogo y quedan pendientes sin sustituir sus archivos.
+La interfaz de escritorio tiene una sola vista de SPR/ACT existentes. **MEJORA GRÁFICA A TAMAÑO REAL** se aplica individualmente o en lote sobre las celdas de diseños originales propios confirmados. No busca imágenes, no genera personajes, no cambia el ACT por otra plantilla y no utiliza IA. Las otras opciones son ESCALADO 2X y TAMAÑO REAL. Las plantillas, referencias y motores de creación permanecen como código interno.
 
-El filtro adaptativo Scale2x sustituye la antigua ampliación por vecino más próximo de las ilustraciones de hasta 64 px. Mantiene alfa y colores originales; las referencias con resolución suficiente pasan directamente al rig. No se amplía de nuevo el SPR compactado. No requiere IA ni consume cuotas de IA; la búsqueda puede requerir conexión y los servidores pueden fallar. La preparación gráfica no inventa detalles ni perspectivas observadas: una sola ilustración produce vistas 2D aproximadas.
+### Comparación de filtros
+
+Ejecutar `python tests/benchmark_graphics.py`. Se dibujan cuatro figuras sintéticas originales de 48×48 (cristal y farol con paleta indexada, esfera RGBA y esfera con vetas RGBA). Se reducen a 24×24 por vecino más próximo y se reconstruyen con cada filtro. Se mide el error absoluto medio de los canales RGB (0–255; menor es mejor), en la intersección opaca de la referencia y la máscara 2x, igual para todos los métodos.
+
+| Banco | Vecino próximo | Scale2x | Suavizado conservador |
+|---|---:|---:|---:|
+| Indexado | 6,3067 | **5,6811** | 6,2767 |
+| RGBA | 6,3133 | 6,3028 | **6,1000** |
+
+En estas cuatro pruebas, Scale2x reduce el error medio indexado un 9,9 % y el suavizado conservador reduce el error medio RGBA un 3,4 % frente al vecino próximo. Todos conservaron exactamente la máscara alfa 2x. Se elige automáticamente el filtro ganador para cada banco, sin otro menú. Este pequeño benchmark mide reconstrucción de textura sintética, no garantiza el mismo porcentaje ni una mejora significativa en todos los diseños. No recupera detalles anatómicos ausentes.
+
+Se conservan los bancos y la paleta originales, celdas, conteos, capas, índices, rotaciones, eventos e intervalos ACT; los desplazamientos y escalas se ajustan proporcionalmente a tamaño real. Las celdas se amplían 2x con un máximo de 256 px. Puede aumentar el peso en bytes, pero no la cantidad de imágenes ni de fotogramas. Si las dimensiones, RLE, índices o altura final no son válidos, no se sustituye el resultado previo. En el informe `PROYECTOS/<mob>/MEJORA_GRAFICA.json` se registran los filtros y los píxeles distintos del escalado básico. La operación conserva la versión de entrada ACT, incluido 2.3. Debe revisarse la apariencia en el cliente.
+
+La mejora trabaja sin conexión y requiere confirmación de diseño original. Los recursos no elegibles se omiten sin solicitar imágenes ni alturas; el escalado normal sigue separado. No se alteran los archivos de ENTRADA.
+
+## Historial del motor ilustrado (API interna)
 
 ## Recuperación selectiva del motor clásico (6.31.0)
 

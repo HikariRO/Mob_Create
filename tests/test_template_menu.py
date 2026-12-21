@@ -1,6 +1,5 @@
-"""Regresión de los dos pasos del menú: solo una ruta con escala real."""
+"""Desktop regression: existing SPR/ACT only, with an automatic local filter."""
 import sys
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,166 +9,126 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 import gui
 
 
-class TemplateMenuTests(unittest.TestCase):
-    def make_app(self, root):
+class ExistingMenuTests(unittest.TestCase):
+    def make_app(self,root):
         app=gui.App.__new__(gui.App)
-        spr=root/"Poke_017_Roucoups.spr"; act=spr.with_suffix(".act")
+        spr=root/"Original_Lantern.spr";act=spr.with_suffix(".act")
         app.items=[("id",spr,act)]
         app.tree=Mock();app.tree.selection.return_value=["id"]
-        app.choose_operation=Mock(return_value="template")
-        app.choose_template_for_mob=Mock(return_value={"pair":(Path("creamy.spr"),Path("creamy.act"))})
+        app.choose_operation=Mock(return_value="enhance")
         app.real_size_settings=Mock(return_value={"sizes":{spr.stem:{"height_cm":110}},
                                                 "calibration":{"test":True}})
-        app.q=Mock();app._log=Mock()
+        app.q=Mock();app._log=Mock();app.busy=False
         app.start=lambda text,job:job()
         return app,spr,act
 
-    def test_import_folder_requires_confirmation_and_targets_input_pairs(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            app,spr,act=self.make_app(root)
-            app.busy=False
-            with patch.object(gui,"ROOT",root), \
-                 patch.object(gui.filedialog,"askdirectory",return_value=str(root)), \
-                 patch.object(gui.messagebox,"askyesno",return_value=False), \
-                 patch.object(gui,"import_reference_folder") as register:
-                app.import_image_folder()
-                register.assert_not_called()
-            with patch.object(gui,"ROOT",root), \
-                 patch.object(gui.filedialog,"askdirectory",return_value=str(root)), \
-                 patch.object(gui.messagebox,"askyesno",return_value=True), \
-                 patch.object(gui,"import_reference_folder") as register:
-                app.import_image_folder()
-                register.assert_called_once()
-                self.assertEqual(register.call_args.args,([spr.stem],root,str(root),True))
-
-    def test_individual_template_menu_uses_combined_size_pipeline(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            app,spr,act=self.make_app(root)
-            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
-                 patch.object(gui,"process_template_at_real_size") as generate:
-                app.one()
-            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
-            generate.assert_called_once()
-            self.assertEqual(generate.call_args.args[:5],(spr,act,root,{"height_cm":110},{"test":True}))
-            self.assertEqual(generate.call_args.kwargs["generation_mode"],"illustrated")
-            self.assertTrue(generate.call_args.kwargs["online_guidance"])
-            self.assertEqual(generate.call_args.kwargs["variant"],0)
-
-    def test_batch_menu_uses_combined_pipeline_without_submenu(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            app,spr,act=self.make_app(root)
-            out=root/"RESULTADOS";out.mkdir()
-            (out/spr.name).touch()
-            self.write_report(root,spr.stem,17)
-            app.choose_design_variant=Mock(side_effect=AssertionError("Un lote no debe preguntar por variantes"))
-            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
-                 patch.object(gui,"discover_official_templates",return_value=[]), \
-                 patch.object(gui,"load_profiles",return_value={}), \
-                 patch.object(gui,"select_mob_template",return_value={"pair":(Path("creamy.spr"),Path("creamy.act"))}), \
-                 patch.object(gui.messagebox,"askyesno",return_value=True), \
-                 patch.object(gui,"process_template_batch") as generate:
-                app.all()
-            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
-            generate.assert_called_once()
-            self.assertEqual(generate.call_args.args[:2],([(spr,act)],root))
-            self.assertEqual(generate.call_args.kwargs["size_settings"]["sizes"][spr.stem]["height_cm"],110)
-            self.assertEqual(generate.call_args.kwargs["generation_mode"],"illustrated")
-            self.assertTrue(generate.call_args.kwargs["online_guidance"])
-            self.assertEqual(generate.call_args.kwargs["variant"],0)
-            app.choose_design_variant.assert_not_called()
-
-    def run_dialog(self,method,args,label,expected_labels):
+    def test_single_main_view_no_creation_tabs(self):
         app=gui.App.__new__(gui.App)
-        app.root=Mock()
-        app.lab=Mock(return_value=Mock())
-        commands={}
-        def make_button(parent,text,command,*args,**kwargs):
-            commands[text]=command
-            return Mock()
-        app.btn=make_button
-        win=Mock()
-        win.wait_window.side_effect=lambda:commands[label]()
-        class Var:
-            def __init__(self,value):self.value=value
-            def set(self,value):self.value=value
-            def get(self):return self.value
-        with patch.object(gui.tk,"Toplevel",return_value=win), \
-             patch.object(gui.tk,"StringVar",Var), \
-             patch.object(gui.tk,"Frame"), \
-             patch.object(gui.tk,"Button",side_effect=make_button), \
-             patch.object(gui.tk,"Spinbox") as spin, \
-             patch.object(gui.tk,"Checkbutton") as check:
-            value=getattr(app,method)(*args)
-        self.assertEqual(list(commands),expected_labels)
-        spin.assert_not_called()
-        check.assert_not_called()
-        return value
+        app.root=Mock();app.btn=Mock();app.lab=Mock()
+        app._load_brand_logo_async=Mock();app.existing_ui=Mock()
+        with patch.object(gui.tk,"Frame"),patch.object(gui.tk,"Label"), \
+             patch.object(gui.tk,"Text"),patch.object(gui.ttk,"Panedwindow"), \
+             patch.object(gui.ttk,"Scrollbar"),patch.object(gui.ttk,"Progressbar"), \
+             patch.object(gui.ttk,"Notebook") as notebook:
+            app.ui()
+        notebook.assert_not_called()
+        app.existing_ui.assert_called_once()
+        self.assertFalse(hasattr(app,"new_ui"))
+        self.assertFalse(hasattr(app,"image_ui"))
 
     def test_operation_dialog_has_three_choices_and_cancel(self):
         actions=[("ESCALADO 2X","2x"),("TAMAÑO REAL","real"),
-                 ("NUEVO DESDE PLANTILLA","template"),("Cancelar","")]
+                 ("MEJORA GRÁFICA A TAMAÑO REAL","enhance"),("Cancelar","")]
         for label,expected in actions:
             with self.subTest(label=label):
-                self.assertEqual(self.run_dialog("choose_operation",(),label,[a[0] for a in actions]),expected)
+                app=gui.App.__new__(gui.App);app.root=Mock();app.lab=Mock()
+                commands={}
+                def make_button(parent,text,command,*args,**kwargs):
+                    commands[text]=command
+                    return Mock()
+                app.btn=make_button
+                win=Mock();win.wait_window.side_effect=lambda:commands[label]()
+                class Var:
+                    def __init__(self,value):self.value=value
+                    def set(self,value):self.value=value
+                    def get(self):return self.value
+                with patch.object(gui.tk,"Toplevel",return_value=win), \
+                     patch.object(gui.tk,"StringVar",Var),patch.object(gui.tk,"Frame"), \
+                     patch.object(gui.tk,"Button",side_effect=make_button):
+                    self.assertEqual(app.choose_operation(),expected)
+                self.assertEqual(list(commands),[a[0] for a in actions])
 
-    def test_alternative_dialog_hides_variant_number_and_handles_wraparound(self):
-        actions=[("GENERAR DISEÑO ALTERNATIVO",0),("REPETIR DISEÑO",999999),("Cancelar",None)]
-        for label,expected in actions:
-            with self.subTest(label=label):
-                self.assertEqual(self.run_dialog("choose_design_variant",("mob",999999),label,[a[0] for a in actions]),expected)
-
-    def write_report(self,root,name,variant,valid=True,folder="PLANTILLA",output_name=None):
-        report=root/"PROYECTOS"/name/folder/"EJECUCIONES"/str(variant)/"PROCESAMIENTO_PROCEDURAL.json"
-        report.parent.mkdir(parents=True,exist_ok=True)
-        report.write_text(json.dumps({"output_spr":str(root/"RESULTADOS"/f"{output_name or name}.spr"),
-                                      "procedural_design":{"variant":variant},
-                                      "output_integrity":{"valid":valid}}),encoding="utf-8")
-        return report
-
-    def test_individual_search_never_asks_for_procedural_variant(self):
-        for proceed in (True,False):
-            with self.subTest(proceed=proceed),tempfile.TemporaryDirectory() as tmp:
-                root=Path(tmp)
-                app,spr,act=self.make_app(root)
-                out=root/"RESULTADOS";out.mkdir();(out/spr.name).touch()
-                self.write_report(root,spr.stem,7)
-                with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",out), \
-                     patch.object(gui.messagebox,"askyesno",return_value=proceed), \
-                     patch.object(app,"choose_design_variant",side_effect=AssertionError("no procedural fallback")) as prompt, \
-                     patch.object(gui,"process_template_at_real_size") as generate:
-                    app.one()
-                prompt.assert_not_called()
-                if proceed:
-                    generate.assert_called_once()
-                    self.assertEqual(generate.call_args.kwargs["generation_mode"],"illustrated")
-                    self.assertTrue(generate.call_args.kwargs["overwrite"])
-                else:generate.assert_not_called()
-
-    def test_batch_reference_action_stays_available_in_image_tab(self):
+    def test_individual_automatic_enhancement_uses_local_height(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            app,spr,act=self.make_app(root)
+            root=Path(tmp);app,spr,act=self.make_app(root)
             with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
-                 patch.object(gui,"discover_official_templates",return_value=[]), \
-                 patch.object(gui,"load_profiles",return_value={}), \
-                 patch.object(gui,"select_mob_template",return_value={"pair":(Path("creamy.spr"),Path("creamy.act"))}), \
                  patch.object(gui.messagebox,"askyesno",return_value=True), \
-                 patch.object(gui,"process_template_batch") as generate:
-                app.generate_reference_batch()
-            app.choose_operation.assert_not_called()
-            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=False)
-            generate.assert_called_once()
-            self.assertEqual(generate.call_args.kwargs["generation_mode"],"references")
-            self.assertFalse(generate.call_args.kwargs["online_guidance"])
-            self.assertEqual(generate.call_args.kwargs["variant"],0)
+                 patch.object(gui,"enhance_original_pair") as enhance:
+                app.one()
+            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
+            enhance.assert_called_once()
+            self.assertEqual(enhance.call_args.args,(spr,act,root,{"height_cm":110},{"test":True}))
+            self.assertEqual(enhance.call_args.kwargs["method"],"auto")
+            self.assertTrue(enhance.call_args.kwargs["original_confirmed"])
+            self.assertFalse(enhance.call_args.kwargs["overwrite"])
 
-    def test_real_and_2x_routes_keep_original_generation(self):
+    def test_individual_confirmation_and_overwrite_cancellation(self):
+        for answers in ([False],[True,False],[True,True]):
+            with self.subTest(answers=answers),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);app,spr,act=self.make_app(root)
+                out=root/"RESULTADOS";out.mkdir();(out/spr.name).touch()
+                with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",out), \
+                     patch.object(gui.messagebox,"askyesno",side_effect=answers), \
+                     patch.object(gui,"enhance_original_pair") as enhance:
+                    app.one()
+                if answers==[True,True]:
+                    enhance.assert_called_once()
+                    self.assertTrue(enhance.call_args.kwargs["overwrite"])
+                else:enhance.assert_not_called()
+
+    def test_known_game_design_not_eligible_for_enhancement(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            app,spr,act=self.make_app(root)
+            root=Path(tmp);app,spr,act=self.make_app(root)
+            known=root/"Poke_001_Bulbizarre.spr"
+            app.items=[("id",known,known.with_suffix(".act"))]
+            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
+                 patch.object(gui.messagebox,"showwarning") as warn, \
+                 patch.object(gui,"enhance_original_pair") as enhance:
+                app.one()
+            warn.assert_called_once();enhance.assert_not_called()
+            app.real_size_settings.assert_not_called()
+
+    def test_batch_same_filter_skips_noneligible_and_missing_before_height(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);app,spr,act=self.make_app(root)
+            known=root/"Poke_001_Bulbizarre.spr";missing=root/"Incomplete.spr"
+            app.items+=[("known",known,known.with_suffix(".act")),("missing",missing,None)]
+            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
+                 patch.object(gui.messagebox,"askyesno",return_value=True), \
+                 patch.object(gui,"enhance_original_batch") as enhance:
+                app.all()
+            app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=True)
+            enhance.assert_called_once()
+            self.assertEqual(enhance.call_args.args[:2],([(spr,act),(known,known.with_suffix(".act")),(missing,None)],root))
+            self.assertEqual(enhance.call_args.kwargs["method"],"auto")
+            self.assertTrue(enhance.call_args.kwargs["original_confirmed"])
+
+    def test_batch_without_eligible_does_not_prompt_for_confirmation_or_height(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);app,_,_=self.make_app(root)
+            known=root/"Poke_001_Bulbizarre.spr"
+            app.items=[("id",known,known.with_suffix(".act"))]
+            with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"), \
+                 patch.object(gui.messagebox,"askyesno") as ask, \
+                 patch.object(gui,"enhance_original_batch") as enhance:
+                app.all()
+            app.real_size_settings.assert_not_called();ask.assert_not_called()
+            enhance.assert_called_once()
+            self.assertFalse(enhance.call_args.kwargs["original_confirmed"])
+
+    def test_real_and_2x_routes_keep_scaling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);app,spr,act=self.make_app(root)
             app.process_with_diagnostics=Mock()
             app.choose_operation.return_value="2x"
             with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",root/"RESULTADOS"):
@@ -182,32 +141,6 @@ class TemplateMenuTests(unittest.TestCase):
                 app.one()
             scale.assert_called_once()
             app.real_size_settings.assert_called_once_with([spr.stem],force_refresh=False,offline=False)
-            app.choose_template_for_mob.assert_not_called()
-
-    def test_create_new_alternative_and_reference_modes(self):
-        for mode,expected in (("procedural",5),("illustrated",0),("references",0)):
-            with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
-                root=Path(tmp)
-                app,spr,act=self.make_app(root)
-                name=spr.stem
-                app.name=Mock();app.name.get.return_value=name
-                app.new_mode=Mock();app.new_mode.get.return_value=mode
-                app.new_refresh=Mock();app.new_refresh.get.return_value=True
-                out=root/"RESULTADOS";out.mkdir()
-                (out/f"{name}_NEW.spr").touch()
-                self.write_report(root,name,4,folder="PREPARACION",output_name=name+"_NEW")
-                with patch.object(gui,"ROOT",root),patch.object(gui,"OUT_DIR",out), \
-                     patch.object(gui.messagebox,"askyesnocancel",return_value=True), \
-                     patch.object(app,"choose_design_variant",return_value=5) as alternative, \
-                     patch.object(gui,"process_new_mob") as generate:
-                    app.create_new()
-                generate.assert_called_once()
-                self.assertEqual(generate.call_args.kwargs["generation_mode"],mode)
-                self.assertEqual(generate.call_args.kwargs["online_guidance"],mode!="references")
-                self.assertEqual(generate.call_args.kwargs["variant"],expected)
-                self.assertEqual(generate.call_args.kwargs["force_refresh"],mode!="procedural")
-                if mode=="procedural":alternative.assert_called_once_with(name,4,replace_output=True)
-                else:alternative.assert_not_called()
 
 if __name__=="__main__":
     unittest.main()
