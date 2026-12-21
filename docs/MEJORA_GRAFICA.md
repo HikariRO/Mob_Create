@@ -1,8 +1,16 @@
-# Preparación gráfica automática (6.30.0)
+# Preparación gráfica automática (6.31.0)
 
 La opción independiente MEJORA GRÁFICA de 6.28.0 se elimina del menú. El flujo único es **MOB / NPC EXISTENTE → PROCESAR SPR/ACT SELECCIONADO / TODOS → NUEVO DESDE PLANTILLA**. **CREAR DESDE CERO** por nombre y **CREAR DESDE IMAGEN** con material propio elegible usan el mismo motor. Se elige automáticamente la plantilla compatible, se identifica el nombre y sus alias, se busca una referencia original reutilizable o se usa la importada, se prepara la figura, se genera el rig local, se compacta el banco SPR y se calibra el ACT. No se recrean personajes de juegos conocidos: se identifican a efectos de catálogo y quedan pendientes sin sustituir sus archivos.
 
 El filtro adaptativo Scale2x sustituye la antigua ampliación por vecino más próximo de las ilustraciones de hasta 64 px. Mantiene alfa y colores originales; las referencias con resolución suficiente pasan directamente al rig. No se amplía de nuevo el SPR compactado. No requiere IA ni consume cuotas de IA; la búsqueda puede requerir conexión y los servidores pueden fallar. La preparación gráfica no inventa detalles ni perspectivas observadas: una sola ilustración produce vistas 2D aproximadas.
+
+## Recuperación selectiva del motor clásico (6.31.0)
+
+El motor anterior preparaba cada figura a partir de sus píxeles y muestreaba la textura del personaje por vecino más próximo durante el retargeting. Se recupera este último método para pixel art original de alfa binario, hasta 64 colores visibles y hasta 128 px de lado. Las figuras con antialias o más colores usan interpolación cúbica en interior opaco y lineal en bordes transparentes; la máscara alfa conserva el muestreo lineal. La clasificación es heurística y se registra en el informe. Ambas rutas utilizan las transformaciones y el punto de apoyo del rig actual, no el flujo óptico antiguo de la plantilla ni sus píxeles.
+
+El límite de preparación pasa de 104 a 128 px por lado (como en el antiguo retargeting). No se obliga a las referencias pequeñas a crecer hasta ese límite. La primera pose de reposo visible sin animación etiquetada se conserva directamente en la dirección observada; las vistas no observadas siguen siendo aproximaciones. Con animación etiquetada se mantiene la política de 6.30. Los colores y alfa binario del pixel art se preservan durante el muestreo; el SPR indexado final sigue sujeto a su paleta compartida de 255 colores opacos.
+
+El número de celdas, las acciones, fotogramas, tiempos y calibración no cambian de política. Una celda de mayor resolución puede ocupar más bytes, aunque la compresión y deduplicación se conservan. ACT 2.3 sigue siendo una entrada compatible: el nuevo par generado utiliza ACT 2.5 con los conteos e intervalos heredados. La calidad visual debe comprobarse en el cliente; el método no reconstruye vistas ocultas. La búsqueda y el acceso a material reutilizable no cambian.
 
 ## Calidad de la referencia y textura (6.30.0)
 

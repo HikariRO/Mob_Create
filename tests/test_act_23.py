@@ -85,6 +85,28 @@ class Act23Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure_visible_height(idx,rgb,data,info)
 
+    def test_original_illustration_can_use_act23_template(self):
+        from PIL import ImageDraw
+        from bulk_processor import process_image_mob
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);spr,act,_,_=make_pair(root,anchored=True,rotation=0)
+            original=(spr.read_bytes(),act.read_bytes())
+            image=Image.new("RGBA",(110,105));d=ImageDraw.Draw(image)
+            d.rounded_rectangle((13,12,95,96),radius=18,fill=(45,110,150,255))
+            d.rectangle((35,38,72,48),fill=(240,180,60,255))
+            path=root/"original.png";image.save(path)
+            result=process_image_mob("Original lantern beast",root,str(path),"pc",True,
+                    {"height_cm":30},load_real_size_calibration(ROOT),(spr,act),
+                    classification={"archetype":"floating"})
+            self.assertTrue(result["output_integrity"]["valid"])
+            self.assertEqual((result["act_actions"],result["act_frames"]),(2,2))
+            self.assertEqual(result["indexed_sprites"],1)
+            self.assertTrue(result["template_structure"]["intervals_preserved"])
+            self.assertAlmostEqual(result["scaling"]["actual_visible_height_px"],22,delta=2)
+            self.assertEqual((spr.read_bytes(),act.read_bytes()),original)
+            _,info=parse_act(result["output_act"])
+            self.assertEqual(info["version"],0x0205)
+
     def test_transparent_palette_slot_never_competes_with_black(self):
         # El primer color opaco es brillante; negro está en la segunda entrada.
         palette=bytes((0,0,0,0,255,255,0,255,0,0,0,255))+bytes((255,0,0,255))*253

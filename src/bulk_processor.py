@@ -27,7 +27,7 @@ from processing_report import summarize_results
 from visual_references import search_visual_references, import_visual_reference, MissingVisualReference, _catalogue_identity, own_reference_by_name, name_variants
 from procedural_creatures import make_design, infer_archetype, ProceduralFrames
 from visual_profile import VisualProfile, TONES, analyze_visual_pair, analyze_isolated_image
-from illustration_rig import IllustrationFrames, IllustrationUnavailable
+from illustration_rig import IllustrationFrames, IllustrationUnavailable, MAX_REFERENCE_SIDE, texture_mode
 from size_scaler import scale_pair_to_real_height, calibrated_visual_height
 from graphic_enhancer import prepare_illustration
 
@@ -821,13 +821,18 @@ def _prepare_visual_pose(refs, destination, progress=None):
         raise RuntimeError("No hay una figura aislada utilizable. Importa una imagen del personaje con fondo transparente o plano y permiso de adaptación.")
     _,image,record,frame_index,source_count,sampled_count,observed_group,observed=max(candidates,key=lambda item:item[0])
     original_dimensions=list(image.size)
+    mode=texture_mode(image)
     image,graphic_preparation=prepare_illustration(image)
-    # Una sola reducción al límite del rig en vez de 512 -> 112 -> 104.
-    image.thumbnail((104,104),Image.Resampling.LANCZOS)
+    # El motor anterior admitía texturas de hasta 128 px. Conservar ese
+    # detalle sin forzar ampliación ni aumentar el presupuesto de celdas.
+    sampling=Image.Resampling.NEAREST if mode=="pixel_art" else Image.Resampling.LANCZOS
+    image.thumbnail((MAX_REFERENCE_SIDE,MAX_REFERENCE_SIDE),sampling)
+    graphic_preparation["texture_mode"]=mode
+    graphic_preparation["texture_side_limit"]=MAX_REFERENCE_SIDE
     graphic_preparation["final_reference_dimensions"]=list(image.size)
     graphic_preparation.update(selected_source_frame=frame_index,source_frames=source_count,
                                sampled_source_frames=sampled_count,
-                               texture_sampling="single_pass_premultiplied_rgba")
+                               texture_sampling="adaptive_single_pass_premultiplied_rgba")
     graphic_preparation["label"]+=" · figura completa y textura de una sola pasada"
     folder=Path(destination)/"idle"/str(record.get("direction",0))
     folder.mkdir(parents=True,exist_ok=True)
@@ -844,10 +849,10 @@ def _prepare_visual_pose(refs, destination, progress=None):
         for i in chosen:
             source_index,pose=observed[i]
             w,h=max(1,round(pose.width*ratio)),max(1,round(pose.height*ratio))
-            if max(w,h)>104:continue
+            if max(w,h)>MAX_REFERENCE_SIDE:continue
             if pose.size!=(w,h):
                 pose,_=prepare_illustration(pose)
-                if pose.size!=(w,h):pose=pose.resize((w,h),Image.Resampling.LANCZOS)
+                if pose.size!=(w,h):pose=pose.resize((w,h),sampling)
             path=native_folder/f"frame_{source_index:04d}.png"
             pose.save(path);poses.append(str(path))
         if len(poses)>1:
@@ -892,7 +897,7 @@ def _process_from_references(name, root, output_suffix, project_folder, progress
             native=int(prepared["native_direction_slots"][0])%8
             path=source/"idle"/str(prepared["native_direction_slots"][0])/"base.png"
             with Image.open(path) as image:
-                frames=IllustrationFrames(image.convert("RGBA"),kind,native,selected_pair[1],native_animation=prepared.get("native_animation"))
+                frames=IllustrationFrames(image.convert("RGBA"),kind,native,selected_pair[1],native_animation=prepared.get("native_animation"),texture=prepared["graphic_preparation"]["texture_mode"])
             break
         except (OSError,ValueError,TypeError,RuntimeError) as exc:
             candidates.remove(prepared["selected_reference"])

@@ -21,7 +21,41 @@ from procedural_creatures import Pose, _pose
 
 CANVAS = (224,224)
 ANCHOR = (112,164)
-ENGINE = "illustration_soft_rig_v2_single_resample"
+ENGINE = "illustration_soft_rig_v3_adaptive_texture"
+# Recuperar el límite de textura del motor antiguo sin aumentar celdas ACT/SPR.
+MAX_REFERENCE_SIDE = 128
+
+
+def texture_mode(image):
+    """Distinguir pixel art de una ilustración antialias; heurística conservadora."""
+    rgba=np.asarray(image.convert("RGBA"))
+    alpha=rgba[:,:,3]
+    visible=alpha>0
+    if not visible.any():
+        return "illustration"
+    # Una ilustración antialias o con muchos matices necesita interpolación.
+    if np.any((alpha>0)&(alpha<255)):
+        return "illustration"
+    colors=np.unique(rgba[visible,:3],axis=0)
+    return "pixel_art" if len(colors)<=64 and max(image.size)<=128 else "illustration"
+
+
+def sample_texture(raw,mx,my,mode):
+    """Recuperar el muestreo exacto del motor clásico para pixel art.
+
+    En ilustraciones, usar cúbico solo en interior opaco y lineal en
+    transparencia. Ambos muestrean la textura original, no dos remuestreos
+    consecutivos; el alpha lineal evita halos de la interpolación cúbica.
+    """
+    if mode=="pixel_art":
+        return cv2.remap(raw,mx,my,cv2.INTER_NEAREST,borderMode=cv2.BORDER_CONSTANT)
+    linear=cv2.remap(raw,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
+    cubic=cv2.remap(raw,mx,my,cv2.INTER_CUBIC,borderMode=cv2.BORDER_CONSTANT)
+    mask=(linear[:,:,3]>=.999)&(cubic[:,:,3]>=.999)
+    # Acotar los lóbulos de la interpolación al rango válido premultiplicado.
+    color=np.clip(cubic[:,:,:3],0,linear[:,:,3:4])
+    linear[:,:,:3]=np.where(mask[:,:,None],color,linear[:,:,:3])
+    return linear
 
 
 
@@ -91,7 +125,7 @@ def _smoothstep(a):
 
 class IllustrationRig:
     """Anclajes y pesos estimados en la silueta, no reconocimiento anatómico."""
-    def __init__(self,image,kind,native_direction=0):
+    def __init__(self,image,kind,native_direction=0,texture=None):
         self.kind=kind
         self.native_direction=int(native_direction)%8
         image=image.convert("RGBA")
@@ -101,7 +135,9 @@ class IllustrationRig:
         image=image.crop(bbox)
         if min(image.size)<4:
             raise ValueError("La figura es demasiado pequeña para sugerir articulaciones.")
-        image.thumbnail((104,104),Image.Resampling.LANCZOS)
+        self.texture_mode=texture or texture_mode(image)
+        image.thumbnail((MAX_REFERENCE_SIDE,MAX_REFERENCE_SIDE),
+                        Image.Resampling.NEAREST if self.texture_mode=="pixel_art" else Image.Resampling.LANCZOS)
         w,h=image.size
         self.design_size=(w,h)
         self.bottom=ANCHOR[1]-(12 if kind in {"flying","floating"} else 0)
@@ -173,8 +209,9 @@ class IllustrationRig:
                 "parts":[{"name":j.name,"role":j.role,"pivot":list(j.pivot),
                           "tip":list(j.tip),"support_px":j.support_px} for j in self.joints],
                 "body": "zona central no deformada por articulaciones",
-                "texture_sampling":"single_pass_premultiplied_rgba",
-                "texture_detail":"bounded_interior_contrast",
+                "texture_sampling":"adaptive_single_pass_premultiplied_rgba",
+                "texture_mode":self.texture_mode,
+                "texture_detail":"original_colors" if self.texture_mode=="pixel_art" else "cubic_opaque_linear_edges",
                 "confidence":"heuristic" if len(self.joints)>=2 else "body_only",
                 "native_directions":[self.native_direction],
                 "approximate_directions":[d for d in range(8) if d!=self.native_direction],
@@ -220,6 +257,9 @@ class IllustrationRig:
         pose=pose or Pose()
         if not 0<=direction<8:
             raise ValueError("Dirección fuera del rango 0–7.")
+        # La pose de referencia se conserva literalmente, sin remuestreo.
+        if direction==self.native_direction and pose==Pose():
+            return self.base.copy()
         rel=(direction-self.native_direction)%8
         # Perspectivas no observadas: solamente espejo/compresión horizontal.
         sx=(1,.92,.79,.87,1,.87,.79,.92)[rel]
@@ -240,11 +280,11 @@ class IllustrationRig:
         base_x=(inv[0,0]*self.xx+inv[0,1]*self.yy+inv[0,2]).astype(np.float32)
         base_y=(inv[1,0]*self.xx+inv[1,1]*self.yy+inv[1,2]).astype(np.float32)
         mx,my=self._skin_maps(pose,base_x,base_y)
-        warped=cv2.remap(self.raw,mx,my,cv2.INTER_LINEAR,borderMode=cv2.BORDER_CONSTANT)
+        warped=sample_texture(self.raw,mx,my,self.texture_mode)
         alpha=np.clip(warped[:,:,3],0,1)
         rgb=np.divide(warped[:,:,:3],alpha[:,:,None],out=np.zeros_like(warped[:,:,:3]),
                       where=alpha[:,:,None]>1e-5)
-        if direction!=self.native_direction or pose!=Pose():
+        if self.texture_mode!="pixel_art":
             rgb=restore_interior_detail(np.clip(rgb,0,1),alpha)
         rgba=np.dstack((np.clip(rgb,0,1),alpha))
         image=Image.fromarray(np.round(rgba*255).astype(np.uint8))
@@ -274,9 +314,13 @@ class IllustrationRig:
 
 class IllustrationFrames:
     """Ofrece cada frame ACT, usando poses locales cuantizadas y offsets."""
-    def __init__(self,image,kind,native_direction,template_act,native_animation=None):
-        self.rig=IllustrationRig(image,kind,native_direction)
-        _,info=parse_act(Path(template_act))
+    def __init__(self,image,kind,native_direction,template_act,native_animation=None,texture=None):
+        self.rig=IllustrationRig(image,kind,native_direction,texture=texture)
+        data,info=parse_act(Path(template_act))
+        self.first_visible={}
+        for frame in info["frames"]:
+            if any(int.from_bytes(data[off+8:off+12],"little",signed=True)>=0 for off in frame["layers"]):
+                self.first_visible.setdefault(frame["action"],frame["frame"])
         self.counts=Counter(frame["action"] for frame in info["frames"])
         self.actions=info["actions"]
         self.cache={}
@@ -288,7 +332,7 @@ class IllustrationFrames:
                 for path in native_animation["frames"]:
                     with Image.open(path) as opened:
                         im=opened.convert("RGBA")
-                    if im.width>104 or im.height>104 or not im.getchannel("A").getbbox():continue
+                    if max(im.size)>MAX_REFERENCE_SIDE or not im.getchannel("A").getbbox():continue
                     canvas=Image.new("RGBA",CANVAS)
                     canvas.alpha_composite(im,(ANCHOR[0]-im.width//2,self.rig.bottom-im.height))
                     self.observed.append(canvas)
@@ -311,6 +355,10 @@ class IllustrationFrames:
             key=("observed",index)
             if key not in self.cache:self.cache[key]=self.observed[index]
         else:
+            # Recuperar una pose de reposo fiel antes de animar. El selector
+            # de banco conserva el primer reposo de cada dirección.
+            if group==0 and pos==self.first_visible.get(action,0):
+                pose=Pose()
             key=(direction,pose)
             if key not in self.cache:
                 self.cache[key]=self.rig.render(direction,pose)

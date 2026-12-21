@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
-from illustration_rig import IllustrationRig, IllustrationFrames, Pose, restore_interior_detail
+from illustration_rig import IllustrationRig, IllustrationFrames, Pose, restore_interior_detail, texture_mode, sample_texture, MAX_REFERENCE_SIDE
 from bulk_processor import process_template_at_real_size, process_template_batch, discover_official_templates, AutomaticIllustrations, _prepare_visual_pose, process_image_mob
 from mob_profiles import load_profiles
 from size_scaler import load_real_size_calibration, calibrated_visual_height
@@ -31,6 +31,55 @@ def original_art(path):
 
 
 class IllustrationTests(unittest.TestCase):
+    def test_recovered_pixel_texture_uses_only_original_colors(self):
+        import numpy as np
+        import cv2
+        image=Image.new("RGBA",(48,48));d=ImageDraw.Draw(image)
+        d.rounded_rectangle((7,8,40,39),radius=6,fill=(38,88,115,255))
+        d.rectangle((19,15,22,32),fill=(234,187,86,255))
+        d.rectangle((26,20,29,25),fill=(12,15,20,255))
+        self.assertEqual(texture_mode(image),"pixel_art")
+        rig=IllustrationRig(image,"floating",0)
+        source_colors=set(rig.base.getdata())
+        for direction in range(8):
+            pose=rig.render(direction,Pose(step=.7,flap=.8,strike=.6))
+            self.assertTrue(set(pose.getdata())<=source_colors)
+        # Compare with previous bilinear sampler on the same subpixel grid.
+        mx=(rig.xx+.45).astype(np.float32);my=(rig.yy+.35).astype(np.float32)
+        old=cv2.remap(rig.raw,mx,my,cv2.INTER_LINEAR)
+        new=sample_texture(rig.raw,mx,my,"pixel_art")
+        self.assertTrue(np.any((old[:,:,3]>0)&(old[:,:,3]<1)))
+        self.assertFalse(np.any((new[:,:,3]>0)&(new[:,:,3]<1)))
+
+    def test_detailed_reference_and_neutral_pose_keep_original_appearance(self):
+        import numpy as np
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);path=root/"original.png"
+            # Original high resolution gradient and antialiased edge.
+            im=Image.new("RGBA",(240,220));d=ImageDraw.Draw(im)
+            d.ellipse((18,10,221,210),fill=(65,125,155,255))
+            for x in range(30,211):
+                d.line((x,85,x,145),fill=(x,158,220-x//2,255))
+            im=im.resize((239,219),Image.Resampling.LANCZOS)
+            im.save(path)
+            refs=import_visual_reference("Original gradient creature",root,str(path),"pc",True)
+            prep=_prepare_visual_pose(refs,root/"prepared")
+            self.assertEqual(prep["graphic_preparation"]["texture_mode"],"illustration")
+            self.assertEqual(max(prep["prepared_dimensions"]),MAX_REFERENCE_SIDE)
+            pair=tuple(ROOT/"PLANTILLAS_MOB"/("cramp"+ext) for ext in (".spr",".act"))
+            with Image.open(root/"prepared"/"idle"/"0"/"base.png") as original:
+                provider=IllustrationFrames(original,"quadruped",0,pair[1],texture="illustration")
+            first,_,_=provider({"action":0,"frame":0})
+            self.assertEqual(first.tobytes(),provider.rig.base.tobytes())
+            self.assertNotEqual(first.tobytes(),provider({"action":8,"frame":1})[0].tobytes())
+            # No halo ni pérdida de alfa por el nuevo muestreo interior.
+            rig=provider.rig;mx=(rig.xx+.43).astype(np.float32);my=(rig.yy+.51).astype(np.float32)
+            import cv2
+            old=cv2.remap(rig.raw,mx,my,cv2.INTER_LINEAR)
+            new=sample_texture(rig.raw,mx,my,"illustration")
+            np.testing.assert_array_equal(new[:,:,3],old[:,:,3])
+            self.assertTrue(np.all(new[:,:,:3]<=new[:,:,3:4]+1e-6))
+
     def test_interior_detail_preserves_opacity_and_bounds(self):
         import numpy as np
         import cv2

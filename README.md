@@ -1,6 +1,13 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.31.0
+
+- Recuperación selectiva de la preparación gráfica clásica (motor anterior a 6.21): muestreo por vecino más próximo en pixel art original y límite de textura de 128 px, combinado con el rig actual y el remuestreo premultiplicado cúbico en interiores opacos de ilustraciones detalladas. Elección automática, sin nueva opción de menú.
+- El primer reposo visible conserva la pose base sin deformación; si existe una animación original etiquetada, se respetan sus poses en el gesto y dirección correspondientes. Se conservan los colores del pixel art en el rig, antes de la cuantización indexada.
+- La mayor resolución de trabajo solo se usa cuando la fuente la aporta; puede aumentar los bytes por celda, pero no el presupuesto SPR, fotogramas ACT, intervalos ni altura visible calibrada. Se mantiene la lectura ACT 2.3 con/sin anclajes y la exportación ACT 2.5 del constructor de plantillas.
+- Aplicado a las tres rutas de ilustraciones propias/reutilizables. La identificación por nombre, autorización, caché y tratamiento de referencias pendientes se mantienen. No requiere IA ni dependencia nueva. Ver [MEJORA_GRAFICA.md](docs/MEJORA_GRAFICA.md).
+
 ### 6.30.0
 
 - Mejora del motor ilustrado de diseños originales: reutilización acotada de poses observadas en una animación original con gesto explícito (solo su acción y dirección), selección de la figura completa entre hasta 24 poses de una referencia animada, preparación al límite de resolución en una sola reducción, deformación y proyección combinadas en un único muestreo premultiplicado y recuperación conservadora de contraste interior (sin modificar alfa ni añadir colores fuera del rango local).
