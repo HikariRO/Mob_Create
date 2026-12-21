@@ -63,6 +63,7 @@ def summarize_results(results, errors, total, pending_references=None):
         "graphics_enhanced": sum(bool(item.get("graphics")) or ((item.get("graphic_preparation") or {}).get("method")=="scale2x") for item in results),
         "hd_reference_used": sum((item.get("graphics") or {}).get("reference_status")=="used" for item in results),
         "hd_reference_missing": sum((item.get("graphics") or {}).get("reference_status")=="not_found" for item in results),
+        "local_ai_used": sum((item.get("graphics") or {}).get("local_ai",{}).get("status")=="used" for item in results),
         "illustration_used": sum(bool(item.get("illustration_rig")) for item in results),
         "illustration_fallback": sum(bool(item.get("illustration_search")) and not item["illustration_search"].get("used") for item in results),
         "web_guidance_used": web.count("used"),
@@ -86,7 +87,9 @@ def format_batch_summary(report):
     if info["graphics_enhanced"]:
         parts.append(f"{info['graphics_enhanced']} con mejora gráfica local")
     if info["hd_reference_used"] or info["hd_reference_missing"]:
-        parts.append(f"{info['hd_reference_used']} con referencia HD; {info['hd_reference_missing']} sin referencia HD (solo filtros)")
+        parts.append(f"{info['hd_reference_used']} con referencia HD; {info['hd_reference_missing']} sin referencia HD")
+    if info["hd_reference_missing"]:
+        parts.append(f"{info['local_ai_used']} con IA local; {info['hd_reference_missing']-info['local_ai_used']} solo filtros")
     if info["illustration_used"] or info["illustration_fallback"]:
         parts.append(f"{info['illustration_used']} con ilustración articulada y {info['illustration_fallback']} con diseño original alternativo")
     if info["web_guidance_used"] or info["web_guidance_fallback"]:
@@ -128,7 +131,10 @@ def item_summary(item):
         parts.append(f"{item['act_frames']} frames")
     status=(item.get("graphics") or {}).get("reference_status")
     if status=="used":parts.append("REFERENCIA HD")
-    elif status=="not_found":parts.append("SOLO FILTROS · sin HD")
+    elif status=="not_found":
+        ai=(item.get("graphics") or {}).get("local_ai") or {}
+        if ai.get("status")=="used":parts.append(f"IA LOCAL · {ai.get('model')} · {ai.get('backend')}")
+        else:parts.append("SOLO FILTROS · sin HD")
     parts.append(LABELS[result_status(item)])
     return parts[0] + ": " + " · ".join(parts[1:])
 
@@ -188,7 +194,17 @@ def item_report(item):
         if graphics.get("reference_status")=="used":
             lines.append(f"  Referencia HD local: {graphics['reference_path']} · textura {(item.get('scaling') or {}).get('spr_raster_factor',0):g}x; no se añadieron celdas ni poses.")
         elif graphics.get("reference_status")=="not_found":
-            lines.append("  Sin referencia HD local: solamente se aplicaron filtros conservadores.")
+            ai=graphics.get("local_ai") or {}
+            if ai.get("status")=="used":
+                lines.append(f"  IA local: {ai.get('model')} · {ai.get('backend')} · {ai.get('factor')}x · {ai.get('distinct_cells_changed_vs_filters')} celdas distintas de los filtros.")
+            else:
+                lines.append("  Sin referencia HD local: solamente se aplicaron filtros conservadores." + (" Motivo: "+ai["reason"] if ai.get("reason") else ""))
+            if ai.get("hardware"):
+                hw=ai["hardware"];lines.append(f"  Hardware: {hw.get('platform')} · {hw.get('logical_cpus')} CPU lógicas · RAM disponible {hw.get('available_ram_mib')} MiB.")
+            for trial in ai.get("hardware_trials",[]):
+                lines.append(f"  Destino ESPCN {trial['target']}: "+(f"{trial['milliseconds']} ms" if trial.get("valid") else trial.get("reason","no operativo")))
+            if ai.get("neural_fallback"):
+                lines.append("  ESPCN no aplicado: "+ai["neural_fallback"])
     preparation=item.get("graphic_preparation") or {}
     if preparation:
         lines.append(f"  Preparación gráfica: {preparation.get('label','—')} · {preparation.get('changed_pixels_vs_nearest',0)} píxeles distintos del vecino más próximo.")

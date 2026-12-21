@@ -1,4 +1,4 @@
-DEAD BRANCH FORGE 6.34.0
+DEAD BRANCH FORGE 6.35.0
 ========================
 
 Coloca las parejas SPR + ACT existentes en ENTRADA.
@@ -10,8 +10,10 @@ ESCALADO 2X: escalado original.
 TAMAÑO REAL: altura visible proporcional según ESCALA_TAMANO_REAL.json.
 MEJORA GRÁFICA A TAMAÑO REAL: utiliza automáticamente referencias HD
 propias o autorizadas de REFERENCIAS_HD por el nombre del SPR.
-Si no hay referencia, aplica los filtros locales de la versión anterior
-y lo indica en el informe. No busca imágenes ni genera otras animaciones.
+Sin referencia, prueba los modelos de IA incluidos en MODELOS_IA (CPU o
+destino GPU compatible medido) y usa filtros clásicos cuando no procede.
+No consume créditos ni usa API; no busca imágenes ni genera animaciones.
+Ver docs/IA_LOCAL.md para pruebas y límites.
 Ver docs/REFERENCIAS_HD.md para registrar las poses compatibles.
 
 Los filtros conservan paleta y máscara alfa. Las referencias HD aportan
@@ -34,7 +36,8 @@ PLANTILLAS_MOB / PLANTILLAS_NPC: referencias de formato conservadas.
 INICIO
 ------
 Windows 10/11, Python 3.10+.
-Ejecuta INICIAR.bat.
+Ejecuta INICIAR.bat. Instala dependencias en .venv si faltan.
+La primera instalación puede requerir red; el procesamiento es offline.
 
 PRUEBAS
 -------

@@ -199,7 +199,7 @@ class App:
   win=tk.Toplevel(self.root); win.title('Tipo de operación'); win.configure(bg=PANEL); win.resizable(False,False); win.transient(self.root); win.grab_set()
   choice=tk.StringVar(value='')
   self.lab(win,'¿Qué operación quieres aplicar?',13,'white',True).pack(anchor='w',padx=18,pady=(16,10))
-  self.lab(win,'Mejora automática: referencia HD si existe; filtros locales si no. Sin nuevas animaciones.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
+  self.lab(win,'Mejora automática: HD, IA local o filtros. Sin nuevas animaciones ni API de pago.',9,MUTED).pack(anchor='w',padx=18,pady=(0,12))
   row=tk.Frame(win,bg=PANEL); row.pack(fill='x',padx=12,pady=(0,8))
   def finish(value):
    choice.set(value); win.destroy()
@@ -373,7 +373,11 @@ class App:
       if graphic.get("reference_status")=="used":
        msg+=f"\nReferencia: {graphic['reference_path']}"
       elif graphic.get("reference_status")=="not_found":
-       msg+=f"\nSin referencia HD: solo filtros locales. Para un salto de calidad, registra material autorizado en {HD_DIRECTORY}."
+       ai=graphic.get("local_ai") or {}
+       if ai.get("status")=="used":
+        msg+=f"\nIA local: {ai['model']} · {ai['backend']}. Sin servicios externos."
+       else:
+        msg+=f"\nSolo filtros: {ai.get('reason','IA no disponible')}."
      self.status.configure(text='Procesamiento terminado a tamaño real.');self._log(msg)
      messagebox.showinfo('Mejora gráfica' if graphic else 'Tamaño real',msg)
      self.refresh()

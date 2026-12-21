@@ -15,10 +15,11 @@ from animation_validator import analyze_pair
 from processing_report import summarize_results
 from pixel_filters import METHODS, DEFAULT_METHOD, filter_frame
 from hd_references import prepare_hd_reference, _image, HD_DIRECTORY
+from local_superres import prepare_local_ai
 
 AUTO_METHOD = "auto"
 AUTO_BANK_METHODS = {"indexed":"scale2x","rgba":"soft"}
-AUTO_LABEL = "Filtros locales (Scale2x / suavizado)"
+AUTO_LABEL = "Mejora automática local (HD / IA / filtros)"
 HD_LABEL = "Referencia HD propia/autorizada · mismas celdas y ACT"
 
 
@@ -74,20 +75,29 @@ def enhance_input_pair(spr,act,root,size_info,calibration,*,method=AUTO_METHOD,
     methods={kind:(AUTO_BANK_METHODS[kind] if method==AUTO_METHOD else method)
              for kind in AUTO_BANK_METHODS}
     hd=prepare_hd_reference(spr,root) if method==AUTO_METHOD else None
+    ai,ai_report=None,{"status":"not_requested"}
+    if method==AUTO_METHOD and not hd:
+        ai,ai_report=prepare_local_ai(spr,root)
     if hd:
         label=HD_LABEL
         methods={kind:"hd_reference" for kind in AUTO_BANK_METHODS}
         if progress:progress(f"{spr.stem}: referencia HD local compatible ({hd['factor']}x, {hd['cells']} celdas).")
-    elif progress and method==AUTO_METHOD:
-        progress(f"{spr.stem}: sin referencia HD en {HD_DIRECTORY}; solo filtros locales (mejora limitada).")
+    elif ai:
+        label=f"IA local: {ai_report['model']} · {ai_report['backend']}"
+        methods=ai["methods"]
+        if progress:progress(f"{spr.stem}: {label} ({ai['factor']}x).")
+    elif method==AUTO_METHOD:
+        label="Filtros locales (Scale2x / suavizado)"
+        if progress:progress(f"{spr.stem}: solo filtros locales; {ai_report.get('reason','IA no disponible')}.")
+    prepared=hd or ai
     stats={"cells":0,"changed_pixels_vs_nearest":0,"raster_pixels":0,"method_counts":{},"opacity_mask_preserved":True}
     def transform(kind,w,h,raw,palette):
         chosen=methods[kind]
-        if hd:
-            nw,nh,enhanced=hd["transform"](kind,w,h,raw,palette)
+        if prepared:
+            nw,nh,enhanced=prepared["transform"](kind,w,h,raw,palette)
             # Comparar colores efectivos, no números de índices de dos paletas diferentes.
             before=np.asarray(_image(kind,w,h,raw,palette).resize((nw,nh),Image.Resampling.NEAREST))
-            after=np.asarray(_image(kind,nw,nh,enhanced,hd["palette"]))
+            after=np.asarray(_image(kind,nw,nh,enhanced,prepared["palette"]))
             stats["opacity_mask_preserved"] &= bool(np.array_equal(before[:,:,3],after[:,:,3]))
             different=np.any(before!=after,axis=2)&((before[:,:,3]>0)|(after[:,:,3]>0))
         else:
@@ -101,15 +111,16 @@ def enhance_input_pair(spr,act,root,size_info,calibration,*,method=AUTO_METHOD,
         stats["changed_pixels_vs_nearest"]+=int(different.sum())
         return nw,nh,enhanced
     before_bytes=spr.stat().st_size
-    reference_options=({"raster_factor_requested":hd["factor"],"raster_palette":hd["palette"],
-                        "raster_finalize":hd["finalize"]} if hd else {})
+    reference_options=({"raster_factor_requested":prepared["factor"],"raster_palette":prepared["palette"],
+                        "raster_finalize":prepared["finalize"]} if prepared else {})
     result=scale_pair_to_real_height(spr,act,root,size_info["height_cm"],size_info=size_info,
         calibration=calibration,overwrite=overwrite,progress=progress,raster_transform=transform,**reference_options)
-    result["graphics"]={"engine":"matched_hd_reference" if hd else "direct_input_raster_filters","source_only":not bool(hd),
+    result["graphics"]={"engine":"matched_hd_reference" if hd else ("local_superresolution" if ai else "direct_input_raster_filters"),"source_only":not bool(hd),
                          "reference_status":"used" if hd else ("not_found" if method==AUTO_METHOD else "not_requested"),
                          "reference_path":hd["path"] if hd else None,
                          "reference_authorization_confirmed":bool(hd),
                          "reference_alignment":hd["scores"] if hd else [],
+                         "local_ai":ai_report,
                          "new_cells_created":0,"new_poses_created":0,
                          "method":method,"label":label,"methods_by_bank":methods,
                          "palette_preserved":result["scaling"]["palette_preserved"],"frames_preserved":True,

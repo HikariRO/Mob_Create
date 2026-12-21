@@ -1,6 +1,12 @@
 # HikariRO Mob & NPC Creator
 
 ## Historial de cambios
+### 6.35.0
+
+- Mejora gráfica automática: HD local, superresolución local con modelos incluidos o filtros clásicos. Modelo de vecindad entrenado para pixel art indexado y ESPCN para RGBA con degradados compatibles. No usa API, créditos, búsquedas ni servicios de IA.
+- Detecta CPU/RAM; prueba destinos OpenCV DNN disponibles y usa CPU o el destino compatible más rápido. Preserva paleta/alfa, presupuesto de celdas, ACT original y tamaño real. Si no puede usar IA, mantiene los filtros y explica el motivo en el informe. Sin nuevas opciones en el menú.
+- Instalación aislada en el PC mediante `INICIAR.bat`; los modelos no necesitan conexión para inferencia. Ver [IA_LOCAL.md](docs/IA_LOCAL.md) para resultados, limitaciones, pesos y ejecución.
+
 ### 6.34.0
 
 - **MEJORA GRÁFICA A TAMAÑO REAL** usa primero celdas HD propias o autorizadas registradas por nombre en `REFERENCIAS_HD`. Se admiten un SPR de referencia, PNG por celda (`frame_000.png`/`rgba_000.png`) o PNG/GIF ordenado de un solo banco. Cada celda corresponde a la misma pose de ENTRADA; las referencias incompatibles no se publican ni se repiten en todas las acciones.
